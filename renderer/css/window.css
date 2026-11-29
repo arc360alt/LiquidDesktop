@@ -2349,3 +2349,21 @@ body.mission-open #spaces { z-index: 7550; }
 .alert:has(.tm-choose) { width: min(460px, calc(100vw - 40px)); max-width: none; }
 .tm-disk-why { color: #c4161c !important; }
 :root[data-theme='dark'] .tm-disk-why { color: #ff6b61 !important; }
+/* Settings › Wallpaper › Animated (settings-asciiwall.js) */
+.asc-body { padding-top: 4px; }
+.asc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 14px 0; }
+.asc-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(120, 120, 128, 0.16); flex-wrap: wrap; }
+.asc-tabs button { border: 0; background: none; color: inherit; font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 9px; }
+.asc-tabs button.on { background: var(--control); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+.asc-status { font-size: 11px; }
+.asc-thumb { background-color: #02040a; }
+.asc-empty { padding: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.asc-empty p { margin: 0; font-size: 12.5px; max-width: 520px; }
+.asc-err { color: #ff453a; font-size: 12px; margin: 0; padding: 0 14px 12px; }
+.asc-slider { display: flex; align-items: center; gap: 8px; min-width: 200px; }
+.asc-slider input { flex: 1; }
+.asc-val { font-size: 11.5px; color: var(--text-2); min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.asc-text { width: 220px; height: 26px; }
+.asc-val.changed { color: var(--accent); font-weight: 600; }
+.asc-seg button { padding: 0 10px; }
+.asc-color { width: 44px; height: 26px; border: 0; padding: 0; background: none; border-radius: 6px; cursor: var(--cur-pointer, pointer); }

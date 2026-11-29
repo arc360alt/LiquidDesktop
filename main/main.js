@@ -129,6 +129,7 @@ app.whenReady().then(async () => {
   require('./finder').register();     // Files' tags, Smart Folders and searching inside files
   require('./backups').register({ mode });   // Time Machine
   require('./sensors').register();    // temperatures (the Temperature widgets and menu bar item)
+  require('./asciiwall').register();  // animated ASCII wallpapers (from the asciianimations project)
   require('./mirror').register();     // iPhone-Mirroring-style phone mirroring (scrcpy)
   require('./idle').registerIpc();    // Settings › Lock Screen's power options (the timers run in a session)
   require('./autostart').register({ session: mode === 'session' });   // Login Items (started at login in a session)

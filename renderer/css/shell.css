@@ -1221,3 +1221,6 @@
 .w-upnext { display: flex; flex-direction: column; gap: 1px; padding: 4px 8px; border-radius: 7px; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); min-width: 0; }
 .w-upnext b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .w-upnext small { font-size: 10.5px; opacity: 0.75; }
+/* the animated ASCII wallpaper (asciiwall/): over the still one, under icons and widgets; fades in once drawn */
+#ascii-wall { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.6s ease; pointer-events: none; }
+#ascii-wall.on { opacity: 1; }

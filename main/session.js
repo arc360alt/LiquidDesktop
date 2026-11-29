@@ -350,7 +350,8 @@ async function startSession({ preload }) {
   on('shell:workarea', (top, bottom, e) => { const x = shellOf(e); if (x) wm.setWorkarea(top, bottom, x); });
   on('shell:edges', (v, e) => { if (e.sender === shell.webContents) wm.setEdges(v); });
   on('wm:zoom', (id, mode) => wm.zoom(id, mode));
-  on('shell:locked', (v) => { wm.setLocked(v); for (const b of bars()) if (!b.isDestroyed()) b.webContents.send('session:locked', v); });
+  // (the desktops too: an animated wallpaper pauses while the screen is locked)
+  on('shell:locked', (v) => { wm.setLocked(v); for (const b of [...bars(), desktop, ...[...extra.values()].map((x) => x.desktop)]) if (b && !b.isDestroyed()) b.webContents.send('session:locked', v); });
   on('shell:notify', (n) => toShell('session:notify', n));
   on('shell:runSetup', () => toShell('session:runSetup'));
   on('shell:editMenubar', () => toShell('session:editMenubar'));   // Settings › Menu Bar › Edit Menu Bar… (the editor is in the shell)   // Settings › General › Setup Assistant (shown full screen by the shell)

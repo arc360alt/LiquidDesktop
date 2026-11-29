@@ -23,7 +23,7 @@ const names = ['sys:info', 'sys:status', 'sys:rendering', 'sys:setRendering', 's
   'tags:all', 'tags:set', 'tags:toggle', 'tags:define', 'tags:files', 'tags:moved', 'search:query', 'search:contents', 'search:engine',
   'a11y:status', 'a11y:screenReader', 'a11y:installOrca', 'a11y:keys', 'a11y:cursor', 'a11y:sources',
   'tm:status', 'tm:drives', 'tm:systemDisk', 'tm:prepare', 'tm:forget', 'tm:options', 'tm:backupNow', 'tm:stop', 'tm:points', 'tm:list', 'tm:conflicts', 'tm:restore', 'tm:delete', 'tm:localSetup', 'tm:snapNow', 'tm:system', 'tm:systemRollback',
-  'sensors:read'];
+  'sensors:read', 'ascii:status', 'ascii:sync'];
 const api = {};
 for (const n of names) {
   const [ns, fn] = n.split(':');
@@ -47,6 +47,7 @@ api.apps.onChanged = (fn) => ipcRenderer.on('apps:changed', () => fn());
 api.rec.onChanged = (fn) => ipcRenderer.on('rec:changed', (_e, s) => fn(s));
 api.archive.onProgress = (fn) => ipcRenderer.on('archive:progress', (_e, p) => fn(p));
 api.console.onEntries = (fn) => ipcRenderer.on('console:entries', (_e, id, batch) => fn(id, batch));
+api.ascii.onUpdated = (fn) => ipcRenderer.on('ascii:updated', (_e, st) => fn(st));
 api.media.onProgress = (fn) => ipcRenderer.on('media:progress', (_e, p, f) => fn(p, f));
 api.photos.onProgress = (fn) => ipcRenderer.on('photos:progress', (_e, n, total) => fn(n, total));
 api.music.onProgress = (fn) => ipcRenderer.on('music:progress', (_e, n, total) => fn(n, total));

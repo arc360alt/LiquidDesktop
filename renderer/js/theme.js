@@ -57,6 +57,7 @@ export function wallpaperFor(w = innerWidth, h = innerHeight) {
 export function applyWallpaper() {
   if (layer === 'shell') {
     // the shell has no wallpaper of its own; it only needs to know how bright the top of it is
+    if (store.get('asciiWallpaper')) { currentWall = ''; bus.emit('wallpaper-luma', store.get('asciiLuma') ?? 0.1); return; }
     const small = wallpaperFor(320, 200);
     if (small !== currentWall) { currentWall = small; measureWallpaper(small); }
     return;
@@ -74,7 +75,7 @@ export function applyWallpaper() {
     next.style.opacity = '1';
     setTimeout(() => { wp.style.backgroundImage = css; next.style.transition = 'none'; next.style.opacity = '0'; requestAnimationFrame(() => (next.style.transition = '')); }, 950);
   }
-  measureWallpaper(url);
+  if (!store.get('asciiWallpaper')) measureWallpaper(url);   // (an animated one reports its own brightness)
   bus.emit('wallpaper', url);
 }
 
@@ -190,8 +191,11 @@ function watchLenses() {
 
 export function initTheme() {
   applyTheme();
+  // animated ASCII wallpapers (asciiwall/): drawn on the desktop; the menu bar follows how bright they are
+  if (layer === 'desktop' || layer === 'full') import('./asciiwall/index.js').then((m) => m.initAscii());
+  store.on('change', (k) => { if ((k === 'asciiLuma' || k === 'asciiWallpaper') && store.get('asciiWallpaper')) bus.emit('wallpaper-luma', store.get('asciiLuma') ?? 0.1); });
   store.on('change', (k) => {
-    if (['theme', 'accent', 'glass', 'refraction', 'reduceTransparency', 'reduceMotion', 'increaseContrast', 'iconStyle', 'nightShift', 'wallpaper', 'customWallpaper', 'dynamicWallpaper'].includes(k)) applyTheme();
+    if (['theme', 'accent', 'glass', 'refraction', 'reduceTransparency', 'reduceMotion', 'increaseContrast', 'iconStyle', 'nightShift', 'wallpaper', 'customWallpaper', 'dynamicWallpaper', 'asciiWallpaper'].includes(k)) applyTheme();
     if (k === 'cursorTheme' || k === 'cursorSize') applyCursors();
     if (['iconStyle', 'accent', 'uniformIcons'].includes(k)) bus.emit('icons-changed');
   });

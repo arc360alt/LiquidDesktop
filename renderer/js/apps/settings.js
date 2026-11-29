@@ -128,11 +128,12 @@ const render = {
       ...(await appThemesGroup()),
     ];
   },
-  wallpaper() {
+  async wallpaper() {
     const grid = h('div.wall-grid.labels');
+    const anim = store.get('asciiWallpaper');   // an animated wallpaper is on (settings-asciiwall.js)
     for (const [id, w] of Object.entries(WALLPAPERS)) {
-      const t = h('div.wall-thumb' + (!store.get('customWallpaper') && store.get('wallpaper') === id ? '.sel' : ''),
-        { style: { backgroundImage: `url("${wallpaperUrl(id, 320, 200, theme.dark && store.get('dynamicWallpaper'))}")` }, onclick: () => { store.set('customWallpaper', ''); store.set('wallpaper', id); rerender(); } }, h('span', w.name));
+      const t = h('div.wall-thumb' + (!anim && !store.get('customWallpaper') && store.get('wallpaper') === id ? '.sel' : ''),
+        { style: { backgroundImage: `url("${wallpaperUrl(id, 320, 200, theme.dark && store.get('dynamicWallpaper'))}")` }, onclick: () => { store.set('asciiWallpaper', ''); store.set('customWallpaper', ''); store.set('wallpaper', id); rerender(); } }, h('span', w.name));
       grid.append(t);
     }
     const custom = store.get('customWallpaper');
@@ -147,7 +148,7 @@ const render = {
       if (!files?.length) return;
       if (!api.wall?.add) { store.set('customWallpaper', fileUrl(files[0])); rerender(); return; }
       const added = await api.wall.add(files).catch((e) => { alertDialog({ title: 'Couldn’t add those pictures', message: e.message }); return []; });
-      if (added.length === 1) store.set('customWallpaper', fileUrl(added[0]));   // one picture: use it right away
+      if (added.length === 1) { store.set('asciiWallpaper', ''); store.set('customWallpaper', fileUrl(added[0])); }   // one picture: use it right away
       rerender();
     };
     const fillLibrary = async () => {
@@ -155,7 +156,7 @@ const render = {
       lib.replaceChildren();
       for (const p of pics) {
         const url = fileUrl(p.path);
-        const t = h('div.wall-thumb' + (custom === url ? '.sel' : ''), { title: p.name, onclick: () => { store.set('customWallpaper', url); rerender(); } },
+        const t = h('div.wall-thumb' + (!anim && custom === url ? '.sel' : ''), { title: p.name, onclick: () => { store.set('asciiWallpaper', ''); store.set('customWallpaper', url); rerender(); } },
           h('button.wall-del', { title: 'Remove from library', html: sym.close, onclick: async (e) => {
             e.stopPropagation();
             if (!(await confirmDialog(`Remove “${p.name}” from your wallpapers?`, 'The copy in your wallpaper library is deleted. The original picture isn’t touched.', 'Remove'))) return;
@@ -170,15 +171,17 @@ const render = {
       lib.append(h('div.wall-thumb.wall-add', { title: 'Add pictures', onclick: addPictures }, h('span', { html: sym.plus }), h('small', 'Add Pictures…')));
     };
     fillLibrary();
+    const animated = await import('./settings-asciiwall.js').then((m) => m.asciiWallpaperGroups(paneCtx())).catch((e) => { console.warn(e); return []; });
     return [
       h('div.group', { style: { padding: '14px', display: 'flex', gap: '14px', alignItems: 'center' } },
         h('div.wall-thumb', { style: { width: '180px', backgroundImage: `url("${custom || wallpaperUrl(store.get('wallpaper'), 320, 200, theme.dark && store.get('dynamicWallpaper'))}")` } }),
-        h('div', h('b', custom ? decodeURIComponent(custom.split('/').pop()) : WALLPAPERS[store.get('wallpaper')]?.name), h('div.muted', { style: { fontSize: '12px', marginTop: '4px' } }, custom ? 'Your picture' : store.get('dynamicWallpaper') ? 'Dynamic — changes with light and dark mode' : 'Still'))),
+        h('div', h('b', anim ? 'Animated wallpaper' : custom ? decodeURIComponent(custom.split('/').pop()) : WALLPAPERS[store.get('wallpaper')]?.name), h('div.muted', { style: { fontSize: '12px', marginTop: '4px' } }, anim ? 'Glowing ASCII art, drawn live — the picture here is shown while it loads' : custom ? 'Your picture' : store.get('dynamicWallpaper') ? 'Dynamic — changes with light and dark mode' : 'Still'))),
       h('div.group', row('Dynamic wallpaper', toggle('dynamicWallpaper'), 'Switch to the night palette in dark mode.')),
       h('div.group-title.wall-lib-title', 'Your pictures', h('button.btn', { onclick: addPictures }, 'Add Pictures…')),
       h('div.group', lib),
       h('div.group-title', 'LiquidDesktop wallpapers'),
       h('div.group', grid),
+      ...animated,
     ];
   },
   async account() {

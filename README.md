@@ -16,6 +16,7 @@ npm start            # the desktop inside a normal window, for testing
 | `npm start` | Windowed test mode. Power actions only quit or restart LiquidDesktop, never your computer. |
 | `npm run dev` | Same, with DevTools open. |
 | `npm run nested` | The real **desktop session** (window manager, compositor, native Linux apps) in a window. Uses rootful Xwayland on Wayland (GPU-accelerated), Xephyr otherwise (software, slow). |
+| `npm run nested:dual` | The nested session with **two monitors**, to try multi-monitor support (one window that LiquidDesktop treats as two monitors side by side). Sizes and layout: `npm run nested:dual -- 1440x900 1024x768 below`. While it runs, `tools/nested-dual.sh unplug`, `plug` or `swap` (the main monitor) in another terminal. |
 | `npm run web` | Browser preview at http://localhost:5173 (files, terminal and hardware are mocked). |
 | `npm run install-session` | Adds “LiquidDesktop” to your login screen (X11). |
 | `npm run shots` | Renders the desktop offscreen and saves screenshots to `shots/`. |

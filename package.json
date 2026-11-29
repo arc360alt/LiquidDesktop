@@ -12,6 +12,7 @@
     "shots:site": "env -u ELECTRON_RUN_AS_NODE SHOT_PROFILE=\"$(mktemp -d)\" electron tools/shot.js \"${SHOTS_DIR:-shots}\" tools/site-shots.json",
     "web": "node tools/serve.mjs",
     "nested": "tools/nested.sh",
+    "nested:dual": "tools/nested-dual.sh",
     "install-session": "session/install-session.sh",
     "postinstall": "sh tools/fetch-cursors.sh"
   },

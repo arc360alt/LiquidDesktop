@@ -91,6 +91,8 @@ app.on('web-contents-created', (_e, wc) => {
 });
 
 app.whenReady().then(async () => {
+  // tools/nested-dual.sh: one nested X screen treated as several monitors (does nothing unless it's set)
+  if (process.env.LIQUID_FAKE_MONITORS) require('./fakescreens').install();
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
     // Accessibility › Zoom: the shell (or the whole desktop in a window) plays a picture of the screen to magnify it.
     // Only LiquidDesktop's own page, only video — app windows, websites and microphones still get no.

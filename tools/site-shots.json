@@ -1,0 +1,21 @@
+[
+  { "wait": 2500, "js": "(async () => { const { store } = await import('./js/store.js'); store.set('setupDone', true); store.set('welcomed', true); store.set('lastUpdateCheck', Date.now()); store.set('softwareNoticeOff', true); store.set('theme', 'light'); return 'first start skipped'; })()" },
+  { "reload": true, "wait": 6000 },
+
+  { "wait": 500, "shot": "desktop" },
+
+  { "js": "(async () => { const { wm } = await import('./js/wm.js'); const w = wm.open('appstore'); setTimeout(() => w.setFrame(110, 43, 1140, 760), 300); return 'App Store'; })()", "wait": 9000, "shot": "apps" },
+
+  { "js": "(async () => { const { shell } = await import('./js/shell.js'); shell.toggleControlCenter(); return 1; })()", "wait": 1500, "shot": "controlcenter" },
+  { "js": "(async () => { const { closeControlCenter } = await import('./js/controlcenter.js'); closeControlCenter(); return 1; })()", "wait": 600 },
+
+  { "js": "(async () => { const { launchpad } = await import('./js/overlays.js'); launchpad(); return 1; })()", "wait": 1500, "shot": "launchpad" },
+  { "js": "(async () => { const { closeLaunchpad } = await import('./js/overlays.js'); closeLaunchpad(); return 1; })()", "wait": 600 },
+
+  { "js": "(async () => { const { spotlight } = await import('./js/overlays.js'); spotlight(); return 1; })()", "wait": 1200, "shot": "spotlight" },
+  { "js": "(async () => { const { closeSpotlight } = await import('./js/overlays.js'); closeSpotlight(); return 1; })()", "wait": 600 },
+
+  { "js": "(async () => { const { wm } = await import('./js/wm.js'); wm.windows.find((w) => w.app?.id === 'appstore')?.minimize(); const s = wm.open('settings', { pane: 'appearance' }); setTimeout(() => s.setFrame(290, 97, 780, 620), 300); return 'Settings'; })()", "wait": 3500, "shot": "settings" },
+
+  { "js": "(async () => { const { wm } = await import('./js/wm.js'); const st = wm.windows.find((w) => w.app?.id === 'appstore'); st?.restore(); const w = wm.open('weather'); setTimeout(() => w.setFrame(330, 150, 900, 600), 300); await new Promise((r) => setTimeout(r, 4000)); wm.mission(); return 'Mission Control'; })()", "wait": 2500, "shot": "mission" }
+]

@@ -19,6 +19,7 @@ npm start            # the desktop inside a normal window, for testing
 | `npm run web` | Browser preview at http://localhost:5173 (files, terminal and hardware are mocked). |
 | `npm run install-session` | Adds “LiquidDesktop” to your login screen (X11). |
 | `npm run shots` | Renders the desktop offscreen and saves screenshots to `shots/`. |
+| `npm run shots:site` | Takes the website's screenshots (desktop, apps, Control Center, Launchpad, Spotlight, Settings, Mission Control) from a fresh profile, past the Setup Assistant, into `shots/` — or `SHOTS_DIR=../Lumen-Website/public/shots npm run shots:site` to put them straight into the website. |
 
 > Running from VS Code's terminal? The scripts strip `ELECTRON_RUN_AS_NODE`, which VS Code sets and which
 > otherwise stops Electron from starting.

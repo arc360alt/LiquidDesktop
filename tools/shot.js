@@ -68,6 +68,8 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (e) => { const m = e.message ?? e; if (/error|LiquidDesktop/i.test(String(m))) console.log('[console]', m); });
   await win.loadFile(path.join(__dirname, '../renderer/index.html'), { query: { mode: 'windowed' } });
   for (const s of steps) {
+    // { reload: true }: start the desktop again (after a step changed settings it reads only at start, like Setup)
+    if (s.reload) await new Promise((r) => { win.webContents.once('did-finish-load', r); win.webContents.reload(); });
     if (s.js) { try { const r = await win.webContents.executeJavaScript(s.js); if (r !== undefined) console.log('[js]', JSON.stringify(r)); } catch (e) { console.log('[js error]', e.message); } }
     await new Promise((r) => setTimeout(r, s.wait ?? 600));
     if (s.shot) { const img = await win.webContents.capturePage(); fs.writeFileSync(path.join(out, s.shot + '.png'), img.toPNG()); console.log('saved', s.shot); }

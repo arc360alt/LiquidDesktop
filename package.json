@@ -9,6 +9,7 @@
     "dev": "env -u ELECTRON_RUN_AS_NODE electron . --windowed --devtools",
     "session": "env -u ELECTRON_RUN_AS_NODE electron . --session",
     "shots": "env -u ELECTRON_RUN_AS_NODE electron tools/shot.js shots",
+    "shots:site": "env -u ELECTRON_RUN_AS_NODE SHOT_PROFILE=\"$(mktemp -d)\" electron tools/shot.js \"${SHOTS_DIR:-shots}\" tools/site-shots.json",
     "web": "node tools/serve.mjs",
     "nested": "tools/nested.sh",
     "install-session": "session/install-session.sh",

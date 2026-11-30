@@ -860,6 +860,28 @@ function register({ getWindow, mode }) {
     return { img: nativeImage.createFromBitmap(out, { width: W, height: H }), monitors: mons };
   };
   const captureScreen = async () => (await captureLayout()).img;
+  // How bright the screen is in a rect (screen pixels), 0–1: what's behind a glass panel that's about to open, so
+  // its text can be dark over a white window and light over a dark one. A small picture of that monitor: fast.
+  h('sys:backdropLuma', async (rect) => {
+    if (mode !== 'session' || !rect) return null;
+    const { desktopCapturer, screen } = require('electron');
+    const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    const d = screen.getAllDisplays().find((x) => { const k = x.scaleFactor || 1, b = x.bounds; return cx >= b.x * k && cx < (b.x + b.width) * k && cy >= b.y * k && cy < (b.y + b.height) * k; }) || screen.getPrimaryDisplay();
+    const k = d.scaleFactor || 1, mw = d.bounds.width * k, mh = d.bounds.height * k, scale = 320 / mw;
+    const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 320, height: Math.round(mh * scale) } });
+    const src = srcs.find((s) => String(s.display_id) === String(d.id)) || (srcs.length === 1 ? srcs[0] : null);
+    if (!src) return null;
+    const img = src.thumbnail, sz = img.getSize(), bmp = img.toBitmap();
+    const sx = sz.width / mw, sy = sz.height / mh;
+    const x0 = Math.max(0, Math.floor((rect.x - d.bounds.x * k) * sx)), y0 = Math.max(0, Math.floor((rect.y - d.bounds.y * k) * sy));
+    const x1 = Math.min(sz.width, Math.ceil((rect.x + rect.w - d.bounds.x * k) * sx)), y1 = Math.min(sz.height, Math.ceil((rect.y + rect.h - d.bounds.y * k) * sy));
+    let sum = 0, n = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const i = (y * sz.width + x) * 4;   // BGRA
+      sum += (0.0722 * bmp[i] + 0.7152 * bmp[i + 1] + 0.2126 * bmp[i + 2]) / 255; n++;
+    }
+    return n ? sum / n : null;
+  });
   // save and/or copy a screenshot, as set in Settings › General › Screenshots
   const saveShot = async (img, opts = {}) => {
     const { nativeImage } = require('electron');

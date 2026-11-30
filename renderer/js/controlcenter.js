@@ -4,6 +4,7 @@ import { sym } from './icons.js';
 import { store } from './store.js';
 import { status } from './status.js';
 import { api } from './sys.js';
+import { isSession } from './layer.js';
 import { attachLens, theme } from './theme.js';
 import { shell } from './shell.js';
 import { prompt, showMenu } from './menus.js';
@@ -469,6 +470,16 @@ export function toggleControlCenter(view) {
   // no box around it: each control is its own glass (Tahoe)
   panel = h('div.cc.cc-tahoe', grid);
   panel.addEventListener('mousedown', (e) => e.stopPropagation());
+  // What's behind it: over a white window its light text was unreadable (and dark text over a dark one), so it
+  // switches to dark text on whiter glass — or light text on darker glass. The screen is looked at once, as it
+  // opens (asked before the panel is drawn, so it isn't in the picture).
+  if (isSession && api.sys.backdropLuma) {
+    const dpr = devicePixelRatio || 1, x = Math.max(0, innerWidth - 330), y = 36;
+    const p0 = panel;
+    api.sys.backdropLuma({ x: Math.round((screenX + x) * dpr), y: Math.round((screenY + y) * dpr), w: Math.round(322 * dpr), h: Math.round((Math.min(innerHeight, 760) - y) * dpr) })
+      .then((l) => { if (l == null || panel !== p0) return; p0.classList.toggle('cc-on-light', l > 0.62); p0.classList.toggle('cc-on-dark', l < 0.22); })
+      .catch(() => {});
+  }
   document.body.append(panel);
   render(view === 'wifi' ? 'wifi' : undefined);
   status.refresh();

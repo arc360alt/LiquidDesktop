@@ -58,6 +58,7 @@ app.whenReady().then(async () => {
   require('../main/console').register();
   require('../main/sensors').register();
   require('../main/asciiwall').register();
+  require('../main/homeassistant').register();
   require('../main/medialib').register();
   require('../main/finder').register();
   require('../main/a11y').register({});

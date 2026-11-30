@@ -15,7 +15,7 @@ const SAVED = () => path.join(app.getPath('userData'), 'displays.json');
 // script's Xft.dpi), and a display set lower is rendered bigger and shrunk to fit (xrandr --scale G/its scale).
 // The arrangement is in logical points (a 3840-wide display at 200% is 1920 wide), like macOS; the framebuffer is
 // logical × G. With every display at 100% nothing is transformed, exactly as before.
-const UI_SCALE = () => path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop', 'ui-scale');
+const UI_SCALE = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'), 'ui-scale');
 function currentG() { try { const v = parseInt(fs.readFileSync(UI_SCALE(), 'utf8'), 10); return v >= 75 && v <= 300 ? v / 100 : 1; } catch { return 1; } }
 function writeG(g) {
   const pct = Math.round(g * 100);

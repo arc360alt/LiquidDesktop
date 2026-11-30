@@ -298,6 +298,7 @@ async function startSession({ preload }) {
   on('wm:tile', (id, kind) => wm.tile(id, kind));
   on('wm:arrange', (id, places) => wm.arrange(id, places));
   // Settings › Desktop & Dock: tile by dragging to the edges, margins around tiled windows
+  on('wm:setNoFrame', (list) => wm.setNoFrame(Array.isArray(list) ? list : []));
   on('wm:setTiling', (o) => { wm.edgeTiling = o?.edges !== false; wm.tileMargins = o?.margins !== false; });
   on('wm:fullscreen', (id, onOff) => { const w = wm.windows.get(id); if (w) wm.setFullscreen(id, onOff ?? !w.fullscreen); });
   on('wm:beginMove', (id) => wm.beginMove(id));

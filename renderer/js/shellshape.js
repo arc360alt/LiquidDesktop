@@ -79,6 +79,10 @@ function measure() {
   for (const el of all) {
     {
       if (el.closest('#lock, #boot')) continue;
+      // something closing (Control Center, the Apps launcher…: .closing while it fades out) lets go of its blur
+      // at once — following its controls as they shrink moved ~15 compositor windows every frame of the closing
+      // animation (it stuttered), and the blur outlasted the fading glass anyway
+      if (el.closest('.closing')) continue;
       // glass inside other glass (e.g. widget previews in the gallery) is already covered by the outer blur
       let inner = false;
       for (let p = el.parentElement; p && !inner; p = p.parentElement) inner = all.has(p) && !!visible(p);

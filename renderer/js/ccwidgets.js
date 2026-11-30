@@ -12,6 +12,7 @@ import { catalog } from './catalog.js';
 import { getWeather, describe } from './weatherdata.js';
 import { customWidgets, deleteCustom, renderCustom, toFile, isCC } from './customwidget.js';
 import { mainPhone, PHONE_ICONS, phoneAct, sendFiles, deviceIcon } from './phone.js';
+import { HA_CONTROLS } from './hawidgets.js';
 
 // sizes a control can be (right-click › Size on the ones with more than one)
 export const SIZE_NAMES = { s: 'Small (1×1)', w: 'Wide (2×1)', l: 'Large (2×2)' };
@@ -226,6 +227,8 @@ export const EXTRA_CONTROLS = [
   ...PHONE_CONTROLS,
   vpnControl,
   lowPowerControl,
+  // Home Assistant (hawidgets.js): Home Device, Home Sensor
+  ...HA_CONTROLS,
 ];
 
 // Control Center widgets made in Widget Creator (size "cs" / "cw" / "cl"): shown like any control, with

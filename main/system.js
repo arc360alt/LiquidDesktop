@@ -175,7 +175,7 @@ function sandboxDataDirs() {
 
 // More folders of .desktop files the launcher reads (Settings › Apps › Launcher Folders), kept in
 // ~/.config/LiquidDesktop/app-folders.json
-const appFoldersFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'LiquidDesktop', 'app-folders.json');
+const appFoldersFile = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'LiquidDesktop'), 'app-folders.json');
 function userAppFolders() {
   try { const v = JSON.parse(fs.readFileSync(appFoldersFile(), 'utf8')); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; }
 }
@@ -497,7 +497,7 @@ function rendering() {
 // Settings › Developer › Rendering: Automatic / Hardware / Software, saved per user in
 // ~/.config/LiquidDesktop/rendering and applied at the next login by session/liquid-desktop-session.
 const RENDER_CHOICES = ['auto', 'hardware', 'software'];
-const renderingFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'LiquidDesktop', 'rendering');
+const renderingFile = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'LiquidDesktop'), 'rendering');
 async function renderingInfo() {
   let choice = 'auto';
   try { const c = fs.readFileSync(renderingFile(), 'utf8').trim(); if (RENDER_CHOICES.includes(c)) choice = c; } catch { /* not chosen */ }
@@ -526,7 +526,7 @@ function setRendering(choice) {
 // Settings › Displays › Interface size: how big LiquidDesktop (and app text) is drawn, in percent. Saved in
 // ~/.config/LiquidDesktop/ui-scale and applied at the next login: main/main.js scales LiquidDesktop with it,
 // session/liquid-desktop-session sets the X DPI from it for other apps.
-const uiScaleFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'LiquidDesktop', 'ui-scale');
+const uiScaleFile = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'LiquidDesktop'), 'ui-scale');
 function uiScale() {
   let saved = 100;
   try { const v = parseInt(fs.readFileSync(uiScaleFile(), 'utf8'), 10); if (v >= 75 && v <= 300) saved = v; } catch { /* not set */ }

@@ -23,12 +23,16 @@ const names = ['sys:info', 'sys:status', 'sys:rendering', 'sys:setRendering', 's
   'tags:all', 'tags:set', 'tags:toggle', 'tags:define', 'tags:files', 'tags:moved', 'search:query', 'search:contents', 'search:engine',
   'a11y:status', 'a11y:screenReader', 'a11y:installOrca', 'a11y:keys', 'a11y:cursor', 'a11y:sources',
   'tm:status', 'tm:drives', 'tm:systemDisk', 'tm:prepare', 'tm:forget', 'tm:options', 'tm:backupNow', 'tm:stop', 'tm:points', 'tm:list', 'tm:conflicts', 'tm:restore', 'tm:delete', 'tm:localSetup', 'tm:snapNow', 'tm:system', 'tm:systemRollback',
-  'sensors:read', 'ascii:status', 'ascii:sync'];
+  'sensors:read', 'ascii:status', 'ascii:sync', 'ha:status', 'ha:states', 'ha:test', 'ha:configure', 'ha:call'];
 const api = {};
 for (const n of names) {
   const [ns, fn] = n.split(':');
   (api[ns] ||= {})[fn] = call(n);
 }
+// Home Assistant (main/homeassistant.js): the connection's status, entities that changed, and all of them again
+api.ha.onStatus = (fn) => ipcRenderer.on('ha:status', (_e, st) => fn(st));
+api.ha.onUpdate = (fn) => ipcRenderer.on('ha:update', (_e, list) => fn(list));
+api.ha.onStates = (fn) => ipcRenderer.on('ha:states', (_e, list) => fn(list));
 api.pty.write = (id, d) => ipcRenderer.send('pty:write', id, d);
 api.pty.resize = (id, c, r) => ipcRenderer.send('pty:resize', id, c, r);
 api.pty.kill = (id) => ipcRenderer.send('pty:kill', id);

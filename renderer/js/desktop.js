@@ -103,7 +103,7 @@ function renderWidgets() {
   widgetLayer.innerHTML = '';
   for (const w of store.get('widgets')) {
     if (!widgetDef(w.type)) continue;
-    const el = buildWidget(w.type);
+    const el = buildWidget(w.type, 'desk:' + w.id);
     el.classList.add('desk-widget');
     el.style.left = w.x + 'px'; el.style.top = w.y + 'px';
     el.append(h('button.remove', { onclick: (e) => { e.stopPropagation(); store.set('widgets', store.get('widgets').filter((x) => x.id !== w.id)); } }, '−'));
@@ -130,7 +130,7 @@ function renderWidgets() {
     });
     el.addEventListener('contextmenu', (e) => contextMenu(e, [
       ...sizeItems(w.type, (t) => resizeWidget(w.id, t)),
-      ...widgetItems(w.type),
+      ...widgetItems(w.type, 'desk:' + w.id),
       { label: 'Remove Widget', action: () => store.set('widgets', store.get('widgets').filter((x) => x.id !== w.id)) },
       { label: 'Edit Widgets…', action: () => editWidgets() },
     ]));

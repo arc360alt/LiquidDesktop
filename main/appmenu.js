@@ -15,7 +15,7 @@ const REG = 'com.canonical.AppMenu.Registrar', REG_PATH = '/com/canonical/AppMen
 const menus = new Map();   // X window id → { service, path }
 let bus = null, wm = null, owned = false, resolveIcon = () => null;
 
-const cfgDir = () => path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop');
+const cfgDir = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'));
 // a file, so the session script can see it too (it loads appmenu-gtk-module for GTK apps only when this is on)
 const OFF = () => path.join(cfgDir(), 'global-menu-off');
 const enabled = () => !fs.existsSync(OFF());

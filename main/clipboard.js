@@ -13,7 +13,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const DIR = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'LiquidDesktop', 'clipboard');
+const DIR = process.env.LIQUID_PROFILE ? path.join(process.env.LIQUID_PROFILE, 'data', 'clipboard') : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'LiquidDesktop', 'clipboard');
 const FILE = path.join(DIR, 'history.json');
 const MAX_IMAGES = 40;            // pictures take space: only this many are kept (pinned ones too)
 const MAX_TEXT = 200_000;         // characters; longer copies are kept cut to this

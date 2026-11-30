@@ -202,6 +202,10 @@ export async function installSessionWM() {
     const tiling = () => S.send('wm:setTiling', { edges: store.get('windowTiling') !== false, margins: store.get('tileMargins') !== false });
     tiling();
     store.on('change', (k) => { if (k === 'windowTiling' || k === 'tileMargins') tiling(); });
+    // Settings › Developer › App Title Bars
+    const noFrame = () => S.send('wm:setNoFrame', (store.get('noTitlebarApps') || []).map((a) => a.cls));
+    noFrame();
+    store.on('change', (k) => { if (k === 'noTitlebarApps') noFrame(); });
     try { apply(await S.invoke('wm:state')); } catch { /* WM not ready yet */ }
   }
 }

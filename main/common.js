@@ -56,7 +56,8 @@ function handler(ipcMain) {
 }
 
 const HOME = require('os').homedir();
-const dataDir = (...p) => path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'LiquidDesktop', ...p);
-const cacheDir = (...p) => path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'LiquidDesktop', ...p);
+// (a test profile — LIQUID_PROFILE, main/main.js — keeps its data and caches inside it too)
+const dataDir = (...p) => (process.env.LIQUID_PROFILE ? path.join(process.env.LIQUID_PROFILE, 'data', ...p) : path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'LiquidDesktop', ...p));
+const cacheDir = (...p) => (process.env.LIQUID_PROFILE ? path.join(process.env.LIQUID_PROFILE, 'cache', ...p) : path.join(process.env.XDG_CACHE_HOME || path.join(HOME, '.cache'), 'LiquidDesktop', ...p));
 
 module.exports = { which, run, broadcast, pkgManager, installPackages, handler, HOME, dataDir, cacheDir };

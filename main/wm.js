@@ -281,7 +281,12 @@ class WindowManager extends EventEmitter {
     switch (ev.name) {
       case 'MapRequest': return this.onMapRequest(ev.wid);
       case 'ConfigureRequest': return this.onConfigureRequest(ev);
-      case 'UnmapNotify': return this.onUnmap(ev.wid);
+      // A top-level window without our frame (an app drawing its own title bar, like VS Code) is a child of the
+      // root, so its unmap is reported twice: to the root (SubstructureNotify) and to itself (StructureNotify, which
+      // every managed window has). Only the window's own copy counts — otherwise minimizing it (one unmap of ours,
+      // one ignoreUnmaps) saw the second copy as the app closing its window: it vanished from the Dock and Mission
+      // Control while still running. Switching Spaces hid such windows the same way.
+      case 'UnmapNotify': if (ev.event != null && ev.event !== ev.wid && this.byXid.get(ev.wid)?.client === ev.wid) return; return this.onUnmap(ev.wid);
       case 'DestroyNotify': return this.onDestroy(ev.wid);
       case 'PropertyNotify': return this.onProperty(ev);
       case 'ClientMessage': return this.onClientMessage(ev);
@@ -492,8 +497,9 @@ class WindowManager extends EventEmitter {
       this.geometry(wid), this.getTitle(wid), this.getClass(wid), this.getCardinals(wid, 'WM_NORMAL_HINTS'),
       this.getCardinals(wid, '_MOTIF_WM_HINTS'), this.getCardinals(wid, 'WM_TRANSIENT_FOR'), this.getAtoms(wid, 'WM_PROTOCOLS'), this.getAtoms(wid, '_NET_WM_STATE')]);
     if (!g) return;
-    // apps that draw their own title bar (GTK headerbars, Electron frameless…) are not framed
-    const csd = motif.length >= 3 && (motif[0] & 2) && motif[2] === 0;
+    // apps that draw their own title bar (GTK headerbars, Electron frameless…) are not framed — nor apps you
+    // listed in Settings › Developer › App Title Bars (ones that have their own but don't say so: two title bars)
+    const csd = (motif.length >= 3 && (motif[0] & 2) && motif[2] === 0) || this.unframed(cls);
     const sh = sizeHints(hints);
     // background helpers (e.g. Sober's "sober_services") map a 1×1 window that isn't meant to be seen:
     // let it be, without a frame, Dock icon or menu bar entry. A real window that starts at 1×1 says
@@ -1491,6 +1497,10 @@ class WindowManager extends EventEmitter {
       if (a && !a.overrideRedirect && a.mapState === 2) this.manageNative(wid);
     }
   }
+
+  /** Settings › Developer › App Title Bars: windows of these apps (their WM_CLASS, either part) get no title bar. */
+  setNoFrame(list) { this.noFrame = new Set((list || []).map((c) => String(c).toLowerCase()).filter(Boolean)); }
+  unframed(cls) { return !!this.noFrame?.size && (cls || []).some((c) => c && this.noFrame.has(String(c).toLowerCase())); }
 
   /* ================================================================ snapshot for the web UI */
   snapshot() {

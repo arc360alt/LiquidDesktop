@@ -71,7 +71,7 @@ function renderNC() {
   const list = ncList();
   const grid = h('div.nc-widgets');
   list.forEach((type, i) => {
-    const el = buildWidget(type);
+    const el = buildWidget(type, 'nc:' + i);
     if (ncEditing) {
       el.classList.add('nc-editing');
       el.dataset.nc = i;
@@ -80,7 +80,7 @@ function renderNC() {
     }
     // right-click › Size (widgets that come in two sizes)
     const sz = sizeItems(type, (t) => { store.set('ncWidgets', ncList().map((x, j) => (j === i ? t : x))); renderNC(); });
-    const own = [...sz, ...widgetItems(type)].slice(0, -1);
+    const own = [...sz, ...widgetItems(type, 'nc:' + i)].slice(0, -1);
     if (own.length) el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); showMenu(own, e.clientX, e.clientY); });
     grid.append(el);
   });

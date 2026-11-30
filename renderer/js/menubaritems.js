@@ -9,6 +9,7 @@ import { status } from './status.js';
 import { api } from './sys.js';
 import { showMenu } from './menus.js';
 import { wm } from './wm.js';
+import { HA_ITEMS } from './hawidgets.js';
 import { THERMO, readTemps, fmtTemp, level, describePart, unitItems, partKey, shortName, gaugeSensors, setGaugeSensor, resolveGauges } from './temps.js';
 
 export const DEFAULT_ITEMS = ['tray', 'battery', 'wifi', 'spotlight', 'cc', 'clock'];
@@ -277,11 +278,14 @@ export const ITEMS = {
     return el;
   } },
 };
+// Home Assistant (hawidgets.js): its menu, and sensor readings
+Object.assign(ITEMS, HA_ITEMS);
 // each item's category in the gallery, and what it does (where it doesn't say already)
 for (const [cat, list] of Object.entries({
   status: { tray: 0, battery: 'How much charge is left, and whether it’s charging', wifi: 'The network you’re on; click for Wi-Fi', bluetooth: 'Whether Bluetooth is on; click for devices', sound: 'The volume — scroll on it to change it', vpn: 'Whether a VPN is connected; click to connect one', phone: 'Your paired phone and its battery', user: 'Your name, with Lock Screen and Log Out' },
   monitor: { cpu: 'How busy the processor is', memory: 'How much memory is in use', temperature: 0, screentime: 'How long you’ve used the computer today' },
   controls: { spotlight: 'Search your apps, files and more', display: 'Brightness and Night Shift', focus: 'Turn Do Not Disturb on and off', darkmode: 'Switch between light and dark', nightshift: 'Warmer colours, easier on the eyes at night', lowpower: 'Turn Low Power Mode on and off', clipboard: 'What you’ve copied lately', screenshot: 'Take a screenshot or record the screen', mission: 'See all your windows and Spaces', lock: 'Lock the screen' },
+  home: { homeassistant: 0, hasensor: 0 },
   info: { nowplaying: 'The song that’s playing', weather: 'The temperature outside and the sky', reminders: 'How many reminders are due today' },
 })) for (const [id, about] of Object.entries(list)) if (ITEMS[id]) { ITEMS[id].cat = cat; if (about && !ITEMS[id].about) ITEMS[id].about = about; }
 
@@ -289,7 +293,7 @@ for (const [cat, list] of Object.entries({
 // Edit Menu Bar (like Control Center's and the desktop's widget galleries): the menu bar's items jiggle and can be
 // dragged along it; a gallery under it shows what's in the menu bar now (drag to reorder, − to remove) and every item
 // you can add — each drawn as it really looks, with its name and what it does — by category.
-export const CATEGORIES = [['all', 'All Items'], ['status', 'Status'], ['monitor', 'Monitoring'], ['controls', 'Controls'], ['info', 'Info']];
+export const CATEGORIES = [['all', 'All Items'], ['status', 'Status'], ['monitor', 'Monitoring'], ['controls', 'Controls'], ['home', 'Home'], ['info', 'Info']];
 let panel = null, galleryCat = 'all';
 export function editingMenubar() { return !!panel; }
 

@@ -9,6 +9,7 @@ import { fileUrl } from './util.js';
 import { wm } from './wm.js';
 import { readTemps, fmtTemp, level, COLOR, SHORT, mainParts, gaugeSvg, describePart, THERMO, unitItems } from './temps.js';
 import { mainPhone, onPhone, phoneReady, phoneState, deviceIcon, signalBars, batteryRing, PHONE_ICONS, phoneAct, has, phoneFor, canText, phoneContacts, contactFor, displayName, avatar, shortTime, isUnread } from './phone.js';
+import { HA_WIDGETS, HA_SIZE_GROUPS } from './hawidgets.js';
 
 const timers = new WeakMap();
 const every = (el, ms, fn) => { fn(); const t = setInterval(() => { if (!el.isConnected) return clearInterval(t); fn(); }, ms); };
@@ -524,13 +525,15 @@ Object.assign(WIDGETS, {
   screentime: { name: 'Screen Time', cat: 'system', size: 's', build: (el) => screenTimeWidget(el, 's') },
   screentimem: { name: 'Screen Time', cat: 'system', size: 'm', build: (el) => screenTimeWidget(el, 'm') },
 });
+// Home Assistant (hawidgets.js): Home Controls, Home Sensors
+Object.assign(WIDGETS, HA_WIDGETS);
 WIDGETS.messageswl = { ...WIDGETS.messagesw, size: 'l', hidden: true };
 WIDGETS.phonenotifsl = { ...WIDGETS.phonenotifs, size: 'l', hidden: true };
 
-export const CATEGORIES = [['all', 'All Widgets'], ['clock', 'Clock & Calendar'], ['weather', 'Weather'], ['system', 'System'], ['productivity', 'Productivity'], ['media', 'Media'], ['phone', 'Phone'], ['mine', 'My Widgets']];
+export const CATEGORIES = [['all', 'All Widgets'], ['clock', 'Clock & Calendar'], ['weather', 'Weather'], ['system', 'System'], ['productivity', 'Productivity'], ['media', 'Media'], ['phone', 'Phone'], ['home', 'Home'], ['mine', 'My Widgets']];
 export const SIZE_PX = { s: [164, 164], m: [340, 164], l: [340, 340] };
 // Widgets that are one widget at two sizes: the gallery shows the small one; right-click › Size switches
-export const SIZE_GROUPS = [{ s: 'battery', m: 'batteries' }, { s: 'weather', m: 'forecast' }, { s: 'clock', m: 'worldclock' }, { s: 'calendar', m: 'upcoming' }, { s: 'system', m: 'activity' }, { s: 'phone', m: 'phonemedium' }, { m: 'phonenotifs', l: 'phonenotifsl' }, { m: 'messagesw', l: 'messageswl' }, { s: 'reminders', m: 'remindersm', l: 'remindersl' }, { s: 'screentime', m: 'screentimem' }, { s: 'temperature', m: 'temperaturem' }];
+export const SIZE_GROUPS = [{ s: 'battery', m: 'batteries' }, { s: 'weather', m: 'forecast' }, { s: 'clock', m: 'worldclock' }, { s: 'calendar', m: 'upcoming' }, { s: 'system', m: 'activity' }, { s: 'phone', m: 'phonemedium' }, { m: 'phonenotifs', l: 'phonenotifsl' }, { m: 'messagesw', l: 'messageswl' }, { s: 'reminders', m: 'remindersm', l: 'remindersl' }, { s: 'screentime', m: 'screentimem' }, { s: 'temperature', m: 'temperaturem' }, ...HA_SIZE_GROUPS];
 export const sizeGroup = (type) => SIZE_GROUPS.find((g) => g.s === type || g.m === type || g.l === type);
 /** A widget the galleries leave out: the bigger size of one shown at its smallest (or a hidden one). */
 export const isOtherSize = (type) => { const g = sizeGroup(type); return !!WIDGETS[type]?.hidden || (!!g && type !== (g.s || g.m)); };
@@ -542,8 +545,9 @@ export function sizeItems(type, setType) {
 }
 
 /** A widget's own right-click items (before Remove…), ending in a separator; none for most widgets. */
-export function widgetItems(type) {
-  const items = WIDGETS[type]?.menu?.() || [];
+/** A widget's own right-click items. key: this copy of it ('desk:<id>', 'nc:<n>'), for widgets with settings of their own. */
+export function widgetItems(type, key) {
+  const items = WIDGETS[type]?.menu?.(key) || [];
   return items.length ? [...items, '-'] : [];
 }
 /** A widget's definition: built-in, or a custom one ("custom:<id>"). */
@@ -554,10 +558,10 @@ export function widgetDef(type) {
   }
   return WIDGETS[type] || null;
 }
-export function buildWidget(type) {
+export function buildWidget(type, key) {
   const def = widgetDef(type);
   const el = h('div.widget.glass.sheen.' + (def?.size || 's'));
   if (def?.custom) renderCustom(el, def.custom);
-  else def?.build(el);
+  else def?.build(el, key);
   return el;
 }

@@ -20,6 +20,7 @@ const PANES = [
   ['dock', 'Desktop & Dock', '#1c1c1e', sym.dock], ['menubar', 'Menu Bar', '#0a84ff', sym.controls], ['display', 'Displays', '#0a84ff', sym.display],
   ['energy', 'Battery', '#34c759', sym.bolt], ['sound', 'Sound', '#ff2d55', sym.speaker], ['network', 'Wi-Fi', '#0a84ff', sym.wifi], ['vpn', 'VPN', '#0a84ff', sym.vpn], ['bluetooth', 'Bluetooth', '#0a84ff', sym.bluetooth],
   ['phone', 'Phone', '#30d158', PHONE_ICONS.phone],
+  ['homeassistant', 'Home Assistant', '#18bcf2', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 10.5V20a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-9.5z"/><circle cx="12" cy="13" r="2"/><path d="M12 15v6M12 13l-3-2.5M12 13l3-2.5"/></svg>'],
   ['notifications', 'Notifications', '#ff3b30', sym.bell], ['focus', 'Focus', '#5e5ce6', sym.moon], ['screentime', 'Screen Time', '#5e5ce6', sym.hourglass], ['lock', 'Lock Screen', '#1c1c1e', sym.lock],
   ['accessibility', 'Accessibility', '#0a84ff', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.6" r="1.9" fill="currentColor" stroke="none"/><path d="M4.5 8.2c2.6.9 5 1.3 7.5 1.3s4.9-.4 7.5-1.3M12 9.5v4.3M12 13.8l-3 6.4M12 13.8l3 6.4"/></svg>'], ['timemachine', 'Time Machine', '#30a46c', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 7.6A8 8 0 1 1 4 12"/><path d="M3.2 6.6 5.6 7.8l.7-2.6"/><path d="M12 8v4.3l2.8 1.7"/></svg>'],
   ['mouse', 'Mouse & Trackpad', '#8e8e93', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6"/></svg>'], ['keyboard', 'Keyboard', '#8e8e93', sym.keyboard], ['printers', 'Printers & Scanners', '#8e8e93', sym.printer], ['terminal', 'Terminal', '#1c1c1e', sym.terminal], ['apps', 'Apps', '#5e5ce6', sym.grid],
@@ -30,6 +31,43 @@ const PANES = [
 
 const toggle = (key, after) => h('label.toggle', h('input', { type: 'checkbox', checked: !!store.get(key), onchange: (e) => { store.set(key, e.target.checked); after?.(e.target.checked); } }), h('span'));
 const row = (label, control, sub) => h('div.row', h('div.label', label, sub ? h('small', sub) : null), control);
+
+// Developer › App Title Bars: apps that draw their own title bar but still get LiquidDesktop's on top of it (two
+// title bars). Each is kept by its window class (WM_CLASS) — store 'noTitlebarApps': [{ cls, name }] — and the
+// window manager leaves their windows unframed (main/wm.js unframed()).
+async function titlebarGroups() {
+  const list = () => store.get('noTitlebarApps') || [];
+  const save = (l) => { store.set('noTitlebarApps', l); rerender(); };
+  const has = (cls) => list().some((a) => a.cls.toLowerCase() === cls.toLowerCase());
+  const add = (cls, name) => { cls = String(cls || '').trim(); if (cls && !has(cls)) save([...list(), { cls, name: name || cls }]); };
+  // the apps open right now that have LiquidDesktop's title bar (native windows, framed)
+  let open = [];
+  if (isSession && window.sys?.session) {
+    try {
+      const st = await window.sys.session.invoke('wm:state');
+      const seen = new Set();
+      for (const w of st.windows || []) {
+        const cls = w.wmClass?.[1] || w.wmClass?.[0];
+        if (w.kind !== 'native' || !cls || seen.has(cls.toLowerCase()) || has(cls)) continue;
+        seen.add(cls.toLowerCase());
+        open.push({ cls, name: `${cls} — ${String(w.title || '').slice(0, 40)}` });
+      }
+    } catch { open = []; }
+  }
+  const pick = h('select.field.square', { style: { height: '28px', minWidth: '220px' },
+    onchange: (e) => { const o = open.find((x) => x.cls === e.target.value); if (o) add(o.cls, o.cls); } },
+    h('option', { value: '', selected: true }, open.length ? 'Add an open app…' : 'No open apps with a title bar'), ...open.map((o) => h('option', { value: o.cls }, o.name)));
+  pick.disabled = !open.length;
+  const typed = h('input.field', { placeholder: 'Window class, e.g. firefox', spellcheck: false, style: { width: '200px' },
+    onkeydown: (e) => { if (e.key === 'Enter') { add(e.target.value); e.target.value = ''; } } });
+  const rows = list().map((a) => row(a.name !== a.cls ? `${a.name} (${a.cls})` : a.cls,
+    h('button.btn', { onclick: () => save(list().filter((x) => x !== a && x.cls !== a.cls)) }, 'Use Title Bar Again')));
+  return [h('div.group-title', 'App Title Bars'),
+    h('div.group',
+      row('Apps without LiquidDesktop’s title bar', pick, 'For apps that draw their own title bar but get LiquidDesktop’s on top of it too. Takes effect for windows opened from now on — close the app and open it again.'),
+      row('Add by window class', typed, 'Press Return to add. An app’s window class is shown in the list above while it’s open.'),
+      ...rows)];
+}
 const select = (key, opts, after) => h('select.field.square', { style: { height: '26px', minWidth: '140px' }, onchange: (e) => { const v = opts.find((o) => String(o[0]) === e.target.value)[0]; store.set(key, v); after?.(v); } },
   ...opts.map(([v, l]) => h('option', { value: v, selected: store.get(key) === v }, l)));
 const seg = (key, opts, after) => {
@@ -75,6 +113,7 @@ const render = {
   vpn: () => import('./settings-vpn.js').then((m) => m.vpnPane(paneCtx())),
   accessibility: () => import('./settings-accessibility.js').then((m) => m.accessibilityPane(paneCtx())),
   timemachine: () => import('./settings-timemachine.js').then((m) => m.timeMachinePane(paneCtx())),
+  homeassistant: () => import('./settings-homeassistant.js').then((m) => m.homeAssistantPane(paneCtx())),
   async general() {
     const i = await api.sys.info().catch(() => ({}));
     return [
@@ -551,6 +590,7 @@ const render = {
   async developer() {
     const out = [hero('developer', 'Developer', 'Settings for testing and troubleshooting LiquidDesktop.')];
     if (isNative) out.push(h('div.group', row('Developer tools', h('button.btn', { onclick: () => api.shell.devtools() }, 'Open'), 'Chromium’s inspector for the desktop’s web UI')));
+    out.push(...await titlebarGroups());
     let r = null;
     try { r = await api.sys.rendering?.(); } catch { r = null; }
     if (!r) return out;

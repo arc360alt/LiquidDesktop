@@ -1227,3 +1227,73 @@
 /* the animated ASCII wallpaper (asciiwall/): over the still one, under icons and widgets; fades in once drawn */
 #ascii-wall { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.6s ease; pointer-events: none; }
 #ascii-wall.on { opacity: 1; }
+
+/* ---------------------------------------------------------------- Home Assistant (hawidgets.js) */
+/* desktop / Notification Center: Home Controls */
+.w-ha { gap: 8px; }
+.w-ha-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; }
+.w-ha-logo { width: 16px; height: 16px; display: flex; color: #18bcf2; }
+.w-ha-logo svg { width: 100%; height: 100%; }
+.w-ha-sub { font-size: 11px; font-weight: 600; opacity: 0.6; }
+.w-ha-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; gap: 6px; }
+.w-ha.m .w-ha-grid, .w-ha.l .w-ha-grid { grid-template-columns: repeat(3, 1fr); }
+.w-ha-tile { all: unset; box-sizing: border-box; min-width: 0; min-height: 0; border-radius: 12px; padding: 5px 7px; display: flex; flex-direction: column; justify-content: space-between;
+  background: rgba(128, 128, 128, 0.18); color: inherit; cursor: var(--cur-pointer, pointer); transition: background 0.25s, color 0.25s, transform 0.15s var(--spring); }
+.w-ha-tile:active { transform: scale(0.95); }
+.w-ha-tile.busy { opacity: 0.7; }
+.w-ha-tile.dim { opacity: 0.45; }
+.w-ha-tile.on { background: rgba(255, 255, 255, 0.92); color: #1c1c1e; }
+.w-ha-tile.on[data-domain='light'] .w-ha-ic { color: #ff9f0a; }
+.w-ha-tile.on .w-ha-ic { color: var(--accent); }
+.w-ha-ic { width: 18px; height: 18px; display: flex; }
+.w-ha-ic svg { width: 100%; height: 100%; }
+.w-ha-name { font-size: 11px; font-weight: 600; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+.w-ha.s .w-ha-name, .w-ha.m .w-ha-name { -webkit-line-clamp: 1; white-space: nowrap; text-overflow: ellipsis; display: block; }
+.w-ha-st { font-size: 10px; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.w-ha-none { grid-column: 1 / -1; grid-row: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 3px; font-size: 12px; }
+.w-ha-none small { opacity: 0.6; font-size: 11px; }
+.w-hag .w-tp-gauge b { font-size: 15px; }
+
+/* Control Center: Home Device / Home Sensor */
+.cc-ha .cc-ic { display: flex; }
+.cc-ha .cc-ic svg { width: 24px; height: 24px; }
+.cc-tahoe .cc-ha.cc-sq .cc-ha-text { display: none; }
+.cc-ha.on[data-domain='light'] { background: #ff9f0a !important; color: #fff; }
+.cc-ha.on { background: var(--accent) !important; color: #fff; }
+.cc-ha.span2 { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; column-gap: 10px; row-gap: 6px; padding: 10px 14px; cursor: var(--cur-pointer, pointer); }
+.cc-ha.span2 .cc-ha-text { display: flex; flex-direction: column; min-width: 0; }
+.cc-ha.span2 .cc-lbl { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-ha-st { font-size: 11px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.cc-ha-range { grid-column: 1 / -1; width: 100%; accent-color: #fff; height: 4px; }
+.cc-ha-sensor { flex-direction: column; gap: 0; }
+.cc-ha-g { position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+.cc-ha-gauge, .cc-ha-gauge svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cc-ha-g b { position: relative; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* menu bar */
+.mb-ha svg { width: 16px; height: 16px; }
+.mb-ha-sensor svg { width: 14px; height: 14px; }
+
+/* the device picker (homeassistant.js pickEntities) */
+.alert:has(.ha-pick) { width: 400px; max-width: calc(100vw - 40px); }
+.ha-pick { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; text-align: left; }
+.ha-pick-search { height: 30px; }
+.ha-pick-list { max-height: min(52vh, 420px); overflow-y: auto; display: flex; flex-direction: column; gap: 2px; border-radius: 12px; }
+.ha-pick-row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 9px; cursor: var(--cur-pointer, pointer); }
+.ha-pick-row:hover { background: rgba(128, 128, 128, 0.14); }
+.ha-pick-row.on { background: rgba(var(--accent-rgb), 0.18); }
+.ha-pick-ic { width: 18px; height: 18px; display: flex; opacity: 0.8; }
+.ha-pick-ic svg { width: 100%; height: 100%; }
+.ha-pick-name { display: flex; flex-direction: column; min-width: 0; font-size: 12.5px; font-weight: 500; }
+.ha-pick-name, .ha-pick-name small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ha-pick-name small { font-size: 10.5px; opacity: 0.55; font-weight: 400; }
+.ha-pick-val { font-size: 11.5px; opacity: 0.7; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ha-pick-count { text-align: right; }
+
+/* Settings › Home Assistant */
+.ha-set-state { display: inline-flex; align-items: center; gap: 6px; }
+.ha-dot { width: 8px; height: 8px; border-radius: 50%; background: #8e8e93; }
+.ha-dot.connected { background: #30d158; }
+.ha-dot.connecting { background: #ff9f0a; }
+.ha-dot.error { background: #ff453a; }
+.ha-set-msg { max-width: 300px; }

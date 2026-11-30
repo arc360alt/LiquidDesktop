@@ -350,7 +350,7 @@ async function syncContacts(dev) {
 
 /* ------------------------------------------------------------------ calls (the telephony plugin) */
 // KDE Connect only tells about calls as they happen: they're kept (the last 100) so Phone can list them
-const callsFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop', 'phone-calls.json');
+const callsFile = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'), 'phone-calls.json');
 let calls = null;
 const loadCalls = () => { if (!calls) { try { calls = JSON.parse(fs.readFileSync(callsFile(), 'utf8')); } catch { calls = []; } } return calls; };
 function addCall(dev, event, number, name) {
@@ -498,6 +498,9 @@ async function startDaemon() {
 
 /* ------------------------------------------------------------------ start */
 async function start() {
+  // LIQUID_NO_KDECONNECT=1 (the test copy run by tools/nested-x11.sh): no phone service of its own — a second
+  // kdeconnectd with your identity next to your real session's would fight it for your phone
+  if (process.env.LIQUID_NO_KDECONNECT === '1') return;
   if (!dbus || !process.env.DBUS_SESSION_BUS_ADDRESS) return;
   try { bus = dbus.sessionBus(); } catch { bus = null; return; }
   bus.on('error', () => {});
@@ -536,7 +539,7 @@ async function start() {
 }
 
 // stored next to the other main-process settings (main/system.js reads the same folder)
-const cfgFile = () => path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop', 'phone.json');
+const cfgFile = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'), 'phone.json');
 function settings() { try { return JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { return {}; } }
 function saveSettings(s) { fs.mkdirSync(path.dirname(cfgFile()), { recursive: true }); fs.writeFileSync(cfgFile(), JSON.stringify(s, null, 1)); }
 

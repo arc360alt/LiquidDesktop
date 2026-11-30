@@ -10,7 +10,7 @@ export QT_QPA_PLATFORM=xcb
 export GTK_CSD=0
 # LiquidDesktop's cursors, for the desktop itself and every app started in the session
 # the cursor theme chosen in Settings › Mouse (macOS Tahoe by default, LiquidCursor if it wasn't downloaded)
-CUR_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop/cursor-theme"
+CUR_FILE="${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/cursor-theme"
 [ -r "$CUR_FILE" ] && read -r SAVED_THEME SAVED_SIZE < "$CUR_FILE"
 DEFAULT_CURSOR=LiquidCursor; [ -d "$HERE/session/cursors/MacOS-Tahoe-Cursor/cursors" ] && DEFAULT_CURSOR=MacOS-Tahoe-Cursor
 export XCURSOR_THEME="${XCURSOR_THEME_OVERRIDE:-${SAVED_THEME:-$DEFAULT_CURSOR}}"
@@ -24,7 +24,7 @@ command -v xsetroot >/dev/null && xsetroot -cursor_name left_ptr || true
 # (Qt, Chromium, xterm…); XSETTINGS are read by GTK apps and take priority over gtk-3.0/settings.ini.
 # Settings › Displays › Interface size (ui-scale, in percent): LiquidDesktop scales itself with it (main/main.js);
 # other apps get it as the screen's DPI (96 = 100%), which GTK, Qt, Chromium and Electron apps size their text by.
-UI_SCALE="$(tr -dc '0-9' < "${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop/ui-scale" 2>/dev/null)"
+UI_SCALE="$(tr -dc '0-9' < "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/ui-scale" 2>/dev/null)"
 UI_DPI=""
 [ -n "$UI_SCALE" ] && [ "$UI_SCALE" -ge 75 ] && [ "$UI_SCALE" -le 300 ] && [ "$UI_SCALE" -ne 100 ] && UI_DPI=$((96 * UI_SCALE / 100))
 if command -v xrdb >/dev/null; then
@@ -44,7 +44,7 @@ fi
 #   hardware  the GPU: the software-rendering variables are dropped, and "--backend xrender" from LIQUID_PICOM_ARGS
 #   software  no GPU: the variables are set
 #   automatic (no file) whatever the system set, plus the llvmpipe check below
-RENDER_CHOICE="$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop/rendering" 2>/dev/null | tr -d '[:space:]')"
+RENDER_CHOICE="$(cat "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/rendering" 2>/dev/null | tr -d '[:space:]')"
 case "$RENDER_CHOICE" in
   hardware)
     unset LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER LIQUID_SOFTWARE_RENDERING
@@ -73,7 +73,7 @@ if [ -z "$LIQUID_SOFTWARE_RENDERING" ] \
   # a black desktop, so this session draws in software; the saved choice is kept for the next one.
   if [ -n "$LIQUID_RENDERING_FORCED" ]; then
     echo "liquid-desktop: Rendering is set to hardware, but OpenGL is software (llvmpipe) — no GPU driver is working (restart after a driver update?): using software rendering this time" >&2
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [session] hardware rendering chosen but OpenGL is llvmpipe: software rendering this session" >> "${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop/crashes.log" 2>/dev/null
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [session] hardware rendering chosen but OpenGL is llvmpipe: software rendering this session" >> "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/crashes.log" 2>/dev/null
     export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
   else
     echo "liquid-desktop: OpenGL is software (llvmpipe): using software rendering" >&2
@@ -133,8 +133,8 @@ esac
 # Its pid is kept in a file: after the monitors are rearranged LiquidDesktop resets it (SIGUSR1, main/session.js).
 picom_log() {
   echo "liquid-desktop: $*" >&2
-  { mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop" \
-    && echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [picom] $*" >> "${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop/crashes.log"; } 2>/dev/null
+  { mkdir -p "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}" \
+    && echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [picom] $*" >> "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/crashes.log"; } 2>/dev/null
 }
 no_backend() { printf ' %s ' "$1" | sed 's/ --backend[ =][^ ]* / /g; s/^ *//; s/ *$//'; }
 no_nvidia() { printf ' %s ' "$1" | sed 's/ --xrender-sync-fence / /g; s/ --no-use-damage / /g; s/^ *//; s/ *$//'; }
@@ -254,7 +254,7 @@ if [ -e /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal ]; then
 fi
 # Apps' menus in the menu bar (main/appmenu.js): Qt, KDE, Chromium and Electron apps do it on their own; GTK 2/3
 # apps need appmenu-gtk-module. Off when turned off in Settings › Menu Bar (they keep menus in their windows).
-if [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop/global-menu-off" ]; then
+if [ ! -e "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/global-menu-off" ]; then
   for M in /usr/lib/gtk-3.0/modules /usr/lib/x86_64-linux-gnu/gtk-3.0/modules /usr/lib64/gtk-3.0/modules; do
     if [ -e "$M/libappmenu-gtk-module.so" ]; then
       case ":$GTK_MODULES:" in *:appmenu-gtk-module:*) ;; *) export GTK_MODULES="${GTK_MODULES:+$GTK_MODULES:}appmenu-gtk-module" ;; esac

@@ -5,6 +5,9 @@
 const { app, BrowserWindow, screen, session } = require('electron');
 // before anything starts a program: they mustn't inherit Electron's own connections (see the file)
 require('./cleanspawn').install();
+// LIQUID_PROFILE=<dir>: settings, widgets and caches in that folder instead of ~/.config/LiquidDesktop — a test
+// copy of the desktop running next to your own (tools/nested-x11.sh), which mustn't share (and fight over) yours
+if (process.env.LIQUID_PROFILE) app.setPath('userData', require('path').resolve(process.env.LIQUID_PROFILE));
 const path = require('path');
 const system = require('./system');
 
@@ -49,7 +52,7 @@ if (mode === 'session') {
     const line = `${new Date().toISOString()} [main] uncaught: ${err && err.stack || err}`;
     console.error(line);
     try {
-      const dir = path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop');
+      const dir = path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'));
       require('fs').mkdirSync(dir, { recursive: true });
       require('fs').appendFileSync(path.join(dir, 'crashes.log'), line + '\n');
     } catch { /* not writable */ }
@@ -57,7 +60,7 @@ if (mode === 'session') {
   // Settings › Displays › Interface size (main/system.js): everything LiquidDesktop draws, scaled crisply.
   // The window manager works in screen pixels and converts with the display's scaleFactor.
   try {
-    const cfg = path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop', 'ui-scale');
+    const cfg = path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'), 'ui-scale');
     const pct = parseInt(require('fs').readFileSync(cfg, 'utf8'), 10);
     if (pct >= 75 && pct <= 300 && pct !== 100) app.commandLine.appendSwitch('force-device-scale-factor', String(pct / 100));
   } catch { /* 100%: not set */ }
@@ -134,6 +137,7 @@ app.whenReady().then(async () => {
   require('./backups').register({ mode });   // Time Machine
   require('./sensors').register();    // temperatures (the Temperature widgets and menu bar item)
   require('./asciiwall').register();  // animated ASCII wallpapers (from the asciianimations project)
+  require('./homeassistant').register();   // Home Assistant: lights, switches and sensors in the menu bar, Control Center, widgets
   require('./mirror').register();     // iPhone-Mirroring-style phone mirroring (scrcpy)
   require('./idle').registerIpc();    // Settings › Lock Screen's power options (the timers run in a session)
   require('./autostart').register({ session: mode === 'session' });   // Login Items (started at login in a session)

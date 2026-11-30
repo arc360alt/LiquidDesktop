@@ -13,11 +13,25 @@ D=:$N
 if [ -n "$WAYLAND_DISPLAY" ] && command -v Xwayland >/dev/null && [ "$LIQUID_NESTED" != xephyr ]; then
   Xwayland $D -geometry "$SIZE" -decorate -ac -noreset &
 else
-  command -v Xephyr >/dev/null || { echo "Need Xwayland (on Wayland) or Xephyr to run a nested session"; exit 1; }
-  Xephyr $D -screen "$SIZE" -no-host-grab -title "LiquidDesktop (nested session)" -ac -glamor -noreset &
+  command -v Xephyr >/dev/null || { echo "Need Xwayland (on Wayland) or Xephyr to run a nested session (on X11: tools/nested-x11.sh)"; exit 1; }
+  # LIQUID_XEPHYR_GRAB=1: Ctrl+Shift grabs the keyboard into the window (so Super shortcuts reach the nested
+  # desktop, not the one it runs on); LIQUID_XEPHYR_RESIZE=1: resizing the window resizes its screen
+  GRAB="-no-host-grab"; [ "$LIQUID_XEPHYR_GRAB" = 1 ] && GRAB=""
+  RESIZE=""; [ "$LIQUID_XEPHYR_RESIZE" = 1 ] && RESIZE="-resizeable"
+  # shellcheck disable=SC2086
+  Xephyr $D -screen "$SIZE" $GRAB $RESIZE -title "LiquidDesktop (nested session)" -ac -glamor -noreset &
+  XPID=$!
+  sleep 1.5
+  # glamor (drawing with the host's GPU) can fail on some drivers: then without it
+  if ! kill -0 $XPID 2>/dev/null; then
+    echo "Xephyr couldn't start with glamor: trying without it" >&2
+    # shellcheck disable=SC2086
+    Xephyr $D -screen "$SIZE" $GRAB $RESIZE -title "LiquidDesktop (nested session)" -ac -noreset &
+  fi
 fi
 XPID=$!
 sleep 1.5
+kill -0 $XPID 2>/dev/null || { echo "The nested X server didn't start" >&2; exit 1; }
 # software OpenGL (llvmpipe) means no GPU: use picom's cheapest settings
 if DISPLAY=$D glxinfo -B 2>/dev/null | grep -i "renderer string" | grep -qi llvmpipe; then
   DEFAULT_PICOM="--backend xrender --blur-method box --blur-size 5 --no-fading-openclose --shadow-radius 12"

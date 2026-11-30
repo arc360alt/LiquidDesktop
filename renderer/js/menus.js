@@ -66,7 +66,12 @@ export function showMenu(items, x, y, { onClose, anchor, minWidth, className } =
       });
     } else {
       row.addEventListener('mouseenter', () => { sub?.close(); sub = null; });
-      row.addEventListener('click', (e) => { e.stopPropagation(); if (it.disabled) return; closeMenu(true); setTimeout(() => it.action?.(), 0); });
+      row.addEventListener('click', (e) => {
+        e.stopPropagation(); if (it.disabled) return;
+        // keepOpen: the menu stays (switching several lights from the Home Assistant menu); its tick flips at once
+        if (it.keepOpen) { const c = row.querySelector('.mi-check'); if (c) c.textContent = c.textContent ? '' : '✓'; it.action?.(); return; }
+        closeMenu(true); setTimeout(() => it.action?.(), 0);
+      });
     }
     el.append(row);
   }

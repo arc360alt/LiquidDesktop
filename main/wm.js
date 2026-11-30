@@ -562,9 +562,11 @@ class WindowManager extends EventEmitter {
         w.handles = {};
         for (const dir of ['w', 'e', 's', 'sw', 'se']) {
           const hid = this.X.AllocID();
-          this.X.CreateWindow(hid, C, 0, 0, 1, 1, 0, 0, x11.InputOnly, 0, this.edgeCursors?.[dir] ? { cursor: this.edgeCursors[dir] } : {});
+          // (they take their own presses: a focused window's frame no longer catches every click — setClickGrab)
+          this.X.CreateWindow(hid, C, 0, 0, 1, 1, 0, 0, x11.InputOnly, 0, { eventMask: EM.ButtonPress, ...(this.edgeCursors?.[dir] ? { cursor: this.edgeCursors[dir] } : {}) });
           this.X.MapWindow(hid);
           w.handles[dir] = hid;
+          this.byXid.set(hid, w);
         }
       } else w.kind = 'csd';
     }
@@ -614,6 +616,7 @@ class WindowManager extends EventEmitter {
     if (!this.windows.has(w.id)) return;
     this.windows.delete(w.id);
     for (const [k, v] of this.byXid) if (v === w) this.byXid.delete(k);
+    if (this.clickFocused === w) this.clickFocused = null;
     this.stack = this.stack.filter((x) => x !== w);
     if (withdrawn && w.kind === 'native' && w.frame !== w.client) {
       this.X.ReparentWindow(w.client, this.root, w.x, w.y);
@@ -638,6 +641,31 @@ class WindowManager extends EventEmitter {
   grabClicks(xid) {
     // sync grab: we see the click first (to focus/raise), then replay it to the app
     this.X.GrabButton(xid, false, EM.ButtonPress, 0, 1, 0, 0, ANY_BUTTON, ANY_MODIFIER);
+  }
+  /**
+   * Which clicks on a window go through the window manager first. A window that isn't focused: every click (it's
+   * focused and raised by it, then the click goes on to the app). The focused one: only Alt/Super + left/right
+   * (move / resize from anywhere) — like KWin. Catching every click of the focused window too (each one held until
+   * the window manager let it go, the app told the pointer had left and come back) broke games' menus: in
+   * Minecraft's inventory, Shift-click and the scroll wheel did nothing (in-game, with the pointer captured, it was
+   * fine).
+   */
+  setClickGrab(w, focused) {
+    if (!w || !this.windows.has(w.id)) return;
+    const xid = w.frame;
+    if (!focused) { this.grabClicks(xid); return; }
+    this.X.UngrabButton(xid, ANY_BUTTON, ANY_MODIFIER);
+    for (const button of [1, 3]) for (const mod of [ALT, SUPER]) for (const extra of [0, LOCK, NUMLOCK, LOCK | NUMLOCK]) {
+      this.X.GrabButton(xid, false, EM.ButtonPress, 0, 1, 0, 0, button, mod | extra);
+    }
+  }
+  // the window whose clicks aren't caught (it has the keyboard): set as focus moves
+  clickFocus(w) {
+    if (this.clickFocused === w) return;
+    const prev = this.clickFocused;
+    this.clickFocused = w || null;
+    if (prev) this.setClickGrab(prev, false);
+    if (w) this.setClickGrab(w, true);
   }
 
   /* ================================================================ geometry */
@@ -855,6 +883,7 @@ class WindowManager extends EventEmitter {
 
   focusClient(w) {
     const target = w.client;
+    this.clickFocus(w);
     if (w.protocols && w.protocols.has(this.A.WM_TAKE_FOCUS)) this.sendClientMessage(target, this.A.WM_PROTOCOLS, [this.A.WM_TAKE_FOCUS, 0]);
     this.X.SetInputFocus(target, 1);
     this.setWindows(this.root, '_NET_ACTIVE_WINDOW', [target]);
@@ -863,12 +892,13 @@ class WindowManager extends EventEmitter {
   focusTop() {
     const top = [...this.stack].reverse().find((w) => w.space === this.space && !w.minimized);
     if (top) this.activate(top.id);
-    else { this.focused = null; if (this.desktop) this.X.SetInputFocus(this.desktop, 1); this.emit('changed'); }
+    else { this.focused = null; this.clickFocus(null); if (this.desktop) this.X.SetInputFocus(this.desktop, 1); this.emit('changed'); }
   }
 
   /** Give the keyboard to the shell (Spotlight, Apps search, lock screen), or hand it back. */
   focusShell(on, xid = this.shell) {
-    if (on && xid) this.X.SetInputFocus(xid, 1);
+    // (while the shell or desktop has the keyboard, a click on the app catches it again, so it takes the keyboard back)
+    if (on && xid) { this.clickFocus(null); this.X.SetInputFocus(xid, 1); }
     else if (this.focused) this.focusClient(this.focused);
   }
 

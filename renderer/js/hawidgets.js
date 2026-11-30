@@ -161,12 +161,12 @@ function deviceWidget(el, size, key) {
       input.addEventListener('input', () => { r.touched = Date.now(); show(+input.value); });
       input.addEventListener('change', () => { r.touched = Date.now(); r.c.set(+input.value)?.catch?.(() => {}); });
       input.addEventListener('mousedown', (ev) => ev.stopPropagation());
-      r.el = h('div.w-had-row.slider', h('div.w-had-lbl', h('span', c.label), val), input);
+      r.el = h('div.w-had-row.had-slider', h('div.w-had-lbl', h('span', c.label), val), input);
       r.update = (c2) => { r.c = c2; if (busy(r)) return; input.value = c2.value; show(c2.value); };
     } else if (c.type === 'buttons') {
       // (the large widget shows each one's name beside its icon)
       const btns = c.items.map((it, i) => { const b = h('button.w-had-btn', { title: it.label }); b.addEventListener('click', (ev) => { ev.stopPropagation(); r.c.items[i]?.run()?.catch?.(() => {}); }); return b; });
-      r.el = h('div.w-had-row.buttons', ...btns);
+      r.el = h('div.w-had-row.had-buttons', ...btns);
       r.update = (c2) => { r.c = c2; c2.items.forEach((it, i) => { if (!btns[i]) return; btns[i].innerHTML = it.icon; btns[i].append(h('span', it.label)); btns[i].title = it.label; btns[i].classList.toggle('on', !!it.on); }); };
     } else if (c.type === 'choice') {
       // a few options: a segmented row; more: a button with a menu
@@ -181,17 +181,17 @@ function deviceWidget(el, size, key) {
           showMenu(r.c.options.map(([v, l]) => ({ label: l, checked: String(v) === String(r.c.value), action: () => { r.touched = Date.now(); pick.textContent = l; r.c.set(v)?.catch?.(() => {}); } })), rc.left, rc.bottom + 4); });
         lbl.append(pick);
       }
-      r.el = h('div.w-had-row.choice', lbl, seg);
+      r.el = h('div.w-had-row.had-choice', lbl, seg);
       r.update = (c2) => { r.c = c2; if (busy(r)) return; if (seg) seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === String(c2.value))); if (pick) pick.textContent = (c2.options.find(([v]) => String(v) === String(c2.value)) || [, '—'])[1] + ' ▾'; };
     } else if (c.type === 'stepper') {
       const val = h('b.w-had-big');
       let want = null, t = 0;
       const step = (dir) => (ev) => { ev.stopPropagation(); r.touched = Date.now(); want = Math.min(r.c.max, Math.max(r.c.min, Math.round(((want ?? r.c.value) + dir * r.c.step) * 10) / 10)); val.textContent = `${want}${r.c.unit}`;
         clearTimeout(t); t = setTimeout(() => { r.c.set(want)?.catch?.(() => {}); want = null; }, 700); };
-      r.el = h('div.w-had-row.stepper', h('button.w-had-btn', { html: CTRL_MINUS, onclick: step(-1) }), h('div.w-had-mid', val, h('small', c.label)), h('button.w-had-btn', { html: CTRL_PLUS, onclick: step(1) }));
+      r.el = h('div.w-had-row.had-stepper', h('button.w-had-btn', { html: CTRL_MINUS, onclick: step(-1) }), h('div.w-had-mid', val, h('small', c.label)), h('button.w-had-btn', { html: CTRL_PLUS, onclick: step(1) }));
       r.update = (c2) => { r.c = c2; r.el.querySelector('small').textContent = c2.label; if (busy(r) || want != null) return; val.textContent = `${c2.value}${c2.unit}`; };
     } else if (c.type === 'colors') {
-      r.el = h('div.w-had-row.colors', ...c.items.map((it, i) => { const b = h('button.w-had-dot', { style: { background: it.css } }); b.addEventListener('click', (ev) => { ev.stopPropagation(); r.c.items[i]?.run()?.catch?.(() => {}); }); return b; }));
+      r.el = h('div.w-had-row.had-colors', ...c.items.map((it, i) => { const b = h('button.w-had-dot', { style: { background: it.css } }); b.addEventListener('click', (ev) => { ev.stopPropagation(); r.c.items[i]?.run()?.catch?.(() => {}); }); return b; }));
       r.update = (c2) => { r.c = c2; };
     } else return null;
     r.update(c);

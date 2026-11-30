@@ -1331,36 +1331,38 @@
 .w-had-power i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.25s var(--spring); }
 .w-had-power.on { background: #30d158; }
 .w-had-power.on i { transform: translateX(16px); }
-.w-had-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; justify-content: flex-start; }
-.w-had.m .w-had-body { justify-content: space-evenly; gap: 4px; }
-.w-had-row { min-width: 0; }
+/* rows keep their own height (they were squeezed — the buttons slid into the slider above them), evenly spaced */
+.w-had-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; justify-content: flex-start; }
+.w-had.m .w-had-body { gap: 9px; }
+.w-had.l .w-had-body { justify-content: center; gap: 14px; padding-bottom: 8px; }
+.w-had-row { min-width: 0; flex: none; }
 .w-had-lbl { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; opacity: 0.75; margin-bottom: 3px; gap: 8px; }
 .w-had-val { font-variant-numeric: tabular-nums; opacity: 0.85; }
 /* sliders: a filled track (--p) and a white knob */
-.w-had-range { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; cursor: var(--cur-pointer, pointer); border-radius: 3px;
+.w-had-range { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 20px; margin: 0; cursor: var(--cur-pointer, pointer); border-radius: 3px;
   --fill: var(--accent); background: linear-gradient(90deg, var(--fill) 0 var(--p, 0%), rgba(128, 128, 128, 0.3) var(--p, 0%)) center / 100% 6px no-repeat; }
 .w-had-range::-webkit-slider-runnable-track { height: 6px; background: transparent; }
 .w-had-range.kelvin { background: linear-gradient(90deg, #ffb46b, #fff4e5 50%, #cfe3ff) center / 100% 6px no-repeat; }
 .w-had-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
 .w-had.on[data-domain='light'] .w-had-range { --fill: #ffcc00; }
-.w-had-row.buttons { display: flex; gap: 8px; }
+.w-had-row.had-buttons { display: flex; gap: 8px; }
 .w-had-btn { all: unset; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(128, 128, 128, 0.22); cursor: var(--cur-pointer, pointer); transition: background 0.2s, color 0.2s, transform 0.15s var(--spring); flex: none; }
 .w-had-btn:hover { background: rgba(128, 128, 128, 0.32); }
 .w-had-btn:active { transform: scale(0.9); }
 .w-had-btn svg { width: 16px; height: 16px; }
 .w-had-btn.on { background: var(--accent); color: #fff; }
 .w-had-btn span { display: none; }
-.w-had.l .w-had-row.buttons .w-had-btn { width: auto; padding: 0 11px 0 9px; border-radius: 16px; gap: 5px; font-size: 11px; font-weight: 600; }
-.w-had.l .w-had-row.buttons .w-had-btn span { display: inline; }
-.w-had.l .w-had-row.buttons { flex-wrap: wrap; }
+.w-had.l .w-had-row.had-buttons .w-had-btn { width: auto; padding: 0 11px 0 9px; border-radius: 16px; gap: 5px; font-size: 11px; font-weight: 600; }
+.w-had.l .w-had-row.had-buttons .w-had-btn span { display: inline; }
+.w-had.l .w-had-row.had-buttons { flex-wrap: wrap; }
 .w-had-seg { display: flex; flex-wrap: wrap; gap: 4px; }
 .w-had-seg button { all: unset; flex: 1; min-width: 0; text-align: center; padding: 4px 6px; border-radius: 8px; font-size: 11px; font-weight: 600; background: rgba(128, 128, 128, 0.18); cursor: var(--cur-pointer, pointer); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.2s, color 0.2s; }
 .w-had-seg button.on { background: var(--accent); color: #fff; }
 .w-had-pick { all: unset; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 7px; background: rgba(128, 128, 128, 0.2); cursor: var(--cur-pointer, pointer); opacity: 1; }
-.w-had-row.stepper { display: flex; align-items: center; justify-content: space-between; }
+.w-had-row.had-stepper { display: flex; align-items: center; justify-content: space-between; }
 .w-had-mid { display: flex; flex-direction: column; align-items: center; }
 .w-had-big { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.1; }
 .w-had-mid small { font-size: 10.5px; opacity: 0.6; }
-.w-had-row.colors { display: flex; justify-content: space-between; gap: 4px; }
+.w-had-row.had-colors { display: flex; justify-content: space-between; gap: 4px; }
 .w-had-dot { all: unset; width: 22px; height: 22px; border-radius: 50%; cursor: var(--cur-pointer, pointer); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.5), 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform 0.15s var(--spring); }
 .w-had-dot:hover { transform: scale(1.12); }

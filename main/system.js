@@ -815,15 +815,51 @@ function register({ getWindow, mode }) {
     if (map[action]) return run('systemctl', [map[action]]);
   });
   // the whole screen as an image (session: every monitor's pixels; testing window: just this window)
-  const captureScreen = async () => {
-    if (mode === 'session') {
-      const { desktopCapturer, screen } = require('electron');
-      const d = screen.getPrimaryDisplay(), sf = d.scaleFactor || 1;
-      const [src] = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.bounds.width * sf), height: Math.round(d.bounds.height * sf) } });
-      return src.thumbnail;
+  // Every monitor, put together as they're arranged (one picture as big as the whole X screen, in its pixels).
+  // Also says where each monitor is in it, so the screenshot tool can show/crop the part of the monitor it's on.
+  const captureLayout = async () => {
+    if (mode !== 'session') {
+      const img = await getWindow().webContents.capturePage(), s = img.getSize();
+      return { img, monitors: [{ x: 0, y: 0, w: s.width, h: s.height, primary: true }] };
     }
-    return getWindow().webContents.capturePage();
+    const { desktopCapturer, screen, nativeImage } = require('electron');
+    const pd = screen.getPrimaryDisplay();
+    const mons = screen.getAllDisplays().map((d) => {
+      const k = d.scaleFactor || 1;
+      return { id: String(d.id), primary: d.id === pd.id, x: Math.round(d.bounds.x * k), y: Math.round(d.bounds.y * k), w: Math.round(d.bounds.width * k), h: Math.round(d.bounds.height * k) };
+    });
+    const big = Math.max(...mons.map((m) => Math.max(m.w, m.h)));
+    const srcs = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: big, height: big } });
+    // one source per monitor (matched by display id); one for the whole screen on some X servers
+    const parts = [];
+    for (const m of mons) {
+      const s = srcs.find((x) => String(x.display_id) === m.id) || (mons.length === 1 ? srcs[0] : null);
+      if (s && !s.thumbnail.isEmpty()) parts.push({ m, img: s.thumbnail });
+    }
+    if (!parts.length) {
+      // one picture of the whole X screen (no per-monitor sources — e.g. the nested test session's monitors)
+      const RW = Math.max(...mons.map((m) => m.x + m.w)), RH = Math.max(...mons.map((m) => m.y + m.h));
+      const [s] = srcs.length === 1 ? await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: RW, height: RH } }) : srcs;
+      if (!s) throw new Error('Nothing to capture');
+      const sz = s.thumbnail.getSize();
+      if (sz.width === RW && sz.height === RH) return { img: s.thumbnail, monitors: mons };
+      return { img: s.thumbnail, monitors: [{ x: 0, y: 0, w: sz.width, h: sz.height, primary: true }] };
+    }
+    const W = Math.max(...parts.map((p) => p.m.x + p.m.w)), H = Math.max(...parts.map((p) => p.m.y + p.m.h));
+    if (parts.length === 1 && parts[0].m.x === 0 && parts[0].m.y === 0) {
+      const sz = parts[0].img.getSize();
+      if (sz.width === W && sz.height === H) return { img: parts[0].img, monitors: mons };
+    }
+    // copy each monitor's pixels into place (BGRA rows; anything between monitors stays transparent)
+    const out = Buffer.alloc(W * H * 4);
+    for (const { m, img } of parts) {
+      const im = img.getSize().width === m.w && img.getSize().height === m.h ? img : img.resize({ width: m.w, height: m.h, quality: 'best' });
+      const bmp = im.toBitmap(), row = m.w * 4;
+      for (let y = 0; y < m.h; y++) bmp.copy(out, ((m.y + y) * W + m.x) * 4, y * row, y * row + row);
+    }
+    return { img: nativeImage.createFromBitmap(out, { width: W, height: H }), monitors: mons };
   };
+  const captureScreen = async () => (await captureLayout()).img;
   // save and/or copy a screenshot, as set in Settings › General › Screenshots
   const saveShot = async (img, opts = {}) => {
     const { nativeImage } = require('electron');
@@ -840,7 +876,11 @@ function register({ getWindow, mode }) {
     return { file, copied: opts.copy !== false };
   };
   h('sys:screenshot', async (opts) => (await saveShot(await captureScreen(), opts)).file);
-  h('sys:capture', async () => (await captureScreen()).toDataURL());
+  // (opts.layout: also where each monitor is in the picture)
+  h('sys:capture', async (opts) => {
+    const { img, monitors } = await captureLayout();
+    return opts?.layout ? { url: img.toDataURL(), monitors } : img.toDataURL();
+  });
   h('sys:saveScreenshot', (dataUrl, opts) => saveShot(dataUrl, opts));
 
   h('fs:home', () => HOME);

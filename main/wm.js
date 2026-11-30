@@ -709,7 +709,14 @@ class WindowManager extends EventEmitter {
     for (const [xid, s] of this.shells) if (s.input) this.setShellInput(s.input.rects, s.input.modal, xid); else this.setShellInput([], false, xid);
   }
   /** Where a shell / menu bar window sits (screen pixels): its input shapes and blur regions are relative to it. */
-  setShellGeometry(xid, g) { Object.assign(this.shellEntry(xid), g); }
+  setShellGeometry(xid, g) {
+    const s = this.shellEntry(xid), moved = (g.ox != null && g.ox !== s.ox) || (g.oy != null && g.oy !== s.oy);
+    Object.assign(s, g);
+    // its blur windows sit on the root at the shell's offset: put them where the shell now is. (Another monitor's
+    // menu bar can report its glass before it's told where it is; it never reports again while nothing on it
+    // changes, so its blur stayed on the main monitor, hidden under that one's menu bar.)
+    if (moved && s.blurLocal) this.setBlurRegions(s.blurLocal, xid);
+  }
 
   clientRect(w) {
     if (w.kind === 'native') return { x: w.x + EDGE, y: w.y + TB, w: w.w - EDGE * 2, h: w.h - TB - EDGE };
@@ -1089,9 +1096,11 @@ class WindowManager extends EventEmitter {
       }
       // the monitor under the pointer decides the top limit and where the window snaps
       const pm = this.monAt(p.rootX, p.rootY), top = this.area(pm).y;
-      w.x = start.x + (p.rootX - start.px);
-      w.y = Math.max(top, start.y + (p.rootY - start.py));
-      if (resized) { resized = false; this.applyGeometry(w); } else this.moveGeometry(w);
+      const nx = start.x + (p.rootX - start.px), ny = Math.max(top, start.y + (p.rootY - start.py));
+      // (the pointer is asked twice a frame: only an actual move is sent, so the compositor isn't made to redraw
+      // for nothing, and a native app isn't sent the same ConfigureNotify over and over)
+      if (resized) { resized = false; w.x = nx; w.y = ny; this.applyGeometry(w); }
+      else if (nx !== w.x || ny !== w.y) { w.x = nx; w.y = ny; this.moveGeometry(w); }
       // holding Alt (⌥): tile wherever the pointer is (macOS Sequoia), see zoneAt
       const edge = 3, corner = pm.h * 0.18, bottom = pm.y + pm.h;
       if (p.keyMask & ALT && w.resizable) snap = zoneAt((p.rootX - pm.x) / pm.w, (p.rootY - pm.y) / pm.h);
@@ -1108,7 +1117,9 @@ class WindowManager extends EventEmitter {
       if (snap !== lastSnap) { lastSnap = snap; this.emit('snap-preview', snap ? this.tileRect(snap, pm) : null); }
     };
     let busy = false;
-    const timer = setInterval(async () => { if (busy) return; busy = true; try { await tick(); } finally { busy = false; } }, this.frameMs());
+    // twice per refresh of the fastest monitor: polled once a frame, the timer drifts against the compositor's
+    // vsync, so some frames got no move and the next one two — the window visibly juddered while dragged
+    const timer = setInterval(async () => { if (busy) return; busy = true; try { await tick(); } finally { busy = false; } }, Math.max(2, Math.floor(this.frameMs() / 2)));
     const end = () => {
       clearInterval(timer);
       this.dragging = false;

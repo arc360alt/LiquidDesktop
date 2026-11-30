@@ -433,6 +433,34 @@ async function startSession({ preload }) {
     }, 1500);
   };
 
+  // NVIDIA with several monitors: picom must sync to the main monitor (session/liquid-desktop-session sets
+  // __GL_SYNC_DISPLAY_DEVICE as it starts picom). The main monitor often changes after picom started — your saved
+  // layout is applied after login — and synced to the other one, everything on the main monitor judders (frames
+  // land at a drifting point of its refresh: dragging windows, animations). When they differ, picom is restarted
+  // (the session script picks the main monitor again; the .restart file tells it this isn't a crash).
+  let syncTimer;
+  const checkVsync = () => {
+    if (process.env.LIQUID_NVIDIA !== '1' || process.env.LIQUID_SYNC_FIXED) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(async () => {
+      try {
+        const pidfile = process.env.LIQUID_PICOM_PIDFILE || '';
+        const pid = parseInt(fs.readFileSync(pidfile, 'utf8'), 10);
+        if (!(pid > 1)) return;
+        const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0');
+        const synced = (env.find((l) => l.startsWith('__GL_SYNC_DISPLAY_DEVICE=')) || '').slice(25);
+        const outs = (await require('./displays').outputs()).filter((o) => o.enabled);
+        const main = outs.find((o) => o.primary)?.name || '';
+        const want = outs.length > 1 ? main : '';
+        if (synced === want || (outs.length > 1 && !main)) return;
+        fs.writeFileSync(pidfile + '.restart', '');
+        process.kill(pid, 'SIGTERM');
+        console.log(`[session] picom synced to ${synced || 'its own choice'}, main monitor is ${want || 'the only one'}: restarting it`);
+        dlog(`compositor vsync: ${synced || '-'} → ${want || '-'} (picom restarted)`);
+      } catch { /* no picom of ours, or no xrandr */ }
+    }, 2500);
+  };
+
   let lastLayout = '', lastGeom = '';
   const relayoutNow = () => {
     const all = screen.getAllDisplays(), pd = screen.getPrimaryDisplay();
@@ -461,6 +489,7 @@ async function startSession({ preload }) {
       for (const bw of [x.desktop, x.bar]) if (!bw.isDestroyed()) bw.setBounds(d.bounds);
     }
     wm.setMonitors(mons, rw, rh);
+    checkVsync();
     const pm = pxOf(pd);
     wm.setShellGeometry(xidOf(shell), { ox: pm.x, oy: pm.y, w: pm.w, h: pm.h });
     for (const [id, x] of extra) {

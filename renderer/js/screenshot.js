@@ -17,7 +17,25 @@ const ICONS = {
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
   sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3l4.5-4v13L7 14.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
   screen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M9 20h6M12 17v3"/></svg>',
+  all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="1.8" y="5" width="10" height="8" rx="1.6"/><rect x="12.2" y="5" width="10" height="8" rx="1.6"/><path d="M5 17h3M6.5 13v4M15.5 17h3M17 13v4"/></svg>',
 };
+
+/**
+ * The whole screen (every monitor) as one picture, and where this page's monitor is in it (`here`, image px).
+ * In the testing window it's just the window.
+ */
+async function captureAll() {
+  const r = await api.sys.capture({ layout: true });
+  if (typeof r === 'string') return { url: r, monitors: null, here: null };   // (the browser preview's stand-in)
+  const dpr = isSession ? devicePixelRatio || 1 : 1;
+  let here = { x: 0, y: 0, w: r.monitors[0].w, h: r.monitors[0].h };
+  if (isSession) {
+    // the monitor this page covers (the main one's shell, or another monitor's own menu bar)
+    const cx = (screenX + innerWidth / 2) * dpr, cy = (screenY + innerHeight / 2) * dpr;
+    here = r.monitors.find((m) => cx >= m.x && cx < m.x + m.w && cy >= m.y && cy < m.y + m.h) || r.monitors.find((m) => m.primary) || r.monitors[0];
+  }
+  return { url: r.url, monitors: r.monitors, here };
+}
 
 let open = false;
 const opts = () => ({ save: store.get('shotSave') !== false, copy: store.get('shotCopy') !== false, dir: store.get('shotDir') || '' });
@@ -42,13 +60,12 @@ async function finish(dataUrl) {
 const recOpts = () => ({ mic: store.get('recMic') === true, desktop: store.get('recDesktop') !== false, format: store.get('recFormat') || 'mp4',
   fps: store.get('recFps') || 60, pointer: store.get('recPointer') !== false, dir: store.get('recDir') || '' });
 
-/** Start recording r (CSS px of this page; null = the whole screen); k = image px per CSS px. */
-async function record(r, k) {
-  const R = r || { x: 0, y: 0, w: innerWidth, h: innerHeight };
+/** Start recording area A (screen pixels, from the screen's top-left corner). */
+async function record(A) {
   // let the tool's own overlay disappear from the screen first
   await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(ok, 120))));
   try {
-    await api.rec.start({ x: R.x * k, y: R.y * k, w: R.w * k, h: R.h * k, ...recOpts() });
+    await api.rec.start({ ...A, ...recOpts() });
   } catch (e) {
     const { shell } = await import('./shell.js');
     shell.notify({ app: 'preview', title: 'Screen Recording', body: e.message });
@@ -63,15 +80,20 @@ export async function screenshotTool(opts = {}) {
   if (recStatus?.recording) { open = false; return api.rec.stop(); }   // the shortcut again while recording: stop
   const canRecord = !!recStatus?.supported;
   let kind = canRecord ? opts.kind || store.get('shotKind') || 'capture' : 'capture';
-  let shot;
-  try { shot = await api.sys.capture(); } catch (e) { open = false; return; }
+  let cap;
+  try { cap = await captureAll(); } catch (e) { open = false; return; }
   const img = new Image();
-  img.src = shot;
+  img.src = cap.url;
   await img.decode().catch(() => {});
-  const sx = img.naturalWidth / innerWidth, sy = img.naturalHeight / innerHeight;   // CSS px → image px
+  // this monitor's part of the picture: where it is (image px), and image px per CSS px
+  const here = cap.here || { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+  const sx = here.w / innerWidth, sy = here.h / innerHeight;
+  const multi = (cap.monitors?.length || 0) > 1;
 
   let mode = store.get('shotMode') || 'area';
-  const layer = h('div#shot-layer', { style: { backgroundImage: `url("${shot}")` } });
+  if (mode === 'all' && !multi) mode = 'screen';
+  const layer = h('div#shot-layer', { style: { backgroundImage: `url("${cap.url}")`,
+    backgroundSize: `${img.naturalWidth / sx}px ${img.naturalHeight / sy}px`, backgroundPosition: `${-here.x / sx}px ${-here.y / sy}px` } });
   const shade = h('div.shot-shade');        // darkens everything outside the selection
   const box = h('div.shot-box', h('span.shot-size'));
   const bar = h('div.shot-bar.glass.panel.sheen');
@@ -91,20 +113,25 @@ export async function screenshotTool(opts = {}) {
   show(null);
 
   const close = () => { open = false; closeMenu(); layer.remove(); removeEventListener('keydown', key, true); };
-  const take = (r) => {
-    if (kind === 'record') { close(); record(r, sx); return; }
-    const c = document.createElement('canvas');
+  // r: CSS px of this page (null = this whole monitor); all: every monitor
+  const take = (r, all = false) => {
     const R = r || { x: 0, y: 0, w: innerWidth, h: innerHeight };
-    c.width = Math.max(1, Math.round(R.w * sx)); c.height = Math.max(1, Math.round(R.h * sy));
-    c.getContext('2d').drawImage(img, Math.round(R.x * sx), Math.round(R.y * sy), c.width, c.height, 0, 0, c.width, c.height);
+    // the area in image px (= screen px in a session)
+    const A = all ? { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }
+      : { x: Math.round(here.x + R.x * sx), y: Math.round(here.y + R.y * sy), w: Math.round(R.w * sx), h: Math.round(R.h * sy) };
+    if (kind === 'record') { close(); record(A); return; }
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, A.w); c.height = Math.max(1, A.h);
+    c.getContext('2d').drawImage(img, A.x, A.y, c.width, c.height, 0, 0, c.width, c.height);
     close();
     finish(c.toDataURL('image/png'));
   };
 
   // windows under the pointer, front to back (session geometry is in screen pixels)
   const k = isSession ? devicePixelRatio || 1 : 1;
+  const ox = isSession ? here.x : 0, oy = isSession ? here.y : 0;   // (relative to this monitor)
   const windows = () => [...(wm.mru || wm.windows || [])].filter((w) => !w.minimized && (w.space ?? wm.currentSpace) === wm.currentSpace && w.w)
-    .map((w) => ({ x: w.x / k, y: w.y / k, w: w.w / k, h: w.h / k }));
+    .map((w) => ({ x: (w.x - ox) / k, y: (w.y - oy) / k, w: w.w / k, h: w.h / k }));
   const winAt = (x, y) => windows().find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || null;
 
   // Capture / Record
@@ -149,10 +176,11 @@ export async function screenshotTool(opts = {}) {
     hint.textContent = kind === 'record'
       ? { area: 'Drag to select an area to record', window: 'Click a window to record it', screen: 'Click anywhere or press Return to record' }[m]
       : { area: 'Drag to select an area', window: 'Click a window', screen: 'Click anywhere or press Return' }[m];
+    if (m === 'all') hint.textContent = kind === 'record' ? 'Click anywhere or press Return to record every screen' : 'Click anywhere or press Return to take every screen';
   };
   const hint = h('span.shot-hint');
   if (canRecord) bar.append(kindBtn('capture', 'Capture'), kindBtn('record', 'Record'), h('i.shot-sep'));
-  bar.append(btn('area', 'Area'), btn('window', 'Window'), btn('screen', 'Screen'), h('i.shot-sep'), hint,
+  bar.append(btn('area', 'Area'), btn('window', 'Window'), btn('screen', 'Screen'), ...(multi ? [btn('all', 'All Screens')] : []), h('i.shot-sep'), hint,
     h('button.shot-x', { onclick: (e) => { e.stopPropagation(); close(); }, title: 'Cancel (Esc)' }, '✕'));
   bar.addEventListener('mousedown', (e) => e.stopPropagation());
   layer.append(opts2);
@@ -162,7 +190,7 @@ export async function screenshotTool(opts = {}) {
   let dragging = false;
   layer.addEventListener('mousedown', (e) => {
     if (e.button !== 0) { close(); return; }
-    if (mode === 'screen') return take(null);
+    if (mode === 'screen' || mode === 'all') return take(null, mode === 'all');
     if (mode === 'window') { const r = winAt(e.clientX, e.clientY); if (r) take(r); return; }
     dragging = true;
     const x0 = e.clientX, y0 = e.clientY;
@@ -175,12 +203,12 @@ export async function screenshotTool(opts = {}) {
   });
   const key = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-    else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); take(mode === 'screen' ? null : rect); }
+    else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); take(mode === 'screen' || mode === 'all' ? null : rect, mode === 'all'); }
   };
   addEventListener('keydown', key, true);
 }
 
-/** Print Screen: the whole screen right away. */
+/** Print Screen: the whole screen right away (every monitor, in one picture). */
 export async function screenshotNow() {
-  try { finish(await api.sys.capture()); } catch (e) { /* nothing to capture */ }
+  try { finish((await captureAll()).url); } catch (e) { /* nothing to capture */ }
 }

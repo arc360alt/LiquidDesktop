@@ -140,7 +140,11 @@ export class GLAsciiRenderer {
     this.W = 1; this.H = 1; this.dpr = 1;
     this.bg = hexRgb('#02040a'); this.vignette = true; this.scanlines = false;
     this.buf = new OffscreenCanvas(8, 8);
-    this.bctx = this.buf.getContext('2d', { willReadFrequently: false });
+    // a CPU canvas on purpose: the scenes draw thousands of small shapes into this small picture every frame. On a
+    // GPU canvas each of them was a command sent to Chromium's GPU process, and the result then had to be copied
+    // across to the WebGL context — measured at 2560×1440: the GPU process 9–21% busy per wallpaper, against 4–5%
+    // this way (for 1–5% more here, in the worker). Its pixels are uploaded with one texImage2D either way.
+    this.bctx = this.buf.getContext('2d', { willReadFrequently: true });
     this.half = !!gl.getExtension('EXT_color_buffer_float');   // smooth glow (no banding) where it can be
     gl.getExtension('OES_texture_float_linear');
     this.progs = { cells: compile(gl, VS, FS_CELLS), blur: compile(gl, VS, FS_BLUR), final: compile(gl, VS, FS_FINAL) };

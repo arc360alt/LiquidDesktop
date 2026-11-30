@@ -18,6 +18,7 @@ const exists = (p) => { try { fs.accessSync(p); return true; } catch { return fa
 let mode = 'windowed';
 let rec = null;        // { proc, file, started, opts }
 let ffmpeg = null;     // its path, once found
+let inputQueue = true; // whether this ffmpeg takes -thread_queue_size on its inputs
 
 const findFfmpeg = () => {
   if (ffmpeg !== null) return ffmpeg;
@@ -28,7 +29,8 @@ const nvidia = () => exists('/proc/driver/nvidia/version') || exists('/sys/modul
 const renderNode = () => ['/dev/dri/renderD128', '/dev/dri/renderD129'].find(exists);
 
 // the video encoders to try, best first: the first one that starts is used
-function encoders(format) {
+// (size: H.264 on NVIDIA stops at 4096 pixels wide/high; a recording of several monitors is often wider, so HEVC first)
+function encoders(format, size = { w: 0, h: 0 }) {
   const node = renderNode(), list = [];
   const vaapi = (codec, extra = []) => node && list.push({ name: codec, pre: ['-vaapi_device', node], args: ['-vf', 'format=nv12,hwupload', '-c:v', codec, ...extra] });
   if (format === 'webm') {
@@ -38,6 +40,7 @@ function encoders(format) {
     list.push({ name: 'libvpx-vp9', args: ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '34', '-pix_fmt', 'yuv420p'] });
     return list;
   }
+  if (nvidia() && Math.max(size.w, size.h) > 4096) list.push({ name: 'hevc_nvenc', args: ['-c:v', 'hevc_nvenc', '-preset', 'p4', '-cq', '25', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1'] });
   if (nvidia()) list.push({ name: 'h264_nvenc', args: ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '23', '-pix_fmt', 'yuv420p'] });
   vaapi('h264_vaapi', ['-qp', '23']);
   list.push({ name: 'libx264', args: ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p'] });
@@ -70,7 +73,7 @@ function launch(args) {
       if (/Press \[q\]|frame=\s*\d/.test(err)) ok();
     });
     proc.on('error', (e) => { if (!done) { done = true; reject(e); } });
-    proc.on('exit', (code) => { if (!done) { done = true; reject(new Error(lastLine(err) || `ffmpeg stopped (${code})`)); } });
+    proc.on('exit', (code) => { if (!done) { done = true; reject(Object.assign(new Error(lastLine(err) || `ffmpeg stopped (${code})`), { fullLog: err })); } });
     setTimeout(ok, 6000);   // it hasn't said so, but it hasn't failed either
   });
 }
@@ -98,18 +101,26 @@ async function start(o = {}) {
   const file = path.join(dir, `Screen Recording ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} at ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}.${format}`);
 
   const sources = await audioSources(o);
-  const video = ['-thread_queue_size', '512', '-f', 'x11grab', '-draw_mouse', o.pointer === false ? '0' : '1', '-framerate', String(fps),
+  // (-thread_queue_size before an input: older ffmpeg drops frames without it, ffmpeg 9 refuses it there —
+  // "Error opening input files: Invalid argument" — so it's left out once ffmpeg has said no)
+  const tq = (n) => (inputQueue ? ['-thread_queue_size', String(n)] : []);
+  const video = () => [...tq(512), '-f', 'x11grab', '-draw_mouse', o.pointer === false ? '0' : '1', '-framerate', String(fps),
     '-video_size', `${r.w}x${r.h}`, '-i', `${process.env.DISPLAY}+${r.x},${r.y}`];
-  const audio = sources.flatMap((s) => ['-thread_queue_size', '1024', '-f', 'pulse', '-i', s]);
+  const audio = () => sources.flatMap((s) => [...tq(1024), '-f', 'pulse', '-i', s]);
   const mix = sources.length === 2 ? ['-filter_complex', '[1:a][2:a]amix=inputs=2:duration=longest:normalize=0[a]', '-map', '0:v', '-map', '[a]']
     : sources.length === 1 ? ['-map', '0:v', '-map', '1:a'] : ['-map', '0:v'];
   const acodec = sources.length ? ['-c:a', FORMATS[format], '-b:a', '160k'] : [];
   const tail = [...(format === 'mp4' || format === 'mov' ? ['-movflags', '+faststart'] : []), '-y', file];
 
   let lastErr = null;
-  for (const enc of encoders(format)) {
+  for (const enc of encoders(format, r)) {
     try {
-      const proc = await launch(['-hide_banner', '-loglevel', 'info', '-nostats', ...(enc.pre || []), ...video, ...audio, ...mix, ...enc.args, '-r', String(fps), ...acodec, ...tail]);
+      const go = () => launch(['-hide_banner', '-loglevel', 'info', '-nostats', ...(enc.pre || []), ...video(), ...audio(), ...mix, ...enc.args, '-r', String(fps), ...acodec, ...tail]);
+      const proc = await go().catch((e) => {
+        if (!inputQueue || !/thread_queue_size|Error parsing options for input/i.test(e.fullLog || e.message)) throw e;
+        inputQueue = false;
+        return go();
+      });
       rec = { proc, file, started: Date.now(), encoder: enc.name, stopping: null };
       proc.on('exit', () => {
         if (rec?.proc !== proc || rec.stopping) return;   // stopped on purpose: stop() reports it

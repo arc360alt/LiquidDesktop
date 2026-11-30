@@ -167,7 +167,9 @@ export function launchpad() {
     ], r.left, r.bottom + 6));
   });
   const tile = (a, i) => {
-    const el = h('div.lc-app', { style: { animationDelay: Math.min(i, 30) * 6 + 'ms' } }, appIcon(a, 'icon'), h('span', a.name));
+    // only the first rows (what's on screen as it opens) fly in; the rest — often a hundred or more — are still,
+    // and not even drawn until scrolled to (.still: content-visibility), so opening doesn't stutter
+    const el = h('div.lc-app' + (i >= 40 ? '.still' : ''), { style: i < 40 ? { animationDelay: Math.min(i, 30) * 6 + 'ms' } : {} }, appIcon(a, 'icon'), h('span', a.name));
     el.addEventListener('click', () => { closeLaunchpad(); catalog.launch(a); });
     el.addEventListener('contextmenu', (e) => {
       e.preventDefault();

@@ -102,12 +102,18 @@ if [ "$LIQUID_SOFTWARE_RENDERING" != 1 ] && { [ "$__GLX_VENDOR_LIBRARY_NAME" = n
   echo "liquid-desktop: NVIDIA driver: picom $LIQUID_PICOM_ARGS" >&2
   # Several monitors: NVIDIA's GLX syncs to whichever monitor it picks first (often not the main one, or a slower
   # one), and the whole desktop then stutters. Sync to the main monitor instead (unless you set it yourself).
-  if [ -z "$__GL_SYNC_DISPLAY_DEVICE" ] && command -v xrandr >/dev/null \
-      && [ "$(xrandr --listactivemonitors 2>/dev/null | sed -n 's/^Monitors: //p')" -gt 1 ] 2>/dev/null; then
-    LIQUID_SYNC_OUT="$(xrandr --query 2>/dev/null | awk '/ connected primary [0-9]/ { print $1; exit }')"
-    [ -n "$LIQUID_SYNC_OUT" ] && export __GL_SYNC_DISPLAY_DEVICE="$LIQUID_SYNC_OUT" && echo "liquid-desktop: NVIDIA vsync on $LIQUID_SYNC_OUT" >&2
-  fi
+  # It's worked out again every time picom starts (sync_to_main below): the main monitor often changes after
+  # login — LiquidDesktop applies your saved display layout — and LiquidDesktop restarts picom when it does.
+  [ -n "$__GL_SYNC_DISPLAY_DEVICE" ] && export LIQUID_SYNC_FIXED=1   # you chose one yourself: kept
 fi
+sync_to_main() {
+  [ -n "$LIQUID_NVIDIA" ] && [ -z "$LIQUID_SYNC_FIXED" ] && command -v xrandr >/dev/null || return 0
+  if [ "$(xrandr --listactivemonitors 2>/dev/null | sed -n 's/^Monitors: //p')" -gt 1 ] 2>/dev/null; then
+    LIQUID_SYNC_OUT="$(xrandr --query 2>/dev/null | awk '/ connected primary [0-9]/ { print $1; exit }')"
+    if [ -n "$LIQUID_SYNC_OUT" ]; then export __GL_SYNC_DISPLAY_DEVICE="$LIQUID_SYNC_OUT"; echo "liquid-desktop: NVIDIA vsync on $LIQUID_SYNC_OUT" >&2; return 0; fi
+  fi
+  unset __GL_SYNC_DISPLAY_DEVICE
+}
 
 # the compositor: real blur behind the glass, rounded corners, shadows. Software rendering, or a picom backend
 # other than glx/egl asked for in LIQUID_PICOM_ARGS (Lumen sets "--backend xrender"): the software config.
@@ -159,6 +165,8 @@ picom_supervise() {
     case "$TRIED" in *"|$SPEC|"*) SPEC="" ;; esac   # nothing new to try at this step
     if [ -z "$SPEC" ]; then V=$((V + 1)); continue; fi
     CONF="${SPEC%%|*}"; ARGS="${SPEC#*|}"
+    sync_to_main
+    rm -f "$PICOM_PIDFILE.restart"
     T0=$(date +%s)
     # shellcheck disable=SC2086
     picom --config "$CONF" $ARGS &
@@ -167,6 +175,8 @@ picom_supervise() {
     wait "$CUR"
     CODE=$?
     CUR=""
+    # LiquidDesktop asked for a fresh start (the main monitor changed: vsync follows it); not a crash
+    if [ -e "$PICOM_PIDFILE.restart" ]; then rm -f "$PICOM_PIDFILE.restart"; continue; fi
     RAN=$(( $(date +%s) - T0 ))
     if [ "$RAN" -lt 8 ]; then
       picom_log "picom could not start ($(basename "$CONF") $ARGS, exit $CODE): trying the next configuration"
@@ -183,7 +193,7 @@ picom_supervise() {
       sleep 1
     fi
   done
-  rm -f "$PICOM_PIDFILE"
+  rm -f "$PICOM_PIDFILE" "$PICOM_PIDFILE.restart"
   picom_log "no picom configuration works here: running without a compositor (no blur or shadows)"
 }
 if command -v picom >/dev/null; then

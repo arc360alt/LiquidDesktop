@@ -3,6 +3,8 @@
 //   electron . --session    the real desktop on an X11 display (see main/session.js)
 //   electron . --greeter    the login screen, run by greetd (see main/greeter.js)
 const { app, BrowserWindow, screen, session } = require('electron');
+// before anything starts a program: they mustn't inherit Electron's own connections (see the file)
+require('./cleanspawn').install();
 const path = require('path');
 const system = require('./system');
 

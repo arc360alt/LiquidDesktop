@@ -1,0 +1,48 @@
+// Programs started by LiquidDesktop get only their own input/output, not LiquidDesktop's open files.
+//
+// Electron's main process holds ~100 descriptors that aren't close-on-exec: Chromium's connections to its GPU,
+// network and page processes, shared memory, caches. Node's child_process passes them all to every program it
+// starts. A program that keeps running (nmcli monitor, the sleep inhibitor, kdeconnectd, the apps you open) then
+// holds the other ends of those connections, so when LiquidDesktop quits or restarts, its GPU, network and page
+// processes never notice and live on — hundreds of MB each, every restart (and a stray sleep inhibitor too).
+//
+// Every spawn (spawn, execFile, exec, fork — they all end in ChildProcess.prototype.spawn) is started through
+// bash, which closes everything but the descriptors the child is meant to have, then execs the program in its own
+// place (same pid, same argv[0]). A program that doesn't exist is left to fail as before (the 'error' event).
+// LIQUID_KEEP_FDS=1 turns this off.
+const fs = require('fs');
+const path = require('path');
+const { ChildProcess } = require('child_process');
+
+const BASH = ['/usr/bin/bash', '/bin/bash'].find((p) => { try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; } });
+// $1 = first descriptor to close, $2 = program, $3 = its argv[0], then its arguments
+const CLOSE_AND_EXEC = 'k=$1 f=$2 a=$3; shift 3; for d in /proc/$$/fd/*; do n=${d##*/}; '
+  + '[ "$n" -ge "$k" ] 2>/dev/null && eval "exec $n>&-"; done 2>/dev/null; exec -a "$a" "$f" "$@"';
+
+const runnable = (p) => { try { fs.accessSync(p, fs.constants.X_OK); return fs.statSync(p).isFile(); } catch { return false; } };
+function found(file, envPairs) {
+  if (file.includes('/')) return runnable(file);
+  const pair = (envPairs || []).find((e) => e.startsWith('PATH='));
+  const dirs = (pair ? pair.slice(5) : process.env.PATH || '/usr/bin:/bin').split(':');
+  return dirs.some((d) => d && runnable(path.join(d, file)));
+}
+
+let installed = false;
+function install() {
+  if (installed || !BASH || process.platform !== 'linux' || process.env.LIQUID_KEEP_FDS === '1') return;
+  installed = true;
+  const orig = ChildProcess.prototype.spawn;
+  ChildProcess.prototype.spawn = function (options) {
+    try {
+      if (options && typeof options.file === 'string' && Array.isArray(options.args) && found(options.file, options.envPairs)) {
+        // keep the child's own stdio slots (0–2, plus any extra pipes or fork()'s IPC channel)
+        const keep = Math.max(3, Array.isArray(options.stdio) ? options.stdio.length : 3);
+        const argv0 = options.args[0] ?? options.file;
+        options = { ...options, file: BASH, args: ['liquid-exec', '-c', CLOSE_AND_EXEC, 'liquid-exec', String(keep), options.file, argv0, ...options.args.slice(1)] };
+      }
+    } catch { /* leave it as it was */ }
+    return orig.call(this, options);
+  };
+}
+
+module.exports = { install };

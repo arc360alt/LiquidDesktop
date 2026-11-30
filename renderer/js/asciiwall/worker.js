@@ -41,10 +41,16 @@ async function makeRenderer(base, canvas, look, opts = {}) {
 }
 
 // frames at the chosen rate (requestAnimationFrame in the worker follows the display; frames in between are skipped)
+// Frames fall on the same wall-clock beats in every monitor's worker (each desktop window has its own): the
+// compositor then gets both monitors' new frames together and redraws once per beat. Unaligned, two monitors at
+// 30 fps made picom redraw (and re-blur) the whole screen 60 times a second.
+let slot = -1;
 const tick = (now) => {
   if (!playing) return;
   raf = (self.requestAnimationFrame || ((f) => setTimeout(() => f(performance.now()), 1000 / fps)))(tick);
-  if (now - last < 1000 / fps - 2) return;
+  const s = Math.floor((performance.timeOrigin + now) / (1000 / fps));
+  if (s === slot) return;
+  slot = s;
   const elapsed = Math.min(0.1, (now - last) / 1000);
   last = now;
   R.frame(elapsed);

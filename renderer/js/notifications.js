@@ -137,8 +137,14 @@ export function toggleNotificationCenter(force) {
   // and Control Center closes when Notification Center opens (they'd overlap)
   if (open) import('./controlcenter.js').then((m) => m.closeControlCenter());
   if (!open) ncEditing = false;
-  if (open) renderNC();
-  nc.classList.toggle('open', open);
+  if (!open) { nc.classList.remove('open', 'ready'); return; }
+  renderNC();
+  // Its widgets were just built. Started in the same frame, the slide's first frames also had to lay out and paint
+  // every widget, and it visibly stuttered: so it's laid out now, made visible where it waits (off the edge, where
+  // it gets painted), and only starts sliding two frames later.
+  nc.classList.add('ready');
+  void nc.offsetHeight;
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (nc.classList.contains('ready')) nc.classList.add('open'); }));
 }
 
 export function initNotifications() {

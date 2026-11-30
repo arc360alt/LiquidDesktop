@@ -14,6 +14,7 @@
     "nested": "tools/nested.sh",
     "nested:dual": "tools/nested-dual.sh",
     "install-session": "session/install-session.sh",
+    "local-install": "./local-install.sh",
     "postinstall": "sh tools/fetch-cursors.sh"
   },
   "dependencies": {

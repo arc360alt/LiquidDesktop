@@ -55,13 +55,16 @@ const login1 = (member, signature = '', body = []) => sys.call(new dbus.Message(
 function inhibit(what, mode, why) {
   return new Promise((resolve, reject) => {
     const { spawn } = require('child_process');
-    const c = spawn('systemd-inhibit', [`--what=${what}`, '--who=LiquidDesktop', `--why=${why}`, `--mode=${mode}`, 'sleep', 'infinity'], { stdio: 'ignore' });
+    // (held by `cat` reading a pipe from us rather than `sleep infinity`: if LiquidDesktop crashes, the pipe closes,
+    // cat ends, and the inhibitor goes with it instead of holding up sleep forever)
+    const c = spawn('systemd-inhibit', [`--what=${what}`, '--who=LiquidDesktop', `--why=${why}`, `--mode=${mode}`, 'cat'], { stdio: ['pipe', 'ignore', 'ignore'] });
+    c.stdin.on('error', () => {});
     c.on('error', reject);
     c.on('exit', (code) => reject(new Error(`systemd-inhibit exited (${code})`)));
     setTimeout(() => resolve(c), 300);   // still running: it holds the inhibitor
   });
 }
-const closeFd = (c) => { try { c?.kill(); } catch { /* gone */ } };
+const closeFd = (c) => { try { c?.stdin?.end(); c?.kill(); } catch { /* gone */ } };
 app.on('will-quit', () => { closeFd(lidFd); closeFd(sleepFd); });
 function suspend() { login1('Suspend', 'b', [true]).catch((e) => console.log('[idle] suspend:', e.message)); }
 

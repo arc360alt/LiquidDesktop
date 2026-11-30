@@ -49,9 +49,23 @@ const visible = (el) => {
   const cs = getComputedStyle(el);
   if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity < 0.05) return null;
   const b = el.getBoundingClientRect();
-  if (b.width < 2 || b.height < 2 || b.bottom < 0 || b.top > innerHeight) return null;
+  // (off any side of this monitor counts as not shown: something sliding off its right edge, like Notification
+  // Center closing, must not leave its blur on the monitor next to it)
+  if (b.width < 2 || b.height < 2 || b.bottom <= 0 || b.top >= innerHeight || b.right <= 0 || b.left >= innerWidth) return null;
   return { b, cs };
 };
+
+// where an element sits once its animation is over: its layout box (no transform), in the viewport
+function landing(el) {
+  if (!el.isConnected || el.closest('[hidden]')) return null;
+  const op = el.offsetParent;
+  if (!op) return null;
+  const r = op.getBoundingClientRect();
+  const left = r.left + op.clientLeft + el.offsetLeft, top = r.top + op.clientTop + el.offsetTop;
+  const b = { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight, width: el.offsetWidth, height: el.offsetHeight };
+  if (b.width < 2 || b.height < 2) return null;
+  return { b, cs: getComputedStyle(el) };
+}
 
 let lastKey = '', lastKb = null, lastWork = '', lastEdges = '';
 function measure() {
@@ -69,10 +83,15 @@ function measure() {
       let inner = false;
       for (let p = el.parentElement; p && !inner; p = p.parentElement) inner = all.has(p) && !!visible(p);
       if (inner) continue;
-      const v = visible(el);
+      // Control Center's tiles flying in (.cc-in): their blur goes straight to where they land, instead of
+      // following each one frame by frame — that moved ~15 compositor windows every frame, and the blur trailed
+      // behind the tiles (the opening looked broken, and stuttered)
+      const settling = el.classList.contains('cc-in') && el.getAnimations?.().some((a) => a.playState === 'running');
+      const v = settling ? landing(el) : visible(el);
       if (!v) continue;
-      // only the part that's actually shown: clip to any scrolling / clipping container around it
-      let b = { left: v.b.left, top: v.b.top, right: v.b.right, bottom: v.b.bottom };
+      // only the part that's actually shown, on this monitor (the shell window is exactly the monitor), and
+      // clipped to any scrolling / clipping container around it
+      let b = { left: Math.max(0, v.b.left), top: Math.max(0, v.b.top), right: Math.min(innerWidth, v.b.right), bottom: Math.min(innerHeight, v.b.bottom) };
       for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
         const o = getComputedStyle(p);
         if (o.overflowX === 'visible' && o.overflowY === 'visible') continue;

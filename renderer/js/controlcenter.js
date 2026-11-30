@@ -472,7 +472,19 @@ export function toggleControlCenter(view) {
   document.body.append(panel);
   render(view === 'wifi' ? 'wifi' : undefined);
   status.refresh();
-  offStatus = bus.on('status', () => { if (panel && !panel.dataset.view && !panel.matches(':active')) render(); });
+  // Redrawn when the status changes (volume, battery, Wi-Fi…) — but not while the controls are still flying in:
+  // status.refresh() above answers within a moment, and redrawing then swapped every control for a finished one,
+  // cutting the opening animation off after a few frames. And only when something actually changed (it's asked
+  // every few seconds; each redraw rebuilt every control and re-measured all their blur).
+  const openedAt = performance.now(), OPENING = 650;
+  let lastStatus = JSON.stringify(status.s || null), later = 0;
+  offStatus = bus.on('status', (st) => {
+    const key = JSON.stringify(st || null);
+    if (key === lastStatus) return;
+    const go = () => { later = 0; if (!panel || panel.dataset.view || panel.matches(':active')) return; lastStatus = JSON.stringify(status.s || null); render(); };
+    const wait = openedAt + OPENING - performance.now();
+    if (wait > 0) { clearTimeout(later); later = setTimeout(go, wait); } else go();
+  });
   // the phone's battery, music or notifications changed: redraw the main view or the Phone view
   onPhone(panel, () => { if (panel && ['', 'phone'].includes(panel.dataset.view) && !panel.matches(':active') && !editing) render(panel.dataset.view || undefined); });
   mediaTimer = setInterval(updateMedia, 3000);

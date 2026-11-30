@@ -415,7 +415,7 @@ class WindowManager extends EventEmitter {
       if (dir === 8) this.beginMove(w.id);
       else if (dir >= 0 && dir <= 7) this.beginResize(w.id, ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'][dir]);
     } else if (ev.message_type === A._NET_REQUEST_FRAME_EXTENTS) {
-      this.setCardinal(ev.wid, '_NET_FRAME_EXTENTS', [EDGE, EDGE, TB, EDGE]);
+      this.setCardinal(ev.wid, '_NET_FRAME_EXTENTS', w ? this.frameExtents(w) : [EDGE, EDGE, TB, EDGE]);
     }
   }
 
@@ -579,7 +579,7 @@ class WindowManager extends EventEmitter {
     this.X.MapWindow(wid);
     this.grabClicks(w.frame);
     this.setState(w, 1);
-    this.setCardinal(wid, '_NET_FRAME_EXTENTS', w.kind === 'native' ? [EDGE, EDGE, TB, EDGE] : [0, 0, 0, 0]);
+    this.setCardinal(wid, '_NET_FRAME_EXTENTS', this.frameExtents(w));
     this.setCardinal(wid, '_NET_WM_DESKTOP', [w.space]);
     this.showWindow(w);
     if (states.includes(A._NET_WM_STATE_FULLSCREEN)) this.setFullscreen(w.id, true);
@@ -1046,9 +1046,19 @@ class WindowManager extends EventEmitter {
     this.activate(id);
   }
 
+  /**
+   * The frame around an app ([left, right, top, bottom]), told to it as _NET_FRAME_EXTENTS: our title bar on top —
+   * none in full screen, where the title bar is out of sight. Apps that work out where they are on screen from it
+   * (Firefox and its forks, like Zen) still thought it was there in full screen: their page was drawn as if 36 px
+   * lower than where clicks landed, so you had to point below a button to press it.
+   */
+  frameExtents(w) { return w.kind === 'native' && !w.fullscreen ? [EDGE, EDGE, TB, EDGE] : [0, 0, 0, 0]; }
+
   setFullscreen(id, on) {
     const w = this.windows.get(id);
     if (!w || !!w.fullscreen === on) return;
+    // (before the window is resized, so the app has the new frame by the time it's told where it is)
+    if (w.kind === 'native') this.setCardinal(w.client, '_NET_FRAME_EXTENTS', on ? [0, 0, 0, 0] : [EDGE, EDGE, TB, EDGE]);
     if (on) {
       w.preFull = { x: w.x, y: w.y, w: w.w, h: w.h };
       w.fullscreen = true;

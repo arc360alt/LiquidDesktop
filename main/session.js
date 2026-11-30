@@ -515,7 +515,7 @@ async function startSession({ preload }) {
     // windows left on a monitor that's gone come back to one that's there; the others went along with their
     // monitor (wm.setMonitors) and are fitted to it again — maximized / tiled / full-screen ones included
     for (const w of wm.windows.values()) {
-      if (w.x == null || !wm.monAt(w.x + w.w / 2, w.y + 20, true)) { w.x = null; w.y = null; w.maximized = false; w.tile = null; w.fullscreen = false; wm.placeIfNeeded(w); continue; }
+      if (w.x == null || !wm.monAt(w.x + w.w / 2, w.y + 20, true)) { w.x = null; w.y = null; w.maximized = false; w.tile = null; if (w.fullscreen) { w.fullscreen = false; wm.setCardinal(w.client, '_NET_FRAME_EXTENTS', wm.frameExtents(w)); } wm.placeIfNeeded(w); continue; }
       wm.refit(w);
     }
     wm.restack();

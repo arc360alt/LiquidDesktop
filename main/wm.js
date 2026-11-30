@@ -724,12 +724,15 @@ class WindowManager extends EventEmitter {
     if (moved && s.blurLocal) this.setBlurRegions(s.blurLocal, xid);
   }
 
+  // Where the app itself is (inside its frame). In full screen the title bar is out of sight and the app fills
+  // the frame — it used to be told it was still a title bar lower and shorter: apps that trust that (Chromium,
+  // Electron, Firefox) drew themselves short (the bottom cut off) and took clicks a title bar too high.
   clientRect(w) {
-    if (w.kind === 'native') return { x: w.x + EDGE, y: w.y + TB, w: w.w - EDGE * 2, h: w.h - TB - EDGE };
+    if (w.kind === 'native' && !w.fullscreen) return { x: w.x + EDGE, y: w.y + TB, w: w.w - EDGE * 2, h: w.h - TB - EDGE };
     return { x: w.x, y: w.y, w: w.w, h: w.h };
   }
   setClientRect(w, x, y, cw, ch) {
-    if (w.kind === 'native') { w.x = x - EDGE; w.y = y - TB; w.w = cw + EDGE * 2; w.h = ch + TB + EDGE; }
+    if (w.kind === 'native' && !w.fullscreen) { w.x = x - EDGE; w.y = y - TB; w.w = cw + EDGE * 2; w.h = ch + TB + EDGE; }
     else { w.x = x; w.y = y; w.w = cw; w.h = ch; }
     this.applyGeometry(w);
   }

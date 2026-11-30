@@ -8,7 +8,7 @@ import { h } from './util.js';
 import { store } from './store.js';
 import { showMenu } from './menus.js';
 import { haWatch, haStart, haStatus, haConnected, haEntity, haAll, nameOf, domainOf, controllable, numeric, isOn, haTap, brightness, setBrightness,
-  fmtState, haGauge, gaugeColor, iconOf, HA_ICONS, pickEntities, unavailable } from './homeassistant.js';
+  fmtState, haGauge, gaugeColor, iconOf, HA_ICONS, pickEntities, unavailable, deviceControls, deviceSummary } from './homeassistant.js';
 
 export const HA_ICON = HA_ICONS.ha;
 const conf = (key) => (key && (store.get('haConfig') || {})[key]) || {};
@@ -128,6 +128,105 @@ function gaugesWidget(el, size, key) {
 const ctlMenu = (size) => (key) => [{ label: 'Choose Devices…', disabled: !key, action: () => choose(key, 'control', COUNTS[size], 'Devices in This Widget') },
   conf(key).ids ? { label: 'Show My Lights', action: () => setConf(key, { ids: null }) } : null].filter(Boolean);
 const gaugeMenu = (size) => (key) => [{ label: size === 's' ? 'Choose Sensor…' : 'Choose Sensors…', disabled: !key, action: () => choose(key, 'gauge', size === 's' ? 1 : 4, size === 's' ? 'Sensor to Show' : 'Sensors to Show') }];
+/* ------------------------------------------------------------------ Home Device: one device's own controls */
+// A fan's speed, oscillation, direction and modes; a light's brightness, white and colour; a thermostat's
+// temperature and modes; a cover's position; a media player's playback and volume — whatever the chosen device
+// says it supports (homeassistant.js deviceControls). Rebuilt only when what it offers changes; otherwise its
+// values are updated in place (and never under your finger while you drag a slider).
+const DEVICE_ROWS = { m: 2, l: 7 };
+function defaultDevice() {
+  const all = haAll().filter((e) => !unavailable(e));
+  for (const d of ['fan', 'climate', 'light', 'media_player', 'cover', 'humidifier']) { const e = all.find((x) => domainOf(x.entity_id) === d); if (e) return e; }
+  return null;
+}
+const deviceOf = (key) => haEntity(conf(key).ids?.[0]) || (conf(key).ids?.length ? null : defaultDevice());
+function deviceWidget(el, size, key) {
+  const pad = h('div.w-pad.w-had.' + size);
+  const ic = h('button.w-had-ic', { title: 'Turn on or off' }), name = h('div.w-had-name'), sum = h('div.w-had-sum');
+  const power = h('button.w-had-power', h('i'));
+  const head = h('div.w-had-head', ic, h('div.w-had-title', name, sum), power);
+  const body = h('div.w-had-body');
+  pad.append(head, body);
+  el.append(pad);
+  let shape = '', rows = [], pw = null;
+  const busy = (row) => row.touched && Date.now() - row.touched < 2500;
+  ic.addEventListener('click', (ev) => { ev.stopPropagation(); pw?.set(); });
+  power.addEventListener('click', (ev) => { ev.stopPropagation(); pw?.set(); });
+  const row = (c) => {
+    const r = { c, el: null, update: null, touched: 0 };
+    if (c.type === 'slider') {
+      const val = h('span.w-had-val'), input = h('input.w-had-range', { type: 'range', min: c.min, max: c.max, step: c.step });
+      if (c.kelvin) input.classList.add('kelvin');
+      const show = (v) => { val.textContent = c.unit === 'K' ? `${Math.round(v)}K` : `${Math.round(v)}${c.unit || ''}`; input.style.setProperty('--p', `${((v - c.min) / (c.max - c.min || 1)) * 100}%`); };
+      input.addEventListener('input', () => { r.touched = Date.now(); show(+input.value); });
+      input.addEventListener('change', () => { r.touched = Date.now(); r.c.set(+input.value)?.catch?.(() => {}); });
+      input.addEventListener('mousedown', (ev) => ev.stopPropagation());
+      r.el = h('div.w-had-row.slider', h('div.w-had-lbl', h('span', c.label), val), input);
+      r.update = (c2) => { r.c = c2; if (busy(r)) return; input.value = c2.value; show(c2.value); };
+    } else if (c.type === 'buttons') {
+      // (the large widget shows each one's name beside its icon)
+      const btns = c.items.map((it, i) => { const b = h('button.w-had-btn', { title: it.label }); b.addEventListener('click', (ev) => { ev.stopPropagation(); r.c.items[i]?.run()?.catch?.(() => {}); }); return b; });
+      r.el = h('div.w-had-row.buttons', ...btns);
+      r.update = (c2) => { r.c = c2; c2.items.forEach((it, i) => { if (!btns[i]) return; btns[i].innerHTML = it.icon; btns[i].append(h('span', it.label)); btns[i].title = it.label; btns[i].classList.toggle('on', !!it.on); }); };
+    } else if (c.type === 'choice') {
+      // a few options: a segmented row; more: a button with a menu
+      const few = c.options.length <= 4;
+      const lbl = h('div.w-had-lbl', h('span', c.label));
+      let seg = null, pick = null;
+      if (few) {
+        seg = h('div.w-had-seg', ...c.options.map(([v, l]) => { const b = h('button', l); b.dataset.v = v; b.addEventListener('click', (ev) => { ev.stopPropagation(); r.touched = Date.now(); seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); r.c.set(v)?.catch?.(() => {}); }); return b; }));
+      } else {
+        pick = h('button.w-had-pick');
+        pick.addEventListener('click', (ev) => { ev.stopPropagation(); const rc = pick.getBoundingClientRect();
+          showMenu(r.c.options.map(([v, l]) => ({ label: l, checked: String(v) === String(r.c.value), action: () => { r.touched = Date.now(); pick.textContent = l; r.c.set(v)?.catch?.(() => {}); } })), rc.left, rc.bottom + 4); });
+        lbl.append(pick);
+      }
+      r.el = h('div.w-had-row.choice', lbl, seg);
+      r.update = (c2) => { r.c = c2; if (busy(r)) return; if (seg) seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === String(c2.value))); if (pick) pick.textContent = (c2.options.find(([v]) => String(v) === String(c2.value)) || [, '—'])[1] + ' ▾'; };
+    } else if (c.type === 'stepper') {
+      const val = h('b.w-had-big');
+      let want = null, t = 0;
+      const step = (dir) => (ev) => { ev.stopPropagation(); r.touched = Date.now(); want = Math.min(r.c.max, Math.max(r.c.min, Math.round(((want ?? r.c.value) + dir * r.c.step) * 10) / 10)); val.textContent = `${want}${r.c.unit}`;
+        clearTimeout(t); t = setTimeout(() => { r.c.set(want)?.catch?.(() => {}); want = null; }, 700); };
+      r.el = h('div.w-had-row.stepper', h('button.w-had-btn', { html: CTRL_MINUS, onclick: step(-1) }), h('div.w-had-mid', val, h('small', c.label)), h('button.w-had-btn', { html: CTRL_PLUS, onclick: step(1) }));
+      r.update = (c2) => { r.c = c2; r.el.querySelector('small').textContent = c2.label; if (busy(r) || want != null) return; val.textContent = `${c2.value}${c2.unit}`; };
+    } else if (c.type === 'colors') {
+      r.el = h('div.w-had-row.colors', ...c.items.map((it, i) => { const b = h('button.w-had-dot', { style: { background: it.css } }); b.addEventListener('click', (ev) => { ev.stopPropagation(); r.c.items[i]?.run()?.catch?.(() => {}); }); return b; }));
+      r.update = (c2) => { r.c = c2; };
+    } else return null;
+    r.update(c);
+    return r;
+  };
+  const draw = () => {
+    const n = notice();
+    const e = n ? null : deviceOf(key);
+    pad.classList.toggle('empty', !e);
+    if (!e) {
+      shape = ''; rows = []; pw = null;
+      ic.innerHTML = HA_ICON; name.textContent = n ? n[0] : 'No device chosen'; sum.textContent = n ? n[1] : 'Right-click › Choose Device…';
+      power.hidden = true; body.replaceChildren(); return;
+    }
+    const ctrls = deviceControls(e);
+    pw = ctrls.find((c) => c.type === 'power') || null;
+    const rest = ctrls.filter((c) => c.type !== 'power').slice(0, DEVICE_ROWS[size]);
+    ic.innerHTML = iconOf(e);
+    name.textContent = nameOf(e);
+    sum.textContent = deviceSummary(e);
+    const on = isOn(e) || (pw && pw.on);
+    pad.classList.toggle('on', !!on); pad.dataset.domain = domainOf(e.entity_id);
+    pad.classList.toggle('dim', unavailable(e));
+    power.hidden = !pw || pw.press; power.classList.toggle('on', !!pw?.on);
+    ic.classList.toggle('press', !!pw?.press);
+    const sh = JSON.stringify([e.entity_id, rest.map((c) => [c.type, c.label, c.options?.length, c.items?.length, c.min, c.max])]);
+    if (sh !== shape) { shape = sh; rows = rest.map(row).filter(Boolean); body.replaceChildren(...rows.map((r) => r.el)); }
+    else rest.forEach((c, i) => rows[i]?.update(c));
+  };
+  liveDraw(el, draw);
+}
+const CTRL_MINUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12"/></svg>';
+const CTRL_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12M12 6v12"/></svg>';
+const deviceMenu = (key) => [{ label: 'Choose Device…', disabled: !key, action: () => choose(key, 'control', 1, 'Device for This Widget') }];
+
 /** The desktop / Notification Center widgets (merged into widgets.js WIDGETS). */
 export const HA_WIDGETS = {
   hacontrols: { name: 'Home Controls', cat: 'home', size: 's', menu: ctlMenu('s'), build: (el, key) => controlsWidget(el, 's', key) },
@@ -135,8 +234,10 @@ export const HA_WIDGETS = {
   hacontrolsl: { name: 'Home Controls', cat: 'home', size: 'l', menu: ctlMenu('l'), build: (el, key) => controlsWidget(el, 'l', key) },
   hagauges: { name: 'Home Sensors', cat: 'home', size: 's', menu: gaugeMenu('s'), build: (el, key) => gaugesWidget(el, 's', key) },
   hagaugesm: { name: 'Home Sensors', cat: 'home', size: 'm', menu: gaugeMenu('m'), build: (el, key) => gaugesWidget(el, 'm', key) },
+  hadevice: { name: 'Home Device', cat: 'home', size: 'm', menu: deviceMenu, build: (el, key) => deviceWidget(el, 'm', key) },
+  hadevicel: { name: 'Home Device', cat: 'home', size: 'l', menu: deviceMenu, build: (el, key) => deviceWidget(el, 'l', key) },
 };
-export const HA_SIZE_GROUPS = [{ s: 'hacontrols', m: 'hacontrolsm', l: 'hacontrolsl' }, { s: 'hagauges', m: 'hagaugesm' }];
+export const HA_SIZE_GROUPS = [{ s: 'hacontrols', m: 'hacontrolsm', l: 'hacontrolsl' }, { s: 'hagauges', m: 'hagaugesm' }, { m: 'hadevice', l: 'hadevicel' }];
 
 /* ------------------------------------------------------------------ Control Center */
 // keep a control's look in step with its device without redrawing Control Center

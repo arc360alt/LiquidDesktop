@@ -183,6 +183,15 @@ async function bootDesktop() {
   await catalog.load();
   await installSessionWM();
   await initDesktop();
+  // Typing on the desktop — a dialog (a widget's Choose Devices…, Rename…) or a text field in a widget: the window
+  // manager gives this window the keyboard while it lasts, and back to your app after. (The desktop window never
+  // gets the keyboard otherwise: keys went on to the last app you used, even on another monitor.)
+  let kb = false;
+  const typing = () => !!document.querySelector('.global-alert-layer') || !!document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]');
+  const check = () => { const k = typing(); if (k !== kb) { kb = k; S.send('shell:focus', k); } };
+  new MutationObserver(check).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('focusin', check);
+  document.addEventListener('focusout', () => setTimeout(check, 0));
 }
 
 async function bootApp() {

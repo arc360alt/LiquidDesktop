@@ -12,3 +12,14 @@ export const session = window.sys?.session || null;
 document.documentElement.dataset.layer = layer;
 // drawn without a GPU: solid glass instead of blurred glass (renderer/css/base.css)
 if (window.sys?.softwareRendering) document.documentElement.dataset.render = 'software';
+
+/**
+ * Is this window (session geometry: screen pixels) on the monitor this page covers? Each monitor has its own menu bar
+ * page; the Dock is on the main one. Outside a session there's one screen: always.
+ */
+export function onThisScreen(w) {
+  if (!isSession || !w || w.x == null) return true;
+  const dpr = devicePixelRatio || 1;
+  const cx = (w.x + (w.w || 0) / 2) / dpr - (screenX || 0), cy = (w.y + (w.h || 0) / 2) / dpr - (screenY || 0);
+  return cx >= 0 && cx < innerWidth && cy >= 0 && cy < innerHeight;
+}

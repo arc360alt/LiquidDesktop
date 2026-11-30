@@ -347,7 +347,10 @@ async function startSession({ preload }) {
   handle('appwin:id', (e) => idOfSender(e));
   // the shell
   on('shell:regions', (input, modal, blur, e) => { const x = shellOf(e); if (x) { wm.setShellInput(input, modal, x); wm.setBlurRegions(blur, x); } });
-  on('shell:focus', (onOff, e) => { const x = shellOf(e); if (x) wm.focusShell(onOff, x); });
+  // a layer needs the keyboard (Spotlight, a dialog…) — or gives it back. Desktop windows ask too: a dialog on the
+  // desktop (a widget's Choose Devices…, Rename…) got no keys at all, and typing went to the last app instead.
+  const desktopOf = (e) => { for (const bw of [desktop, ...[...extra.values()].map((x) => x.desktop)]) if (!bw.isDestroyed() && bw.webContents === e.sender) return xidOf(bw); return null; };
+  on('shell:focus', (onOff, e) => { const x = shellOf(e) || desktopOf(e); if (x) wm.focusShell(onOff, x); });
   on('shell:workarea', (top, bottom, e) => { const x = shellOf(e); if (x) wm.setWorkarea(top, bottom, x); });
   on('shell:edges', (v, e) => { if (e.sender === shell.webContents) wm.setEdges(v); });
   on('wm:zoom', (id, mode) => wm.zoom(id, mode));

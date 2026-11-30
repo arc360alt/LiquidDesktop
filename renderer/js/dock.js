@@ -9,7 +9,7 @@ import { showMenu } from './menus.js';
 import { attachLens } from './theme.js';
 import { api } from './sys.js';
 import { shell } from './shell.js';
-import { isSession, session as S } from './layer.js';
+import { isSession, session as S, onThisScreen } from './layer.js';
 
 let wrap, dock, items, tip;
 const launching = new Map();   // id → { start, had }
@@ -292,7 +292,8 @@ function applySizes() {
 // The Dock hides when auto-hide is on, or while the focused window covers it (full screen, or the
 // "fill and hide the Dock" zoom). Resting the pointer at the bottom edge reveals it.
 let hideTimer, revealed = false, lastCovered = false, edgeTimer;
-const covered = () => { const w = wm.focused; return !!w && !w.minimized && (w.fullscreen || w.tile === 'fill-nodock') && (w.space ?? wm.currentSpace) === wm.currentSpace; };
+// (only a window on the Dock's monitor: one full screen on another monitor hid the Dock too)
+const covered = () => { const w = wm.focused; return !!w && !w.minimized && (w.fullscreen || w.tile === 'fill-nodock') && (w.space ?? wm.currentSpace) === wm.currentSpace && onThisScreen(w); };
 export function dockHidden() { return wrap?.classList.contains('hidden') || wrap?.classList.contains('hidden-full'); }
 // smart hide: is a window on this desktop in the Dock's space? (window geometry comes in screen pixels in a session)
 function overlapped() {

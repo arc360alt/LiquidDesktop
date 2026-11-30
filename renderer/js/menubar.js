@@ -8,7 +8,7 @@ import { status } from './status.js';
 import { shell } from './shell.js';
 import { catalog } from './catalog.js';
 import { api } from './sys.js';
-import { isSession, session as S } from './layer.js';
+import { isSession, session as S, onThisScreen } from './layer.js';
 import { recordingIndicator } from './recording.js';
 import { itemDef, menubarOrder, editMenubar, editingMenubar, dragMenubarItem } from './menubaritems.js';
 import { HALVES, QUARTERS, ARRANGE, layoutIcon } from './tiling.js';
@@ -223,7 +223,8 @@ function renderStatus() {
 
 /* ---------------------------------------------- hiding while a window is full screen */
 let mbRevealed = false, mbTimer, mbEdge;
-const mbCovered = () => { const w = wm.focused; return !!w && !w.minimized && !!w.fullscreen; };
+// (only a full-screen window on this monitor: one on another monitor hid every monitor's menu bar)
+const mbCovered = () => { const w = wm.focused; return !!w && !w.minimized && !!w.fullscreen && onThisScreen(w); };
 /**
  * The bar's material: see-through over the wallpaper, frosted when a window touches it so its text stays readable
  * (store 'menubarBackground': 'auto' — that; 'always' — always frosted; 'never' — always see-through).

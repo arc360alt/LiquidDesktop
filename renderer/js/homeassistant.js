@@ -187,3 +187,107 @@ export async function pickEntities({ title = 'Choose Devices', kind = 'any', sel
     buttons: [{ label: 'Cancel', value: 'cancel' }, { label: 'Done', value: 'ok', primary: true }] });
   return r.button === 'ok' ? chosen : null;
 }
+
+/* ------------------------------------------------------------------ one device's own controls */
+// What a device can do, from what Home Assistant says it supports (supported_features, its modes and ranges):
+// a list of controls for the Home Device widget to draw. Each: { type, label, … , set(value) }
+//   'power'  { on }                       'slider' { value, min, max, step, unit }
+//   'choice' { value, options: [[v, label]] }   'buttons' { items: [{ icon, label, on?, run() }] }
+//   'stepper' { value, min, max, step, unit }   'colors' { items: [{ css, run() }] }
+const FEAT = (e, bit) => ((e.attributes?.supported_features || 0) & bit) !== 0;
+const nice = (s) => String(s ?? '').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+const svc = (e, domain, service, data = {}) => api.ha.call(domain, service, { entity_id: e.entity_id, ...data });
+export const CTRL_ICONS = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 6v12l8.5-6zM13 6v12l8.5-6z"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6v12l-8.5-6zM11 6v12l-8.5-6z"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>',
+  osc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 16 0"/><path d="M4 12l-1.5-2.5M4 12l2.6-1.2M20 12l1.5-2.5M20 12l-2.6-1.2"/><circle cx="12" cy="13" r="1.6"/></svg>',
+  fwd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg>',
+  rev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3l4.5-4v13L7 14.5H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+};
+// colour temperature (kelvin) → a CSS colour, for the light's warm-to-cool presets
+const kelvinCss = (k) => { const t = Math.max(0, Math.min(1, (k - 2000) / 4500)); return `rgb(255, ${Math.round(170 + t * 75)}, ${Math.round(90 + t * 165)})`; };
+
+export function deviceControls(e) {
+  if (!e) return [];
+  const d = domainOf(e.entity_id), a = e.attributes || {}, out = [];
+  const off = !isOn(e);
+  if (d === 'fan') {
+    out.push({ type: 'power', on: isOn(e), set: () => svc(e, 'fan', isOn(e) ? 'turn_off' : 'turn_on') });
+    if (FEAT(e, 1)) {
+      const step = a.percentage_step || 1;
+      out.push({ type: 'slider', label: 'Speed', value: off ? 0 : (a.percentage ?? 0), min: 0, max: 100, step, unit: '%', set: (v) => svc(e, 'fan', 'set_percentage', { percentage: Math.round(v) }) });
+    }
+    const btns = [];
+    if (FEAT(e, 2)) btns.push({ icon: CTRL_ICONS.osc, label: 'Oscillate', on: !!a.oscillating, run: () => svc(e, 'fan', 'oscillate', { oscillating: !a.oscillating }) });
+    if (FEAT(e, 4)) {
+      btns.push({ icon: CTRL_ICONS.fwd, label: 'Forward', on: a.direction === 'forward', run: () => svc(e, 'fan', 'set_direction', { direction: 'forward' }) });
+      btns.push({ icon: CTRL_ICONS.rev, label: 'Reverse', on: a.direction === 'reverse', run: () => svc(e, 'fan', 'set_direction', { direction: 'reverse' }) });
+    }
+    if (btns.length) out.push({ type: 'buttons', items: btns });
+    if (FEAT(e, 8) && a.preset_modes?.length) out.push({ type: 'choice', label: 'Mode', value: a.preset_mode || '', options: [['', '—'], ...a.preset_modes.map((m) => [m, nice(m)])], set: (v) => v && svc(e, 'fan', 'set_preset_mode', { preset_mode: v }) });
+  } else if (d === 'light') {
+    out.push({ type: 'power', on: isOn(e), set: () => svc(e, 'light', 'toggle') });
+    const modes = a.supported_color_modes || [];
+    if (brightness(e) != null) out.push({ type: 'slider', label: 'Brightness', value: brightness(e), min: 0, max: 100, step: 1, unit: '%', set: (v) => setBrightness(e, v) });
+    if (modes.includes('color_temp')) {
+      const lo = a.min_color_temp_kelvin || 2000, hi = a.max_color_temp_kelvin || 6500;
+      out.push({ type: 'slider', label: 'White', value: a.color_temp_kelvin ?? Math.round((lo + hi) / 2), min: lo, max: hi, step: 50, unit: 'K', kelvin: true, set: (v) => svc(e, 'light', 'turn_on', { color_temp_kelvin: Math.round(v) }) });
+    }
+    if (modes.some((m) => ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'].includes(m))) {
+      const COLORS = [[0, '#ff453a'], [30, '#ff9f0a'], [55, '#ffd60a'], [120, '#30d158'], [190, '#64d2ff'], [225, '#0a84ff'], [275, '#bf5af2'], [320, '#ff2d55']];
+      out.push({ type: 'colors', label: 'Colour', items: COLORS.map(([hue, css]) => ({ css, run: () => svc(e, 'light', 'turn_on', { hs_color: [hue, 90] }) })) });
+    }
+  } else if (d === 'climate') {
+    if (FEAT(e, 128) || FEAT(e, 256) || a.hvac_modes?.includes('off')) out.push({ type: 'power', on: e.state !== 'off', set: () => svc(e, 'climate', e.state === 'off' ? 'turn_on' : 'turn_off') });
+    if (FEAT(e, 1) && a.temperature != null) {
+      const unit = a.temperature_unit || (a.max_temp > 50 ? '°F' : '°C');
+      out.push({ type: 'stepper', label: a.current_temperature != null ? `Now ${a.current_temperature}${unit}` : 'Target', value: a.temperature, min: a.min_temp ?? 7, max: a.max_temp ?? 35, step: a.target_temp_step || 0.5, unit, set: (v) => svc(e, 'climate', 'set_temperature', { temperature: v }) });
+    }
+    if (a.hvac_modes?.length > 1) out.push({ type: 'choice', label: 'Mode', value: e.state, options: a.hvac_modes.map((m) => [m, nice(m)]), set: (v) => svc(e, 'climate', 'set_hvac_mode', { hvac_mode: v }) });
+    if (FEAT(e, 8) && a.fan_modes?.length) out.push({ type: 'choice', label: 'Fan', value: a.fan_mode || '', options: a.fan_modes.map((m) => [m, nice(m)]), set: (v) => svc(e, 'climate', 'set_fan_mode', { fan_mode: v }) });
+    if (FEAT(e, 16) && a.preset_modes?.length) out.push({ type: 'choice', label: 'Preset', value: a.preset_mode || '', options: a.preset_modes.map((m) => [m, nice(m)]), set: (v) => svc(e, 'climate', 'set_preset_mode', { preset_mode: v }) });
+    if (FEAT(e, 32) && a.swing_modes?.length) out.push({ type: 'choice', label: 'Swing', value: a.swing_mode || '', options: a.swing_modes.map((m) => [m, nice(m)]), set: (v) => svc(e, 'climate', 'set_swing_mode', { swing_mode: v }) });
+  } else if (d === 'cover') {
+    const btns = [];
+    if (FEAT(e, 1)) btns.push({ icon: CTRL_ICONS.up, label: 'Open', run: () => svc(e, 'cover', 'open_cover') });
+    if (FEAT(e, 8)) btns.push({ icon: CTRL_ICONS.stop, label: 'Stop', run: () => svc(e, 'cover', 'stop_cover') });
+    if (FEAT(e, 2)) btns.push({ icon: CTRL_ICONS.down, label: 'Close', run: () => svc(e, 'cover', 'close_cover') });
+    if (btns.length) out.push({ type: 'buttons', items: btns });
+    if (FEAT(e, 4)) out.push({ type: 'slider', label: 'Position', value: a.current_position ?? (isOn(e) ? 100 : 0), min: 0, max: 100, step: 1, unit: '%', set: (v) => svc(e, 'cover', 'set_cover_position', { position: Math.round(v) }) });
+    if (FEAT(e, 128)) out.push({ type: 'slider', label: 'Tilt', value: a.current_tilt_position ?? 0, min: 0, max: 100, step: 1, unit: '%', set: (v) => svc(e, 'cover', 'set_cover_tilt_position', { tilt_position: Math.round(v) }) });
+  } else if (d === 'media_player') {
+    if (FEAT(e, 128) || FEAT(e, 256)) out.push({ type: 'power', on: e.state !== 'off' && e.state !== 'standby', set: () => svc(e, 'media_player', e.state === 'off' || e.state === 'standby' ? 'turn_on' : 'turn_off') });
+    const btns = [];
+    if (FEAT(e, 16)) btns.push({ icon: CTRL_ICONS.prev, label: 'Previous', run: () => svc(e, 'media_player', 'media_previous_track') });
+    if (FEAT(e, 1) || FEAT(e, 16384)) btns.push({ icon: e.state === 'playing' ? CTRL_ICONS.pause : CTRL_ICONS.play, label: e.state === 'playing' ? 'Pause' : 'Play', run: () => svc(e, 'media_player', 'media_play_pause') });
+    if (FEAT(e, 32)) btns.push({ icon: CTRL_ICONS.next, label: 'Next', run: () => svc(e, 'media_player', 'media_next_track') });
+    if (FEAT(e, 8)) btns.push({ icon: CTRL_ICONS.mute, label: 'Mute', on: !!a.is_volume_muted, run: () => svc(e, 'media_player', 'volume_mute', { is_volume_muted: !a.is_volume_muted }) });
+    if (btns.length) out.push({ type: 'buttons', items: btns });
+    if (FEAT(e, 4)) out.push({ type: 'slider', label: 'Volume', value: Math.round((a.volume_level ?? 0) * 100), min: 0, max: 100, step: 1, unit: '%', set: (v) => svc(e, 'media_player', 'volume_set', { volume_level: v / 100 }) });
+    if (FEAT(e, 2048) && a.source_list?.length) out.push({ type: 'choice', label: 'Source', value: a.source || '', options: a.source_list.map((s) => [s, s]), set: (v) => svc(e, 'media_player', 'select_source', { source: v }) });
+  } else if (d === 'humidifier') {
+    out.push({ type: 'power', on: isOn(e), set: () => svc(e, 'humidifier', 'toggle') });
+    if (a.humidity != null) out.push({ type: 'slider', label: a.current_humidity != null ? `Target (now ${a.current_humidity}%)` : 'Target', value: a.humidity, min: a.min_humidity ?? 0, max: a.max_humidity ?? 100, step: 1, unit: '%', set: (v) => svc(e, 'humidifier', 'set_humidity', { humidity: Math.round(v) }) });
+    if (a.available_modes?.length) out.push({ type: 'choice', label: 'Mode', value: a.mode || '', options: a.available_modes.map((m) => [m, nice(m)]), set: (v) => svc(e, 'humidifier', 'set_mode', { mode: v }) });
+  } else if (controllable(e)) {
+    out.push({ type: 'power', on: isOn(e), set: () => haTap(e), press: PRESSES.includes(d) });
+  }
+  return out;
+}
+/** A line under the device's name: what it's doing now ("62% · Oscillating", "Heating to 21°C"…). */
+export function deviceSummary(e) {
+  if (!e) return '';
+  if (unavailable(e)) return fmtState(e);
+  const d = domainOf(e.entity_id), a = e.attributes || {};
+  if (d === 'fan') return isOn(e) ? [a.percentage != null ? `${a.percentage}%` : 'On', a.oscillating ? 'Oscillating' : '', a.direction === 'reverse' ? 'Reverse' : '', a.preset_mode ? nice(a.preset_mode) : ''].filter(Boolean).join(' · ') : 'Off';
+  if (d === 'climate') return [nice(a.hvac_action || e.state), a.temperature != null ? `to ${a.temperature}°` : ''].filter(Boolean).join(' ');
+  if (d === 'media_player') return a.media_title ? [a.media_title, a.media_artist].filter(Boolean).join(' — ') : nice(e.state);
+  if (d === 'cover') return a.current_position != null ? `${nice(e.state)} · ${a.current_position}%` : nice(e.state);
+  return fmtState(e);
+}

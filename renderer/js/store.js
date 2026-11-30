@@ -74,12 +74,33 @@ export const defaults = {
   zoomAction: 'fill',       // green button: fill | fill-nodock | fullscreen
 };
 
+// The defaults a user starts from: the built-in ones above, with the system's on top where there are any
+// (/etc/xdg/liquid-desktop/defaults.json, read by main/preload.js — a distribution's or an administrator's). The
+// user's own saved settings go over these, so whatever they've set keeps winning; "Reset all settings" comes back
+// here. Only settings LiquidDesktop knows, of the same kind as the built-in default (a typo or an old key, or a
+// number where a font name goes, is left out). No file — or no window.sys: the login screen, the browser preview —
+// is exactly the built-in defaults.
+const systemDefaults = (() => {
+  let sys = null;
+  try { sys = typeof window !== 'undefined' ? window.sys?.systemDefaults : null; } catch { sys = null; }
+  const out = {};
+  if (!sys || typeof sys !== 'object' || Array.isArray(sys)) return out;
+  for (const [k, v] of Object.entries(sys)) {
+    if (!Object.prototype.hasOwnProperty.call(defaults, k) || v === undefined) continue;
+    const d = defaults[k];
+    if (d !== null && v !== null && (typeof v !== typeof d || Array.isArray(v) !== Array.isArray(d))) continue;
+    out[k] = v;
+  }
+  return out;
+})();
+const base = () => ({ ...defaults, ...systemDefaults });
+
 class Store extends Emitter {
   constructor() {
     super();
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* corrupt settings: start fresh */ }
-    this.s = { ...defaults, ...saved };
+    this.s = { ...base(), ...saved };
   }
   get(k) { return this.s[k]; }
   set(k, v) {
@@ -101,7 +122,7 @@ class Store extends Emitter {
   listen() {
     addEventListener('storage', (e) => {
       if (e.key !== KEY || !e.newValue) return;
-      let next; try { next = { ...defaults, ...JSON.parse(e.newValue) }; } catch { return; }
+      let next; try { next = { ...base(), ...JSON.parse(e.newValue) }; } catch { return; }
       for (const k of Object.keys(next)) {
         if (JSON.stringify(next[k]) === JSON.stringify(this.s[k])) continue;
         this.s[k] = next[k];

@@ -9,3 +9,4 @@ __pycache__/
 session/cursors/MacOS-Tahoe-Cursor/
 bridge/build/
 packaging/android/no-caption/overlay.keystore
+addonsprompt.md

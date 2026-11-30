@@ -2,7 +2,7 @@
 import { h, $$, fmtSize, fileUrl } from '../util.js';
 import { registerApp, wm } from '../wm.js';
 import { sym, appIcon, appIconSVG, logoBadge, tintOn, tintColor, mix } from '../icons.js';
-import { store, defaults, dockHideMode } from '../store.js';
+import { store, dockHideMode } from '../store.js';
 import { api, isNative } from '../sys.js';
 import { WALLPAPERS, wallpaperUrl } from '../wallpapers.js';
 import { theme, isNightTime } from '../theme.js';
@@ -860,6 +860,9 @@ const render = {
     const [sh, fonts] = await Promise.all([api.sys.shells().catch(() => ({ shells: [], default: '/bin/bash' })), api.sys.monoFonts().catch(() => [])]);
     const shellOpts = [['', `Login shell (${sh.default})`], ...sh.shells.map((s) => [s, s])];
     const fontOpts = [['', 'Automatic'], ...fonts.map((f) => [f, f])];
+    // the chosen font isn't installed (a system default that names one, say): shown as chosen all the same
+    const chosenFont = store.get('terminalFont');
+    if (chosenFont && !fonts.includes(chosenFont)) fontOpts.push([chosenFont, `${chosenFont} (not installed)`]);
     const cwd = h('input.field.square', { value: store.get('terminalCwd') || '', placeholder: 'Home folder', style: { width: '220px' } });
     cwd.addEventListener('change', () => store.set('terminalCwd', cwd.value.trim()));
     return [

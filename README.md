@@ -74,6 +74,28 @@ Any of these get the latest version from GitHub:
 
 Then log out and back in (or restart LiquidDesktop) to use the new version.
 
+## Default settings for distributions and administrators
+
+A distribution or an administrator can change LiquidDesktop's default settings for every user with one file:
+
+```
+/etc/xdg/liquid-desktop/defaults.json
+```
+
+It's a JSON object of setting names and values, for example:
+
+```json
+{ "terminalFont": "0xProto Nerd Font" }
+```
+
+- **Where:** `liquid-desktop/defaults.json` in each folder of `$XDG_CONFIG_DIRS` (normally just `/etc/xdg`). When more than one folder has a usable file, the first one is used and the others are ignored.
+- **What:** setting names are the keys of `defaults` in [renderer/js/store.js](renderer/js/store.js). Names LiquidDesktop doesn't know, and values of the wrong kind (a number where a font name goes, say), are ignored.
+- **Precedence:** built-in defaults → this file → each user's own settings. Whatever a user changes in Settings keeps winning; *Reset all settings* goes back to the built-in defaults with this file on top.
+- **No file means normal behaviour:** if the file is missing, unreadable, not valid JSON or not a JSON object, LiquidDesktop silently uses its built-in defaults. LiquidDesktop never creates, changes or removes this file (its package and installer don't ship one).
+- A font named here that isn't installed works like a user's choice of one: the Terminal falls back to its usual fonts, and Settings › Terminal shows it as "not installed".
+
+Changes apply to windows opened afterwards; log out and back in to see them everywhere.
+
 ## What's in it
 
 **Shell**

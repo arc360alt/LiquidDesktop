@@ -103,4 +103,20 @@ api.native = true;
 api.pathOf = (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } };
 // drawn without a GPU (main/main.js): the web UI uses solid glass instead of blurred see-through glass
 api.softwareRendering = process.env.LIQUID_SOFTWARE_RENDERING === '1';
+// Default settings from the system (a distribution or an administrator): liquid-desktop/defaults.json in the
+// $XDG_CONFIG_DIRS folders (normally just /etc/xdg), e.g. { "terminalFont": "0xProto Nerd Font" }. The first folder
+// with a usable file wins, as XDG lists them most important first; a file that's missing, unreadable, not JSON or not
+// a JSON object counts as no file — silently. Only read, never written. renderer/js/store.js puts the user's own
+// settings over it, and keeps only settings it knows. (One small read per window, as its page starts.)
+api.systemDefaults = (() => {
+  const fs = require('fs'), path = require('path');
+  const dirs = (process.env.XDG_CONFIG_DIRS || '').split(':').filter((d) => path.isAbsolute(d));
+  for (const d of dirs.length ? dirs : ['/etc/xdg']) {
+    try {
+      const j = JSON.parse(fs.readFileSync(path.join(d, 'liquid-desktop', 'defaults.json'), 'utf8'));
+      if (j && typeof j === 'object' && !Array.isArray(j)) return j;
+    } catch { /* no file there (or not one we can use): the next folder */ }
+  }
+  return {};
+})();
 contextBridge.exposeInMainWorld('sys', api);

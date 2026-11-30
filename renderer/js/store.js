@@ -95,6 +95,16 @@ const systemDefaults = (() => {
 })();
 const base = () => ({ ...defaults, ...systemDefaults });
 
+// Chromium keeps localStorage changes in memory for a while before writing them, and writes the rest only when it
+// shuts down normally. A desktop that ends abruptly — a crash, or a nested test session whose window is closed (its
+// X server is gone and Electron with it) — lost every setting changed in its last moments, often all of them.
+// So, a moment after anything is saved, the main process is asked to write it out (main/main.js).
+let flushTimer = 0;
+export function saveSoon() {
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => { try { window.sys?.flushStorage?.(); } catch { /* no main process (browser preview) */ } }, 300);
+}
+
 class Store extends Emitter {
   constructor() {
     super();
@@ -113,6 +123,7 @@ class Store extends Emitter {
       try { cur = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* corrupt: rewrite */ }
       cur[k] = v;
       localStorage.setItem(KEY, JSON.stringify(cur));
+      saveSoon();
     } catch { /* storage full or blocked */ }
     this.emit('change', k, v);
     this.emit('change:' + k, v);
@@ -147,5 +158,5 @@ if (!store.get('appstorePinned')) {
 // Simple per-app JSON storage (notes, calendar events, …)
 export const appData = {
   get(app, fallback) { try { const v = localStorage.getItem('liquid.app.' + app); return v ? JSON.parse(v) : fallback; } catch { return fallback; } },
-  set(app, v) { try { localStorage.setItem('liquid.app.' + app, JSON.stringify(v)); } catch { /* ignore */ } },
+  set(app, v) { try { localStorage.setItem('liquid.app.' + app, JSON.stringify(v)); saveSoon(); } catch { /* ignore */ } },
 };

@@ -99,6 +99,8 @@ api.browser = {
   on: (ch, fn) => { if (/^browser:/.test(ch)) ipcRenderer.on(ch, (_e, ...a) => fn(...a)); },
 };
 api.native = true;
+// settings were just saved: have them written to disk now, not whenever Chromium gets to it (renderer/js/store.js)
+api.flushStorage = () => ipcRenderer.send('storage:flush');
 // the path of a file dropped on a page (File.path is gone from Electron)
 api.pathOf = (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } };
 // drawn without a GPU (main/main.js): the web UI uses solid glass instead of blurred see-through glass

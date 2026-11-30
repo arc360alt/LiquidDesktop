@@ -116,6 +116,14 @@ app.whenReady().then(async () => {
   require('./bluetooth').register();
   require('./kdeconnect').register();
   require('./audio').register(require('electron').ipcMain);
+  // a page saved settings (renderer/js/store.js saveSoon): write every page's localStorage to disk now, so a
+  // desktop that ends abruptly (a crash; a nested session's window closed) doesn't lose them. At most a few times a
+  // second, however many windows ask.
+  let flushing = null;
+  require('electron').ipcMain.on('storage:flush', () => {
+    if (flushing) return;
+    flushing = setTimeout(() => { flushing = null; try { session.defaultSession.flushStorageData(); } catch { /* shutting down */ } }, 150);
+  });
   require('./defaultapps').register({ mode });
   require('./android').register();
   require('./drives').register();

@@ -157,10 +157,12 @@ async function bootShellSteps() {
 async function bootBar() {
   $('#boot')?.remove();
   await common();
-  const { installSessionWM } = await import('./sessionwm.js');
+  const { installSessionWM, windowMenu } = await import('./sessionwm.js');
   const { initShellShape } = await import('./shellshape.js');
   await catalog.load();
   await installSessionWM();
+  // the menu of a window on this monitor (a title bar right-click, the green button's tiling menu)
+  S.on('session:windowMenu', (id, x, y, kind) => windowMenu(id, x, y, kind));
   initMenubar();
   initNotifications();
   initControlCenter();

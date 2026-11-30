@@ -364,10 +364,22 @@ async function startSession({ preload }) {
   // screen sleep, auto-lock, lock before sleeping, the lid (Settings › Lock Screen)
   require('./idle').register({ wm, lock: () => toShell('session:shortcut', 'lock') });
   on('shell:windowMenu', (id, x, y, kind, rel) => {
-    // from a title bar: its coordinates are relative to the window (it sits inside the frame container)
+    // where that is on the whole screen, in pixels: from a title bar its coordinates are relative to the window
+    // (it sits inside the frame container), otherwise to the main monitor's shell
+    const k = screen.getPrimaryDisplay().scaleFactor || 1, p = wm.prim();
     const w = rel && wm.windows.get(id);
-    if (w) { const k = screen.getPrimaryDisplay().scaleFactor || 1, p = wm.prim(); x = Math.round((w.x - p.x) / k + x); y = Math.round((w.y - p.y) / k + y); }
-    toShell('session:windowMenu', id, x, y, kind);
+    const ax = w ? w.x + x * k : p.x + x * k, ay = w ? w.y + y * k : p.y + y * k;
+    // the menu is shown by the menu-bar layer of the monitor it's on (before, always the main one's: a window on
+    // another monitor got its menu on the main monitor)
+    for (const bw of [shell, ...bars()]) {
+      if (bw.isDestroyed()) continue;
+      const b = bw.getBounds(), ox = Math.round(b.x * k), oy = Math.round(b.y * k);
+      if (ax >= ox && ax < ox + b.width * k && ay >= oy && ay < oy + b.height * k) {
+        bw.webContents.send('session:windowMenu', id, Math.round((ax - ox) / k), Math.round((ay - oy) / k), kind);
+        return;
+      }
+    }
+    toShell('session:windowMenu', id, Math.round((ax - p.x) / k), Math.round((ay - p.y) / k), kind);
   });
   on('frame:op', (id, op, arg) => {
     ({ activate: () => wm.activate(id), close: () => wm.close(id), minimize: () => wm.minimize(id), toggleMaximize: () => wm.toggleMaximize(id), zoom: () => wm.zoom(id, arg),

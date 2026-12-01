@@ -1,0 +1,7 @@
+# Added by deploy.sh when ADDONS_PORT is set in .env: the store is also reachable at http://127.0.0.1:$ADDONS_PORT
+# on this server (localhost only: put a tunnel or reverse proxy in front of it to reach it from outside).
+# By hand: docker compose -f docker-compose.yml -f docker-compose.port.yml up -d
+services:
+  addons:
+    ports:
+      - "127.0.0.1:${ADDONS_PORT:?set ADDONS_PORT in .env}:8080"

@@ -6,6 +6,8 @@ services:
     build: .
     restart: unless-stopped
     env_file: .env
+    environment:
+      - PORT=8080   # inside the container only (the tunnel's target addons:8080); see ADDONS_PORT in .env
     volumes:
       - ./data:/data
     read_only: true
@@ -13,7 +15,8 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     mem_limit: 256m
-    # (no "ports:": only cloudflared reaches it. To try it locally instead: ports: ["8080:8080"])
+    # (no "ports:": only cloudflared reaches it. Set ADDONS_PORT in .env to also open one on 127.0.0.1;
+    #  deploy.sh then adds docker-compose.port.yml)
   cloudflared:
     image: cloudflare/cloudflared:2024.12.2
     restart: unless-stopped

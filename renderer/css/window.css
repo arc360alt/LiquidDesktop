@@ -2472,3 +2472,5 @@ body.mission-open #spaces { z-index: 7550; }
 .ad-report { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 14px; background: rgba(128, 128, 128, 0.09); margin: 10px 0; border-left: 4px solid #ff9f0a; }
 .ad-report .ad-btns { margin-top: 6px; }
 textarea.ad-reason { width: 100%; min-height: 120px; resize: vertical; box-sizing: border-box; margin: 14px 0 4px; font: inherit; }
+/* (.field is a pill: right for one line, but it clips the corners of a tall box) */
+textarea.ad-md, textarea.ad-reason { border-radius: 10px; padding: 10px 12px; height: auto; line-height: 1.5; }

@@ -168,6 +168,8 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(429, "Too many requests: slow down")
         url = urlparse(self.path)
         parts = [unquote(p) for p in url.path.strip("/").split("/")]
+        if method == "GET" and parts == [""]:   # the bare address: say what this is, so a browser shows something
+            return self.send_json(200, {"name": "LiquidDesktop Addons store", "ok": True, "api": "/api/addons"})
         if parts[:1] != ["api"]:
             raise ApiError(404, "Not found")
         p = parts[1:]

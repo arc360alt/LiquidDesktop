@@ -87,7 +87,11 @@ if [ -n "$PORT_" ]; then
   if ss -ltnH "sport = :$PORT_" 2>/dev/null | grep -q . && ! "${COMPOSE[@]}" port addons 8080 2>/dev/null | grep -q ":$PORT_\$"; then
     die "port $PORT_ is already used by another program (sudo ss -ltnp 'sport = :$PORT_' shows which). Pick another ADDONS_PORT in .env."
   fi
-  say "The store will also answer at http://127.0.0.1:$PORT_ on this server"
+  BIND_=$(sed -n 's/^ADDONS_BIND=[[:space:]]*\([^[:space:]#]*\).*/\1/p' .env | tail -1)
+  case "${BIND_:-127.0.0.1}" in
+    127.0.0.1|localhost) say "The store will also answer at http://127.0.0.1:$PORT_ (on this server only: set ADDONS_BIND=0.0.0.0 in .env to reach it from other computers)" ;;
+    *) say "The store will also answer on port $PORT_ from other computers, e.g. http://$(hostname -I 2>/dev/null | awk '{print $1}'):$PORT_/api/health" ;;
+  esac
 fi
 
 # the tunnel: our own cloudflared container (TUNNEL_TOKEN), or a cloudflared you already run (TUNNEL_TOKEN empty:

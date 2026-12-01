@@ -4,4 +4,4 @@
 services:
   addons:
     ports:
-      - "127.0.0.1:${ADDONS_PORT:?set ADDONS_PORT in .env}:8080"
+      - "${ADDONS_BIND:-127.0.0.1}:${ADDONS_PORT:?set ADDONS_PORT in .env}:8080"

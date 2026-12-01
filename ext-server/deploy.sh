@@ -66,9 +66,9 @@ if [ ! -f .env ]; then
   tok=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
   sed -i "s|^ADMIN_TOKEN=.*|ADMIN_TOKEN=$tok|" .env
   chmod 600 .env
-  die "created .env with a random ADMIN_TOKEN. Put your Cloudflare tunnel token in TUNNEL_TOKEN (nano $HERE/.env), then run this again."
+  die "created .env with a random ADMIN_TOKEN. Now either put a Cloudflare tunnel token in TUNNEL_TOKEN, or (to use a
+cloudflared you already run) set ADDONS_PORT. Edit it with: nano $HERE/.env, then run this again."
 fi
-grep -qE '^TUNNEL_TOKEN=.+' .env || die "TUNNEL_TOKEN is empty in $HERE/.env: paste your Cloudflare tunnel token there, then run this again."
 grep -qE '^ADMIN_TOKEN=.{16,}' .env || die "ADMIN_TOKEN in $HERE/.env is missing or too short (use 16+ random characters)."
 
 # the server runs as user 10001 inside the container and keeps its database in ./data
@@ -90,19 +90,30 @@ if [ -n "$PORT_" ]; then
   say "The store will also answer at http://127.0.0.1:$PORT_ on this server"
 fi
 
+# the tunnel: our own cloudflared container (TUNNEL_TOKEN), or a cloudflared you already run (TUNNEL_TOKEN empty:
+# point it at http://localhost:$ADDONS_PORT yourself)
+SERVICES=(addons cloudflared)
+if ! grep -qE '^TUNNEL_TOKEN=[^[:space:]#]+' .env; then
+  [ -n "$PORT_" ] || die "TUNNEL_TOKEN is empty in $HERE/.env. Either paste a Cloudflare tunnel token there, or, to use a
+cloudflared you already run, set ADDONS_PORT (e.g. 18080) and point your tunnel at http://localhost:<that port>."
+  SERVICES=(addons)
+  say "No TUNNEL_TOKEN: not starting a tunnel (your own cloudflared should send addons traffic to http://localhost:$PORT_)"
+  "${COMPOSE[@]}" rm -sf cloudflared >/dev/null 2>&1 || true
+fi
+
 # ---------------------------------------------------------------- 4. build + start / update
 if [ -n "$("${COMPOSE[@]}" ps -aq 2>/dev/null)" ]; then
   say "Updating the running store"
-  "${COMPOSE[@]}" pull cloudflared
+  [ ${#SERVICES[@]} -gt 1 ] && "${COMPOSE[@]}" pull cloudflared
   "${COMPOSE[@]}" build --pull addons
   # recreates the containers whose image or settings changed, and restarts the store so it runs the new code
-  "${COMPOSE[@]}" up -d --remove-orphans
+  "${COMPOSE[@]}" up -d --remove-orphans "${SERVICES[@]}"
   "${COMPOSE[@]}" restart addons
 else
   say "First deploy: building and starting the store"
-  "${COMPOSE[@]}" pull cloudflared
+  [ ${#SERVICES[@]} -gt 1 ] && "${COMPOSE[@]}" pull cloudflared
   "${COMPOSE[@]}" build --pull addons
-  "${COMPOSE[@]}" up -d --remove-orphans
+  "${COMPOSE[@]}" up -d --remove-orphans "${SERVICES[@]}"
 fi
 "${DOCKER[@]}" image prune -f >/dev/null 2>&1 || true   # drop the old, replaced images
 
@@ -120,7 +131,7 @@ else
   "${COMPOSE[@]}" logs --tail 40 addons || true
   die "the store didn't answer within 30 seconds (its log is above)"
 fi
-if "${COMPOSE[@]}" logs --tail 20 cloudflared 2>&1 | grep -qiE 'error|unauthorized|invalid'; then
+if [ ${#SERVICES[@]} -gt 1 ] && "${COMPOSE[@]}" logs --tail 20 cloudflared 2>&1 | grep -qiE 'error|unauthorized|invalid'; then
   echo "Note: the tunnel's log mentions an error. Check it with: ${COMPOSE[*]} logs cloudflared"
 fi
 

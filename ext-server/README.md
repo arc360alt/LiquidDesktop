@@ -34,6 +34,12 @@ By default the store opens no port on your server. Set `ADDONS_PORT` in `.env` (
 `http://127.0.0.1:<port>` on the server. That's for a cloudflared or reverse proxy running outside Docker, or for
 testing. `deploy.sh` checks that the port is free first.
 
+**Already running cloudflared on the server?** Leave `TUNNEL_TOKEN` empty and set `ADDONS_PORT`, for example
+`18080`. deploy.sh then starts only the store. Then route a hostname to it in your existing tunnel:
+- **Dashboard-managed tunnel:** add a public hostname → `http://localhost:18080`.
+- **Tunnel set up with `config.yml`:** add an ingress rule, run `cloudflared tunnel route dns <tunnel> addons.yourdomain.com`,
+  and restart cloudflared.
+
 Use `--no-pull` to skip the git step and `--logs` to follow the logs afterwards. On Ubuntu, install Docker first:
 `sudo apt install -y docker.io docker-compose-v2`.
 

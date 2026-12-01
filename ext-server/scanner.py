@@ -57,7 +57,7 @@ RULES = [
     ("high", "Tries to reach things addons can't have",
      r"\brequire\s*\(|\bprocess\s*\.\s*(?:env|exit|kill|binding|mainModule)|child_process|\bexecSync\b|\bspawn\s*\(|__proto__|constructor\s*\.\s*constructor|\bglobalThis\s*\[\s*['\"`]|\belectron\b|ipcRenderer", 0),
     ("medium", "Connects to the network directly",
-     r"\bfetch\s*\(|\bXMLHttpRequest\b|\bnew\s+WebSocket\b|\bEventSource\b|\bimportScripts\s*\(|\bsendBeacon\b", 0),
+     r"(?<!net\.)\bfetch\s*\(|\bXMLHttpRequest\b|\bnew\s+WebSocket\b|\bEventSource\b|\bimportScripts\s*\(|\bsendBeacon\b", 0),
     ("medium", "Mentions keystrokes or passwords",
      r"\bkeylog|\bkeystroke|\bkeydown\b|\bkeypress\b|\bpasswords?\b|\bcredential|\bcookies?\b|\bkeyring\b|\.ssh\b|id_rsa|wallet\.dat", re.I),
     ("medium", "May never stop", r"\bwhile\s*\(\s*(?:true|1|!0)\s*\)|\bfor\s*\(\s*;\s*;\s*\)", 0),

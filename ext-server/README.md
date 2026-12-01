@@ -46,25 +46,43 @@ Use `--no-pull` to skip the git step and `--logs` to follow the logs afterwards.
 Without Docker: `PORT=8080 DATA_DIR=./data ADMIN_TOKEN=… python3 server.py`, then
 `cloudflared tunnel run --token …` pointed at `http://localhost:8080`.
 
-## Reviewing
+## Admins, reviews and reports
 
-Uploads with serious findings (eval, obfuscation, files + network…) wait for you. With `AUTO_PUBLISH=0`, every
-upload waits.
+- **Head admin:** the **first account that signs up** becomes the head admin, so create yours as soon as the store
+  is online. The head admin adds and removes admins and can hand the role over to someone else.
+- **Admins:** they handle reports, review uploads, remove or delete addons, and block or delete members' accounts.
+  Nobody can act on an account of their own rank or higher.
+- **Where:** all of this is in LiquidDesktop under **Addons › Admin**, which only admin accounts see. The store
+  checks the rights on every request, so the desktop can't grant any.
+- **Reports:** anyone with an account can report an addon from its store page by giving a reason. Reports need an
+  account, so they can't be sent in bulk. Each person can report an addon once (a second report replaces their
+  reason), and there's a limit per hour.
+- **Report thresholds:** an addon reported by 3 different people is marked as flagged, and 5 send it back to
+  review until an admin looks at it.
+- **Review:** uploads with serious findings (eval, obfuscation, files + network…) wait for review. With
+  `AUTO_PUBLISH=0`, every upload waits.
+
+From a terminal, on the server, using `ADMIN_TOKEN`, which outranks every account:
 
 ```sh
 export ADDONS_URL=https://addons.yourdomain.com ADMIN_TOKEN=…
 python3 admin.py pending          # what's waiting, with its findings
 python3 admin.py show <id>        # + its full code
 python3 admin.py approve <id>     # or reject / remove
-python3 admin.py ban <username>   # blocks the account and removes its addons
+python3 admin.py reports          # open reports
+python3 admin.py users            # accounts and their roles
+python3 admin.py ban <username>   # blocks the account and removes its addons (unban to undo)
+python3 admin.py owner <username> # makes that account the head admin
 ```
 
-An addon reported by 3 different people is marked as flagged in the store; 5 reports send it back to review.
+If someone else signs up before you, register your own account and run `admin.py owner <you>`. Then remove their
+admin role in Addons › Admin › Accounts.
 
 ## API
 
 See the top of `server.py`. Everything is JSON. Limits:
-- uploads: 2 MB, 10 an hour per account;
+- uploads: 2 MB, 10 an hour per account; a title up to 80 characters and a Markdown description up to 20,000;
+- reports: 10 an hour per account;
 - new accounts: 5 an hour per address;
 - sign-ins: 20 an hour;
 - all requests: 240 a minute per address.

@@ -76,7 +76,7 @@ const RULES = [
   ['high', 'Tries to reach things addons can’t have', 'Addons have no Node.js, processes or Electron. Code that looks for them is probing for a way out.',
     /\brequire\s*\(|\bprocess\s*\.\s*(?:env|exit|kill|binding|mainModule)|child_process|\bexecSync\b|\bspawn\s*\(|__proto__|constructor\s*\.\s*constructor|\bglobalThis\s*\[\s*['"`]|\belectron\b|ipcRenderer/g],
   ['medium', 'Connects to the network directly', 'fetch / XMLHttpRequest / WebSocket / importScripts are blocked for addons; only ld.net works, and only with the listed addresses. Code trying them anyway is suspicious.',
-    /\bfetch\s*\(|\bXMLHttpRequest\b|\bnew\s+WebSocket\b|\bEventSource\b|\bimportScripts\s*\(|\bsendBeacon\b/g],
+    /(?<!net\.)\bfetch\s*\(|\bXMLHttpRequest\b|\bnew\s+WebSocket\b|\bEventSource\b|\bimportScripts\s*\(|\bsendBeacon\b/g],
   ['medium', 'Mentions keystrokes or passwords', 'Words linked to keyloggers or password theft.', /\bkeylog|\bkeystroke|\bkeydown\b|\bkeypress\b|\bpasswords?\b|\bcredential|\bcookies?\b|\bkeyring\b|\.ssh\b|id_rsa|wallet\.dat/gi],
   ['medium', 'May never stop', 'A loop with no way out can freeze the addon (LiquidDesktop stops addons that stop responding).', /\bwhile\s*\(\s*(?:true|1|!0)\s*\)|\bfor\s*\(\s*;\s*;\s*\)/g],
   ['low', 'Heavy computation', 'WebAssembly or shared memory: unusual for an addon, and able to use a lot of processor time.', /\bWebAssembly\b|\bSharedArrayBuffer\b|\bAtomics\.wait\b/g],

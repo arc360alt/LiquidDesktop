@@ -25,7 +25,8 @@ const names = ['sys:info', 'sys:status', 'sys:rendering', 'sys:setRendering', 's
   'tm:status', 'tm:drives', 'tm:systemDisk', 'tm:prepare', 'tm:forget', 'tm:options', 'tm:backupNow', 'tm:stop', 'tm:points', 'tm:list', 'tm:conflicts', 'tm:restore', 'tm:delete', 'tm:localSetup', 'tm:snapNow', 'tm:system', 'tm:systemRollback',
   'sensors:read', 'ascii:status', 'ascii:sync', 'ha:status', 'ha:states', 'ha:test', 'ha:configure', 'ha:call',
   'addons:list', 'addons:inspect', 'addons:install', 'addons:remove', 'addons:setEnabled', 'addons:logs', 'addons:ui', 'addons:event', 'addons:config', 'addons:setServer',
-  'addons:storeList', 'addons:storeGet', 'addons:storeInspect', 'addons:account', 'addons:upload', 'addons:mine'];
+  'addons:storeList', 'addons:storeGet', 'addons:storeInspect', 'addons:account', 'addons:upload', 'addons:mine',
+  'addons:me', 'addons:report', 'addons:admin', 'addons:openLink'];
 const api = {};
 for (const n of names) {
   const [ns, fn] = n.split(':');

@@ -23,13 +23,13 @@ const { parseAddon, scanAddon, PERMISSIONS } = require('./addonscan');
 
 const DIR = () => path.join(app.getPath('userData'), 'addons');
 const CONFIG = () => path.join(app.getPath('userData'), 'addons.json');
-// The Addons store. Set yours here (or in Addons › Settings): the URL your Cloudflare tunnel gives ext-server.
-const DEFAULT_SERVER = '';
+// The Addons store (ext-server). Anyone can pick another one in Addons › Settings.
+const DEFAULT_SERVER = 'https://addons.neokit.org';
 const HOST_PAGE = path.join(__dirname, '..', 'renderer', 'addonhost.html');
 const PARTITION = 'addons-host';          // in-memory: nothing an addon does is kept by Chromium
 
 const addons = new Map();   // id → { addon (manifest + code), meta: { enabled, installed, source, hash }, status, log: [], ui: {} }
-let cfg = { server: DEFAULT_SERVER, token: '', user: '' };
+let cfg = { server: DEFAULT_SERVER, token: '', user: '', role: '' };
 let host = null, hostReady = false, hostCrashes = 0;
 const pending = new Map();  // inspected, not yet installed: ticket → { addon, source }
 const deReplies = new Map();  // requests to the desktop's own page (settings): id → resolve
@@ -338,11 +338,11 @@ function register() {
   ipcMain.on('addons:hello', (e) => { if (!fromHost(e)) deskWc = e.sender; });
   ipcMain.on('addons:reply', (e, id, r) => { if (fromHost(e)) return; const f = deReplies.get(id); deReplies.delete(id); f?.(r); });
   // the store
-  h('addons:config', () => ({ server: cfg.server, user: cfg.user, signedIn: !!cfg.token }));
+  h('addons:config', () => ({ server: cfg.server, user: cfg.user, role: cfg.role || 'user', signedIn: !!cfg.token }));
   h('addons:setServer', async (url) => {
     const u = String(url || '').trim().replace(/\/+$/, '');
     if (u) { const p = new URL(u); if (!['https:', 'http:'].includes(p.protocol)) throw new Error('The store’s address must start with https://'); }
-    cfg.server = u; cfg.token = ''; cfg.user = ''; await saveCfg(); return true;
+    cfg.server = u; cfg.token = ''; cfg.user = ''; cfg.role = ''; await saveCfg(); return true;
   });
   h('addons:storeList', (q = '', page = 0) => server(`/api/addons?q=${encodeURIComponent(String(q).slice(0, 100))}&page=${Math.max(0, +page || 0)}`));
   h('addons:storeGet', (id) => server(`/api/addons/${encodeURIComponent(id)}`));
@@ -353,14 +353,37 @@ function register() {
     return out;
   });
   h('addons:account', async (op, user, pass) => {
-    if (op === 'logout') { cfg.token = ''; cfg.user = ''; await saveCfg(); return { signedIn: false }; }
+    if (op === 'logout') { cfg.token = ''; cfg.user = ''; cfg.role = ''; await saveCfg(); return { signedIn: false }; }
     const r = await server(op === 'register' ? '/api/register' : '/api/login', { body: JSON.stringify({ username: String(user || ''), password: String(pass || '') }) });
-    cfg.token = r.token; cfg.user = r.username; await saveCfg();
-    return { signedIn: true, user: cfg.user };
+    cfg.token = r.token; cfg.user = r.username; cfg.role = r.role || 'user'; await saveCfg();
+    return { signedIn: true, user: cfg.user, role: cfg.role };
   });
-  h('addons:upload', async (raw) => {
+  // who's signed in, as the store sees it now (an admin added or removed since, a blocked account: signed out)
+  h('addons:me', async () => {
+    if (!cfg.token) return { signedIn: false };
+    try { const r = await server('/api/me', { auth: true }); cfg.role = r.role || 'user'; cfg.user = r.username || cfg.user; }
+    catch (e) { if (/Sign in first|401/.test(e.message)) { cfg.token = ''; cfg.user = ''; cfg.role = ''; } else throw e; }
+    await saveCfg();
+    return { signedIn: !!cfg.token, user: cfg.user, role: cfg.role || 'user' };
+  });
+  h('addons:upload', async (raw, title, readme) => {
     const a = parseAddon(raw);   // (the store checks it again)
-    return server('/api/addons', { body: JSON.stringify({ ...a, code: a.code }), auth: true });
+    return server('/api/addons', { body: JSON.stringify({ title: String(title || '').slice(0, 80), readme: String(readme || '').slice(0, 20000), addon: a }), auth: true });
+  });
+  h('addons:report', (id, reason) => server(`/api/addons/${encodeURIComponent(id)}/report`, { body: JSON.stringify({ reason: String(reason || '').slice(0, 1000) }), auth: true }));
+  // the Admin screen: only /api/admin/… paths, each part a plain name (the store checks the account's rights itself)
+  h('addons:admin', (method, parts, body) => {
+    if (!['GET', 'POST'].includes(method) || !Array.isArray(parts) || !parts.length || parts.length > 3) throw new Error('Bad request');
+    const segs = parts.map((x) => String(x));
+    if (segs.some((x) => !/^[A-Za-z0-9_.-]{1,64}$/.test(x))) throw new Error('Bad request');
+    const qs = body && method === 'GET' ? '?' + new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v).slice(0, 100)])) : '';
+    return server('/api/admin/' + segs.map(encodeURIComponent).join('/') + qs, { method, auth: true, ...(method === 'POST' ? { body: JSON.stringify(body || {}) } : {}) });
+  });
+  // links in an addon's description: web pages only, in the user's browser
+  h('addons:openLink', async (url) => {
+    let u; try { u = new URL(String(url)); } catch { throw new Error('Not a web address'); }
+    if (!['https:', 'http:'].includes(u.protocol)) throw new Error('Only web addresses can be opened');
+    await shell.openExternal(u.href); return true;
   });
   h('addons:mine', () => server('/api/me/addons', { auth: true }));
 

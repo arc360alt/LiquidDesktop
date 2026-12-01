@@ -3,6 +3,41 @@
 An addon is one file, `name.ldaddon`: a JSON object with its details and its JavaScript code. Install it from a file
 with **Addons › Installed › Install from File…**, then publish it with **Addons › Developer**.
 
+## Building one: `tools/ldaddon.py`
+
+Write your addon as a normal JavaScript file. The tool asks for its details and writes the `.ldaddon` file for you.
+You don't need to write JSON by hand or turn your code into one long line.
+
+```sh
+python3 tools/ldaddon.py build my-addon.js     # first time: asks for its details, writes my-addon.ldaddon
+python3 tools/ldaddon.py build my-addon.js     # after you change the code: rebuilds, no questions
+python3 tools/ldaddon.py update my-addon.js    # a new version: asks how much to raise it (or: update my-addon.js minor)
+python3 tools/ldaddon.py edit my-addon.js      # change its name, permissions, addresses…
+python3 tools/ldaddon.py unpack old.ldaddon    # an existing .ldaddon → old.js + old.addon.json
+python3 tools/ldaddon.py check my-addon.ldaddon
+```
+
+**The details file:** your answers are saved in `my-addon.addon.json` next to the code. Keep it with your code and
+commit it if you use git. The tool reads it on every build. You can also edit it by hand; `"icon"` can be the path
+of an `.svg` file next to it.
+
+**Checks on every build:**
+- It applies the same rules as the desktop and the store: id, version, permissions, addresses and the 2 MB limit.
+- It suggests permissions from the `ld.*` calls in your code.
+- It warns when your code uses a call it has no permission for, or an address that isn't listed.
+- It runs the store's scanner, so you see its warnings before uploading.
+
+**Publishing an update:**
+1. Run `update`.
+2. In Addons › Developer, choose the new `.ldaddon` and Publish.
+
+The same id with a higher version replaces the old one for everyone. Leave the title and description empty to keep
+the store page as it is. Python 3.8+, nothing to install.
+
+## The file format
+
+What the tool writes:
+
 ```json
 {
   "id": "com.example.cpu-meter",

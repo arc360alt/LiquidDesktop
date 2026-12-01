@@ -1,0 +1,13 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <!-- Where addons run (main/addons.js): no network at all (connect-src 'none' — fetch, WebSocket, EventSource),
+       no images or styles, scripts only from this page and the addons' own workers (blob:). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob:; worker-src blob:; connect-src 'none'; img-src 'none'; style-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>LiquidDesktop Addons</title>
+</head>
+<body>
+  <script src="js/addonhost.js"></script>
+</body>
+</html>

@@ -118,6 +118,13 @@ class WindowManager extends EventEmitter {
           if ((type & 0x7f) === 23) { try { ev.mask = raw.unpack('LLssSSSS')[7]; } catch { /* keep */ } }
           return ev;
         };
+        // node-x11 bug: core requests wrap the request counter at 65535, but extension requests (Shape, XFixes,
+        // Composite, RandR…) just do `seq_num++`. When one of those lands on the wrap, the counter climbs past
+        // 65535 for good and no reply ever matches its request again, so everything that waits on X (moving,
+        // closing, minimizing, leaving fullscreen) hangs while events keep coming. That takes a long session
+        // (hours of video). X numbers requests in 16 bits, so keep the counter in 16 bits whoever bumps it.
+        let seq = this.X.seq_num & 0xffff;
+        Object.defineProperty(this.X, 'seq_num', { configurable: true, get: () => seq, set: (v) => { seq = v & 0xffff; } });
         this.root = display.screen[0].root;
         this.rw = this.sw = display.screen[0].pixel_width;
         this.rh = this.sh = display.screen[0].pixel_height;

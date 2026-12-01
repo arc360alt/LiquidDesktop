@@ -1375,3 +1375,22 @@
 .cc.cc-on-light .cc-mod { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12), inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
 .cc.cc-on-dark { --on-glass: rgba(255, 255, 255, 0.94); --on-glass-2: rgba(255, 255, 255, 0.6); --glass-rgb: 28, 28, 32; --glass-a: 0.45; color: var(--on-glass); }
 .cc.cc-on-dark .cc-slider .track { background: rgba(255, 255, 255, 0.2); }
+
+/* ---------------------------------------------------------------- addons' widgets and menu bar items (addonsui.js) */
+.mb-addon svg { width: 15px; height: 15px; }
+.w-addon { gap: 6px; }
+.w-addon-head { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.w-addon-ic { width: 15px; height: 15px; display: flex; color: #bf5af2; }
+.w-addon-ic svg { width: 100%; height: 100%; }
+.w-addon-big { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.w-addon-text { font-size: 12px; opacity: 0.85; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.w-addon-gauge { height: 6px; border-radius: 3px; background: rgba(128, 128, 128, 0.3); overflow: hidden; }
+.w-addon-gauge i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.5s; }
+.w-addon-gl { font-size: 11px; opacity: 0.7; }
+.w-addon-rows { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.w-addon-rows div { display: flex; justify-content: space-between; gap: 8px; }
+.w-addon-rows span { opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-addon-btns { display: flex; gap: 6px; margin-top: auto; }
+.w-addon-btns button { all: unset; flex: 1; text-align: center; padding: 5px 6px; border-radius: 8px; font-size: 11.5px; font-weight: 600; background: rgba(128, 128, 128, 0.2); cursor: var(--cur-pointer, pointer); }
+.w-addon-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; text-align: center; opacity: 0.7; }
+.w-addon-none span { width: 26px; height: 26px; display: flex; }

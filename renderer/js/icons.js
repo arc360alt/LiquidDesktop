@@ -175,6 +175,9 @@ const APP_ICONS = {
     draw: (c) => `<rect x="22" y="18" width="56" height="64" rx="9" fill="${c.paper}"/>
       <rect x="16" y="28" width="9" height="7" rx="2.5" fill="${c.ac2}"/><rect x="16" y="46" width="9" height="7" rx="2.5" fill="${c.ac2}"/><rect x="16" y="64" width="9" height="7" rx="2.5" fill="${c.ac2}"/>
       <circle cx="52" cy="43" r="10" fill="${c.ac}"/><path d="M34 70c1.6-9.4 9-14.6 18-14.6S68.4 60.6 70 70z" fill="${c.ac}"/>` },
+  // Addons: a puzzle piece
+  addons: { bg: ['#7d7aff', '#5e3bd6'], tone: '#bf5af2', c: { fg: '#fff', ac: '#fff', ac2: '#ffd60a', paper: '#fff', ink: '#5e3bd6' },
+    draw: (c) => `<path d="M42 22a8 8 0 1 1 16 0v6h14a4 4 0 0 1 4 4v14h-6a8 8 0 1 0 0 16h6v14a4 4 0 0 1-4 4H58v-6a8 8 0 1 0-16 0v6H28a4 4 0 0 1-4-4V64h6a8 8 0 1 0 0-16h-6V32a4 4 0 0 1 4-4h14z" fill="${c.paper}"/>` },
   // Reminders: three colored dots with lines on white
   reminders: { bg: ['#ffffff', '#f1f1f4'], tone: '#ff9500', paper: true, c: { fg: '#fff', ac: '#0a84ff', ac2: '#ff9500', paper: '#fff', ink: '#c7c7cc' },
     draw: (c) => `<g><circle cx="27" cy="31" r="7" fill="none" stroke="${c.ac}" stroke-width="3.2"/><circle cx="27" cy="31" r="3.6" fill="${c.ac}"/>

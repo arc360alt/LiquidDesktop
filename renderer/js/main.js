@@ -24,6 +24,7 @@ import './apps/filepicker.js';
 import './apps/appchooser.js';
 import './apps/widgetcreator.js';
 import './apps/terminal.js';
+import './apps/addons.js';
 import './apps/browser.js';
 import './apps/notes.js';
 import './apps/texteditor.js';
@@ -58,6 +59,7 @@ const hideBoot = () => {
 };
 
 async function common() {
+  import('./addonsui.js').then((m) => m.initAddonsUi()).catch(() => {});   // addons' menu bar items, widgets, notifications
   initTheme();
   shell.info = await api.sys.info().catch(() => ({ mode: 'browser', user: 'user', fullName: 'User' }));
   shell.home = shell.info.home || (await api.fs.home().catch(() => '/'));

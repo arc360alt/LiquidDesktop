@@ -23,13 +23,22 @@ const names = ['sys:info', 'sys:status', 'sys:rendering', 'sys:setRendering', 's
   'tags:all', 'tags:set', 'tags:toggle', 'tags:define', 'tags:files', 'tags:moved', 'search:query', 'search:contents', 'search:engine',
   'a11y:status', 'a11y:screenReader', 'a11y:installOrca', 'a11y:keys', 'a11y:cursor', 'a11y:sources',
   'tm:status', 'tm:drives', 'tm:systemDisk', 'tm:prepare', 'tm:forget', 'tm:options', 'tm:backupNow', 'tm:stop', 'tm:points', 'tm:list', 'tm:conflicts', 'tm:restore', 'tm:delete', 'tm:localSetup', 'tm:snapNow', 'tm:system', 'tm:systemRollback',
-  'sensors:read', 'ascii:status', 'ascii:sync', 'ha:status', 'ha:states', 'ha:test', 'ha:configure', 'ha:call'];
+  'sensors:read', 'ascii:status', 'ascii:sync', 'ha:status', 'ha:states', 'ha:test', 'ha:configure', 'ha:call',
+  'addons:list', 'addons:inspect', 'addons:install', 'addons:remove', 'addons:setEnabled', 'addons:logs', 'addons:ui', 'addons:event', 'addons:config', 'addons:setServer',
+  'addons:storeList', 'addons:storeGet', 'addons:storeInspect', 'addons:account', 'addons:upload', 'addons:mine'];
 const api = {};
 for (const n of names) {
   const [ns, fn] = n.split(':');
   (api[ns] ||= {})[fn] = call(n);
 }
 // Home Assistant (main/homeassistant.js): the connection's status, entities that changed, and all of them again
+// Addons (main/addons.js): what they show, notifications, settings requests from them (answered by the main shell)
+api.addons.onUi = (fn) => ipcRenderer.on('addons:ui', (_e, id, state) => fn(id, state));
+api.addons.onChanged = (fn) => ipcRenderer.on('addons:changed', () => fn());
+api.addons.onNotify = (fn) => ipcRenderer.on('addons:notify', (_e, n) => fn(n));
+api.addons.onReq = (fn) => ipcRenderer.on('addons:req', (_e, req) => fn(req));
+api.addons.reply = (id, r) => ipcRenderer.send('addons:reply', id, r);
+api.addons.hello = () => ipcRenderer.send('addons:hello');
 api.ha.onStatus = (fn) => ipcRenderer.on('ha:status', (_e, st) => fn(st));
 api.ha.onUpdate = (fn) => ipcRenderer.on('ha:update', (_e, list) => fn(list));
 api.ha.onStates = (fn) => ipcRenderer.on('ha:states', (_e, list) => fn(list));

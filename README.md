@@ -74,6 +74,19 @@ Any of these get the latest version from GitHub:
 
 Then log out and back in (or restart LiquidDesktop) to use the new version.
 
+## Addons
+
+The **Addons** app adds features written in JavaScript, from the Addons store or a file. Addons run sandboxed:
+- They can't reach your files, the system or the internet by themselves, only the `ld` API, for what they asked
+  for when you installed them.
+- Network access is limited to the addresses an addon lists, and LiquidDesktop enforces that.
+- Before you install one, you see its permissions. If it uses the internet, you also see every address and its
+  full code. Anything suspicious is shown with the lines it's on.
+- Addons that freeze or flood requests are stopped.
+
+Writing addons: [docs/ADDONS.md](docs/ADDONS.md). The store's server, with Docker and Cloudflare Tunnel:
+[ext-server/](ext-server/README.md).
+
 ## Default settings for distributions and administrators
 
 A distribution or an administrator can change LiquidDesktop's default settings for every user with one file:

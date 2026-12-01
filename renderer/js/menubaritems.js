@@ -293,7 +293,7 @@ for (const [cat, list] of Object.entries({
 // Edit Menu Bar (like Control Center's and the desktop's widget galleries): the menu bar's items jiggle and can be
 // dragged along it; a gallery under it shows what's in the menu bar now (drag to reorder, − to remove) and every item
 // you can add — each drawn as it really looks, with its name and what it does — by category.
-export const CATEGORIES = [['all', 'All Items'], ['status', 'Status'], ['monitor', 'Monitoring'], ['controls', 'Controls'], ['home', 'Home'], ['info', 'Info']];
+export const CATEGORIES = [['all', 'All Items'], ['status', 'Status'], ['monitor', 'Monitoring'], ['controls', 'Controls'], ['home', 'Home'], ['info', 'Info'], ['addons', 'Addons']];
 let panel = null, galleryCat = 'all';
 export function editingMenubar() { return !!panel; }
 

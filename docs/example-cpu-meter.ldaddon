@@ -1,0 +1,13 @@
+{
+  "id": "liquiddesktop.cpu-meter",
+  "name": "CPU Meter",
+  "version": "1.0",
+  "author": "LiquidDesktop",
+  "description": "Processor and memory use in the menu bar and on a desktop widget.",
+  "permissions": [
+    "system",
+    "ui"
+  ],
+  "network": [],
+  "code": "// CPU Meter: processor and memory use, in the menu bar and on a widget\nconst gb = (b) => (b / 1024 ** 3).toFixed(1) + ' GB';\nasync function update() {\n  const s = await ld.system.stats();\n  ld.menubar.set({ text: s.cpuPercent + '%', tooltip: 'Processor use', menu: [{ id: 'refresh', label: 'Refresh Now' }] });\n  ld.widget.set({ title: 'CPU Meter', big: s.cpuPercent + '%', gauge: { value: s.cpuPercent, max: 100, label: 'processor' },\n                  rows: [['Memory', gb(s.memUsed) + ' of ' + gb(s.memTotal)]] });\n}\nld.on('menu:select', ({ id }) => { if (id === 'refresh') update(); });\nupdate();\nsetInterval(update, 3000);\n"
+}

@@ -146,6 +146,7 @@ app.whenReady().then(async () => {
   require('./sensors').register();    // temperatures (the Temperature widgets and menu bar item)
   require('./asciiwall').register();  // animated ASCII wallpapers (from the asciianimations project)
   require('./homeassistant').register();   // Home Assistant: lights, switches and sensors in the menu bar, Control Center, widgets
+  require('./addons').register();   // Addons: sandboxed JavaScript extensions (see docs/ADDONS.md)
   require('./mirror').register();     // iPhone-Mirroring-style phone mirroring (scrcpy)
   require('./idle').registerIpc();    // Settings › Lock Screen's power options (the timers run in a session)
   require('./autostart').register({ session: mode === 'session' });   // Login Items (started at login in a session)

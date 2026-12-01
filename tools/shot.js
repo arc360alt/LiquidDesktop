@@ -60,6 +60,7 @@ app.whenReady().then(async () => {
   require('../main/asciiwall').register();
   require('../main/homeassistant').register();
   require('../main/addons').register();
+  require('../main/adminfs').register();
   require('../main/medialib').register();
   require('../main/finder').register();
   require('../main/a11y').register({});

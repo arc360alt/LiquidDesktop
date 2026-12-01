@@ -908,6 +908,10 @@ function register({ getWindow, mode }) {
   h('fs:home', () => HOME);
   h('fs:list', listDir);
   h('fs:stat', async (p) => { const st = await fsp.stat(p); return { size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, isDir: st.isDirectory(), mode: st.mode }; });
+  // Get Info: everything about a file, a folder's total size, and its permissions (main/fsops.js)
+  h('fs:info', (p) => require('./fsops').info(String(p)));
+  h('fs:dirSize', (p) => require('./fsops').dirSize(String(p)));
+  h('fs:chmod', (p, mode) => require('./fsops').chmod(String(p), mode));
   h('fs:read', async (p) => { const st = await fsp.stat(p); if (st.size > 5 * 1024 * 1024) throw new Error('File too large'); return fsp.readFile(p, 'utf8'); });
   h('fs:write', (p, data) => fsp.writeFile(p, data, 'utf8').then(() => true));
   h('fs:mkdir', async (dir, name) => { const p = await uniquePath(dir, name || 'untitled folder'); await fsp.mkdir(p); return p; });

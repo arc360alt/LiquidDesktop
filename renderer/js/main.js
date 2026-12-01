@@ -45,6 +45,7 @@ import './apps/mirroring.js';
 import './apps/games.js';
 import './apps/journal.js';
 import './apps/archive.js';
+import './apps/fileinfo.js';
 import './apps/clock.js';
 import './apps/console.js';
 import './apps/photos.js';
@@ -138,6 +139,8 @@ async function bootShellSteps() {
   status.start();
   initDock();
   initSessionShell({ windowMenu });
+  // menus of app windows on this monitor (drawn here, over everything: see setRemoteMenus in menus.js)
+  { const { appMenu, appMenuClose } = await import('./sessionwm.js'); S.on('session:appMenu', (...a) => appMenu(...a)); S.on('session:appMenuClose', (...a) => appMenuClose(...a)); }
   initShellShape();
   import('./genie.js').then((m) => m.initGenie());
   progress(100);
@@ -159,12 +162,14 @@ async function bootShellSteps() {
 async function bootBar() {
   $('#boot')?.remove();
   await common();
-  const { installSessionWM, windowMenu } = await import('./sessionwm.js');
+  const { installSessionWM, windowMenu, appMenu, appMenuClose } = await import('./sessionwm.js');
   const { initShellShape } = await import('./shellshape.js');
   await catalog.load();
   await installSessionWM();
   // the menu of a window on this monitor (a title bar right-click, the green button's tiling menu)
   S.on('session:windowMenu', (id, x, y, kind) => windowMenu(id, x, y, kind));
+  S.on('session:appMenu', (...a) => appMenu(...a));
+  S.on('session:appMenuClose', (...a) => appMenuClose(...a));
   initMenubar();
   initNotifications();
   initControlCenter();
@@ -230,6 +235,30 @@ async function bootApp() {
   const actions = new Map();
   let lastSent = '';
   S.on('appwin:menuAction', (id) => actions.get(id)?.());
+  // this window's menus (right-click, dropdowns) are drawn by the shell, so they can reach past the window's edges
+  const { setRemoteMenus } = await import('./menus.js');
+  let menuSeq = 0, popup = null;   // { token, actions, onClose, closed }
+  setRemoteMenus((items, x, y, { onClose, minWidth, className } = {}) => {
+    const acts = new Map();
+    let n = 0;
+    const conv = (list) => list.filter(Boolean).map((it) => {
+      if (it === '-') return '-';
+      if (it.header) return { header: String(it.header) };
+      if (it.grid) return { grid: it.grid.map((g) => { const gid = ++n; if (g.action) acts.set(gid, g.action); return { id: gid, title: String(g.title ?? ''), icon: String(g.icon ?? '') }; }) };
+      const id = ++n;
+      if (it.action) acts.set(id, it.action);
+      return { id, label: String(it.label ?? ''), shortcut: it.shortcut, checked: it.checked, disabled: !!it.disabled, danger: !!it.danger,
+        icon: typeof it.icon === 'string' ? it.icon : undefined, submenu: it.submenu ? conv(it.submenu) : undefined };
+    });
+    if (popup && !popup.closed) { popup.closed = true; popup.onClose?.(); }
+    const token = ++menuSeq;
+    popup = { token, actions: acts, onClose, closed: false };
+    S.send('appwin:menu', token, conv(items), Math.round(x), Math.round(y), { minWidth, className });
+    return () => S.send('appwin:menuClose', token);
+  });
+  // (the shell says "closed" before "picked": the item's action still runs)
+  S.on('appwin:menuPick', (token, id) => { if (popup?.token === token) popup.actions.get(id)?.(); });
+  S.on('appwin:menuClosed', (token) => { if (popup?.token !== token || popup.closed) return; popup.closed = true; popup.onClose?.(); });
   S.on('appwin:reopen', (a) => win.emit('reopen', a));
   S.on('appwin:close', () => win.close());
   S.on('appwin:openUrl', (url) => wm.open('browser', { url }));

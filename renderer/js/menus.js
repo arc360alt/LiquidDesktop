@@ -5,6 +5,13 @@ import { attachLens } from './theme.js';
 
 let openMenu = null;
 
+// In an app's own window (the session), a menu drawn in the page would be cut off at the window's edges. There the
+// window hands its menus to the shell layer (renderer/js/main.js: bootApp), which draws them over everything —
+// except menus the shell can't redraw: ones with their own elements, or that stay open on a click.
+let remoteMenu = null;
+export function setRemoteMenus(fn) { remoteMenu = fn; }
+const remotable = (items) => items.every((it) => !it || it === '-' || (!it.element && !it.keepOpen && (!it.submenu || remotable(it.submenu))));
+
 /**
  * items: [{ label, shortcut, icon, action, disabled, checked, danger, submenu: [...] } | '-' | { header }
  *          | { grid: [{ title, icon, action }, …] } (a row of icon buttons, like the window tiling layouts)]
@@ -12,6 +19,7 @@ let openMenu = null;
  */
 export function showMenu(items, x, y, { onClose, anchor, minWidth, className } = {}) {
   closeMenu();
+  if (remoteMenu && remotable(items)) { const close = remoteMenu(items, x, y, { onClose, minWidth, className }); if (close) return close; }
   const el = h('div.menu.glass.panel.lens-soft' + (className ? '.' + className : ''));
   if (minWidth) el.style.minWidth = minWidth + 'px';
   let sub = null;

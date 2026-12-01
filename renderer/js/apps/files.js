@@ -81,15 +81,19 @@ class FilesView {
     this.filter = '';
     this.tabs = [];   // [{ path, history, fwd, sel, scroll }] — the one shown is this.tab
     this.tab = 0;
+    this.fs = api.fs;   // file operations: as you, or as root in an administrator window (Open as Admin)
+    this.admin = !!args.admin;
     this.build();
+    const ready = this.admin ? this.startAdmin() : Promise.resolve(true);
     loadTags().then(() => { this.renderSidebar(); this.renderItems(); });
     const offT = () => { this.renderSidebar(); if (this.virtual?.type === 'tag') this.refresh(true); else this.renderItems(); };
     tagListeners.add(offT);
     win.on('close', () => tagListeners.delete(offT));
     win.on('reopen', (a) => a?.path && this.go(a.path));
-    api.fs.places().then((p) => {
+    api.fs.places().then(async (p) => {
       this.places = p;
       this.renderSidebar();
+      if (!(await ready)) return;
       this.tabs = [{ path: args.path || p.home, history: [], fwd: [], sel: [], scroll: 0 }];
       this.go(args.path || p.home, { select: args.select });
     });
@@ -175,7 +179,7 @@ class FilesView {
   /* ---------------------------------------------- navigation */
   async go(path, { push = true, select } = {}) {
     const virt = /^(tag|smart):/.test(path);
-    if (!virt) { try { await api.fs.list(path); } catch (e) { shell.notify({ app: 'files', title: 'Can’t open folder', body: e.message }); return; } }
+    if (!virt) { try { await this.fs.list(path); } catch (e) { shell.notify({ app: 'files', title: 'Can’t open folder', body: e.message }); return; } }
     if (push && this.path && this.path !== path) { this.history.push(this.path); this.fwd = []; }
     this.path = path;
     this.virtual = virt ? { type: path.slice(0, path.indexOf(':')), id: path.slice(path.indexOf(':') + 1) } : null;
@@ -202,7 +206,7 @@ class FilesView {
     let items;
     if (this.virtual?.type === 'tag') items = await api.tags.files(this.virtual.id).catch(() => []);
     else if (this.virtual?.type === 'smart') items = this.searchQ ? await api.search.query({ ...this.searchQ, limit: 500 }).catch(() => []) : [];
-    else { try { items = await api.fs.list(this.path); } catch { return; } }
+    else { try { items = await this.fs.list(this.path); } catch { return; } }
     const sig = items.map((i) => i.name + i.mtime + i.size).join('|');
     if (!force && sig === this.sig) return;
     this.sig = sig;
@@ -217,7 +221,7 @@ class FilesView {
     if (this.tabs[this.tab]) this.tabs[this.tab].path = this.path;
     this.drawTabs();
     this.titleEl.textContent = name;
-    this.win.setTitle(name);
+    this.win.setTitle(this.admin ? `${name} — Administrator` : name);
     this.backBtn.disabled = !this.history.length; this.fwdBtn.disabled = !this.fwd.length;
     for (const [k, b] of Object.entries(this.viewBtns)) b.classList.toggle('on', k === this.view);
     $$('.sb-item', this.sidebar).forEach((el) => el.classList.toggle('sel', el.dataset.path === this.path));
@@ -267,7 +271,7 @@ class FilesView {
       if (i < 0) { items = []; draw(); return; }
       const dir = text.slice(0, i) || '/', part = text.slice(i + 1).toLowerCase();
       if (!listing.has(dir)) {
-        try { listing.set(dir, (await api.fs.list(dir)).filter((f) => f.isDir).map((f) => f.path)); } catch { listing.set(dir, []); }
+        try { listing.set(dir, (await this.fs.list(dir)).filter((f) => f.isDir).map((f) => f.path)); } catch { listing.set(dir, []); }
       }
       if (my !== seq) return;   // typed on meanwhile
       items = listing.get(dir).filter((p) => { const n = basename(p).toLowerCase(); return n.startsWith(part) && (part.startsWith('.') || !n.startsWith('.')); })
@@ -280,7 +284,7 @@ class FilesView {
       const target = expand(input.value.trim()).replace(/(.)\/+$/, '$1') || '/';
       close();
       let st = null;
-      try { st = await api.fs.stat(target); } catch { st = null; }
+      try { st = await this.fs.stat(target); } catch { st = null; }
       if (!st) { shell.notify({ app: 'files', title: 'Can’t open', body: `“${target}” doesn’t exist.` }); return; }
       if (st.isDir) this.go(target); else this.go(dirname(target), { select: target });
     };
@@ -643,13 +647,13 @@ class FilesView {
     const copy = e.ctrlKey || e.altKey;
     for (const p of paths) {
       if (p === dir || dirname(p) === dir || dir.startsWith(p + '/')) continue;
-      try { copy ? await api.fs.copy(p, dir) : await api.fs.move(p, dir); } catch (err) { shell.notify({ app: 'files', title: copy ? 'Copy failed' : 'Move failed', body: err.message }); }
+      try { copy ? await this.fs.copy(p, dir) : await this.fs.move(p, dir); } catch (err) { shell.notify({ app: 'files', title: copy ? 'Copy failed' : 'Move failed', body: err.message }); }
     }
     bus.emit('fs-changed');
   }
   async newFolder() {
     if (this.virtual || this.searchQ) return;
-    const p = await api.fs.mkdir(this.path, 'untitled folder').catch((e) => shell.notify({ app: 'files', title: 'Can’t create folder', body: e.message }));
+    const p = await this.fs.mkdir(this.path, 'untitled folder').catch((e) => shell.notify({ app: 'files', title: 'Can’t create folder', body: e.message }));
     if (!p) return;
     await this.refresh(true);
     this.sel = new Set([p]); this.paintSel();
@@ -658,7 +662,7 @@ class FilesView {
   }
   async newFile() {
     if (this.virtual || this.searchQ) return;
-    const p = await api.fs.newFile(this.path, 'untitled.txt').catch((e) => shell.notify({ app: 'files', title: 'Can’t create file', body: e.message }));
+    const p = await this.fs.newFile(this.path, 'untitled.txt').catch((e) => shell.notify({ app: 'files', title: 'Can’t create file', body: e.message }));
     if (!p) return;
     await this.refresh(true);
     this.sel = new Set([p]); this.paintSel(); this.renameInline(p);
@@ -678,7 +682,7 @@ class FilesView {
       if (done) return; done = true;
       const v = input.value.trim();
       if (save && v && v !== old) {
-        try { const np = await api.fs.rename(path, v); this.sel = new Set([np]); } catch (e) { shell.notify({ app: 'files', title: 'Can’t rename', body: e.message }); }
+        try { const np = await this.fs.rename(path, v); this.sel = new Set([np]); } catch (e) { shell.notify({ app: 'files', title: 'Can’t rename', body: e.message }); }
       }
       el.innerHTML = orig;
       this.refresh(true); bus.emit('fs-changed');
@@ -691,10 +695,11 @@ class FilesView {
   async trashSel() {
     const sel = this.selected();
     if (!sel.length) return;
-    if (this.isTrash) {
-      if (!(await confirmDialog(`Delete ${sel.length} item${sel.length > 1 ? 's' : ''} immediately?`, 'You can’t undo this action.', 'Delete', { danger: true }, this.win.el))) return;
+    const now = this.isTrash || this.admin;   // (as the administrator there's no Trash: deleting is for good)
+    if (now) {
+      if (!(await confirmDialog(`Delete ${sel.length} item${sel.length > 1 ? 's' : ''} immediately?`, this.admin ? 'This is an administrator window: they’re deleted for good, not moved to the Trash.' : 'You can’t undo this action.', 'Delete', { danger: true }, this.win.el))) return;
     }
-    for (const f of sel) { try { this.isTrash ? await api.fs.remove(f.path) : await api.fs.trash(f.path); } catch (e) { shell.notify({ app: 'files', title: 'Can’t move to Trash', body: e.message }); } }
+    for (const f of sel) { try { now ? await this.fs.remove(f.path) : await api.fs.trash(f.path); } catch (e) { shell.notify({ app: 'files', title: 'Can’t move to Trash', body: e.message }); } }
     bus.emit('fs-changed');
   }
   compressSel(sel = this.selected()) {
@@ -705,18 +710,35 @@ class FilesView {
   async paste() {
     if (!clipboard || this.virtual || this.searchQ) return;
     for (const p of clipboard.paths) {
-      try { clipboard.op === 'cut' ? await api.fs.move(p, this.path) : await api.fs.copy(p, this.path); } catch (e) { shell.notify({ app: 'files', title: 'Paste failed', body: e.message }); }
+      try { clipboard.op === 'cut' ? await this.fs.move(p, this.path) : await this.fs.copy(p, this.path); } catch (e) { shell.notify({ app: 'files', title: 'Paste failed', body: e.message }); }
     }
     if (clipboard.op === 'cut') clipboard = null;
     bus.emit('fs-changed');
   }
-  async info(f = this.selected()[0]) {
-    f = f || { path: this.path, name: basename(this.path), isDir: true };
-    const st = await api.fs.stat(f.path).catch(() => null);
-    const icon = f.isDir ? folderIcon(f.name) : docIcon(f.ext);
-    const { alertDialog } = await import('../menus.js');
-    const tags = tagDb.files[f.path] || [];
-    alertDialog({ icon, title: f.name, message: `${f.isDir ? 'Folder' : (f.ext || '').toUpperCase() + ' file'}${st && !st.isDir ? ' · ' + fmtSize(st.size) : ''}\nModified ${st ? fmtDate(st.mtime) : '—'}${tags.length ? '\nTags: ' + tags.join(', ') : ''}\n${f.path}` }, this.win.el);
+  // Get Info: its own window (apps/fileinfo.js); from an administrator window it works as root too
+  info(f = this.selected()[0]) {
+    const sel = this.selected();
+    const list = f && sel.some((x) => x.path === f.path) && sel.length > 1 ? sel : [f || { path: this.path }];
+    for (const x of list.slice(0, 10)) wm.open('fileinfo', { path: x.path, admin: this.adminToken || undefined });
+  }
+
+  /** An administrator window: ask for the password (pkexec → the password sheet), then work through the helper. */
+  async startAdmin() {
+    this.win.el.classList.add('files-admin');
+    this.titleEl.after(h('span.f-admin-tag', { title: 'Changes here are made as the administrator (root)' }, 'Administrator'));
+    const note = h('div.f-admin-wait', h('div.f-admin-icon', { html: sym.lock || '' }), h('h3', 'Administrator access'), h('p.muted', 'Enter your password to browse and change these files as the administrator (root).'));
+    this.win.body.append(note);
+    try { this.adminToken = await api.adminfs.start(); }
+    catch (e) {
+      note.replaceChildren(h('h3', 'No administrator access'), h('p.muted', e.message), h('button.btn', { onclick: () => this.win.close() }, 'Close Window'));
+      return false;
+    }
+    note.remove();
+    const tok = this.adminToken;
+    const c = (op) => (...a) => api.adminfs.call(tok, op, ...a);
+    this.fs = { list: c('list'), stat: c('stat'), read: c('read'), write: c('write'), mkdir: c('mkdir'), newFile: c('newFile'), rename: c('rename'), move: c('move'), copy: c('copy'), remove: c('remove') };
+    this.win.on('close', () => api.adminfs.end(tok).catch(() => {}));
+    return true;
   }
   quickLook() {
     const f = this.selected()[0];
@@ -728,7 +750,7 @@ class FilesView {
     else if (IMAGE_EXT.has(f.ext)) body.append(h('img', { src: fileUrl(f.path) }));
     else if (VIDEO_EXT.has(f.ext)) body.append(playableMedia(f.path, { className: 'ql-media' }).el);
     else if (AUDIO_EXT.has(f.ext)) body.append(h('audio', { src: fileUrl(f.path), controls: true, autoplay: true }));
-    else if (TEXT_EXT.has(f.ext)) { const pre = h('pre', 'Loading…'); body.append(pre); api.fs.read(f.path).then((t) => (pre.textContent = t.slice(0, 200000))).catch((e) => (pre.textContent = e.message)); }
+    else if (TEXT_EXT.has(f.ext)) { const pre = h('pre', 'Loading…'); body.append(pre); this.fs.read(f.path).then((t) => (pre.textContent = t.slice(0, 200000))).catch((e) => (pre.textContent = e.message)); }
     else body.innerHTML = `<div style="width:160px">${docIcon(f.ext)}</div>`;
     document.body.append(ql);
     const close = (e) => { if (e.type === 'keydown' && e.key !== ' ' && e.key !== 'Escape') return; e.preventDefault(); ql.remove(); removeEventListener('keydown', close, true); };
@@ -825,9 +847,10 @@ class FilesView {
         { label: 'System Default App', action: () => api.fs.open(f.path) }] } : { label: 'Open in New Window', action: () => wm.open('files', { path: f.path }) },
       f.isDir ? { label: 'Open in New Tab', action: () => this.newTab(f.path, true) } : null,
       f.isDir ? { label: 'Open in Terminal', action: () => wm.open('terminal', { cwd: f.path }) } : null,
+      f.isDir && !this.admin && !many ? { label: 'Open as Admin', action: () => wm.open('files', { path: f.path, admin: true }) } : null,
       this.searchQ || this.virtual ? { label: 'Show in Enclosing Folder', action: () => this.go(dirname(f.path), { select: f.path }) } : null,
       '-',
-      { label: this.isTrash ? 'Delete Immediately' : 'Move to Trash', danger: this.isTrash, action: () => this.trashSel() }, '-',
+      { label: this.isTrash || this.admin ? 'Delete Immediately' : 'Move to Trash', danger: this.isTrash || this.admin, action: () => this.trashSel() }, '-',
       { label: 'Get Info', action: () => this.info(f) },
       { label: 'Rename', disabled: many, action: () => this.renameInline(f.path) },
       { label: 'Quick Look', action: () => this.quickLook() },
@@ -837,7 +860,7 @@ class FilesView {
       sendToPhoneItem(sel.map((x) => x.path), (p) => sel.find((x) => x.path === p)?.isDir, shell.notify), '-',
       { label: 'Copy', action: () => this.copySel('copy') }, { label: 'Cut', action: () => this.copySel('cut') },
       { label: 'Copy Path', action: () => api.clip.write(sel.map((x) => x.path).join('\n')) }, '-',
-      { label: 'Duplicate', action: async () => { for (const x of sel) await api.fs.copy(x.path, dirname(x.path)).catch(() => {}); bus.emit('fs-changed'); } }, '-',
+      { label: 'Duplicate', action: async () => { for (const x of sel) await this.fs.copy(x.path, dirname(x.path)).catch(() => {}); bus.emit('fs-changed'); } }, '-',
       // tags: a row of colored dots, like Finder's (click one to put the tag on, or take it off)
       { grid: tagDb.tags.slice(0, 8).map((t) => { const on = sel.every((x) => (tagDb.files[x.path] || []).includes(t.name)); return { title: (on ? 'Remove ' : 'Add ') + t.name, icon: `<span class="mt-dot${on ? ' on' : ''}" style="--c:${t.color}"></span>`, action: () => api.tags.toggle(sel.map((x) => x.path), t.name, !on) }; }) },
       { label: 'Tags', submenu: [...tagDb.tags.map((t) => ({ label: t.name, icon: `<span style="display:block;width:10px;height:10px;border-radius:50%;background:${t.color}"></span>`, checked: sel.every((x) => (tagDb.files[x.path] || []).includes(t.name)), action: () => api.tags.toggle(sel.map((x) => x.path), t.name, !sel.every((x) => (tagDb.files[x.path] || []).includes(t.name))) })), '-', { label: 'New Tag…', action: () => this.newTag(sel.map((x) => x.path)) }] },
@@ -850,13 +873,14 @@ class FilesView {
       { label: 'New Text File', action: () => this.newFile() }, '-',
       { label: 'Paste', disabled: !clipboard, action: () => this.paste() }, '-',
       { label: 'Open in Terminal', action: () => wm.open('terminal', { cwd: this.path }) },
+      this.admin ? null : { label: 'Open as Admin', action: () => wm.open('files', { path: this.path, admin: true }) },
       { label: 'Get Info', action: () => this.info({ path: this.path, name: basename(this.path), isDir: true }) }, '-',
       { label: 'View as Icons', checked: this.view === 'icons', action: () => this.setView('icons') },
       { label: 'View as List', checked: this.view === 'list', action: () => this.setView('list') },
       { label: 'Show Hidden Files', checked: this.showHidden, action: () => this.toggleHidden() },
       { label: 'Show File Extensions', checked: this.showExt, action: () => store.set('filesShowExt', !this.showExt) },
       { label: 'Sort By', submenu: [['Name', 'name'], ['Date Modified', 'mtime'], ['Size', 'size'], ['Kind', 'ext']].map(([l, k]) => ({ label: l, checked: this.sort === k, action: () => this.setSort(k) })) },
-    ]);
+    ].filter(Boolean));
   }
   moreMenu(anchor) {
     const r = anchor.getBoundingClientRect();

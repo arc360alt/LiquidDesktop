@@ -385,6 +385,30 @@ async function startSession({ preload }) {
     }
     toShell('session:windowMenu', id, Math.round((ax - p.x) / k), Math.round((ay - p.y) / k), kind);
   });
+  // an app window's own menus (right-click, dropdowns): drawn by the menu-bar layer of the monitor the point is on,
+  // over everything, so a long menu isn't cut off at the window's edge. The pick goes back to the window.
+  let appMenuShell = null;
+  onSelf('appwin:menu', (e, token, items, x, y, opts) => {
+    const id = idOfSender(e);
+    const w = id && wm.windows.get(id);
+    if (!w || !Array.isArray(items)) return;
+    const k = screen.getPrimaryDisplay().scaleFactor || 1;
+    const ax = w.x + Number(x) * k, ay = w.y + Number(y) * k;
+    let target = shell, lx = 0, ly = 0;
+    const p = wm.prim();
+    lx = (ax - p.x) / k; ly = (ay - p.y) / k;
+    for (const bw of [shell, ...bars()]) {
+      if (bw.isDestroyed()) continue;
+      const b = bw.getBounds(), ox = Math.round(b.x * k), oy = Math.round(b.y * k);
+      if (ax >= ox && ax < ox + b.width * k && ay >= oy && ay < oy + b.height * k) { target = bw; lx = (ax - ox) / k; ly = (ay - oy) / k; break; }
+    }
+    if (appMenuShell && appMenuShell !== target && !appMenuShell.isDestroyed()) appMenuShell.webContents.send('session:appMenuClose', id, token - 1);
+    appMenuShell = target;
+    target.webContents.send('session:appMenu', id, token, items, Math.round(lx), Math.round(ly), opts || {});
+  });
+  onSelf('appwin:menuClose', (e, token) => { const id = idOfSender(e); if (id && appMenuShell && !appMenuShell.isDestroyed()) appMenuShell.webContents.send('session:appMenuClose', id, token); });
+  on('wm:appMenuPick', (id, token, actionId) => { const bw = appWindows.get(id); if (bw && !bw.isDestroyed()) bw.webContents.send('appwin:menuPick', token, actionId); });
+  on('wm:appMenuClosed', (id, token) => { const bw = appWindows.get(id); if (bw && !bw.isDestroyed()) bw.webContents.send('appwin:menuClosed', token); });
   on('frame:op', (id, op, arg) => {
     ({ activate: () => wm.activate(id), close: () => wm.close(id), minimize: () => wm.minimize(id), toggleMaximize: () => wm.toggleMaximize(id), zoom: () => wm.zoom(id, arg),
       beginMove: () => wm.beginMove(id), beginResize: () => wm.beginResize(id, arg) })[op]?.();

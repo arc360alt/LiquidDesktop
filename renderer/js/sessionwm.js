@@ -158,6 +158,20 @@ export function windowMenu(id, x, y, kind) {
       { label: 'Move & Resize', submenu: tiles.filter((t) => t !== '-') }, { label: 'Move to Desktop', submenu: spaces }, '-', { label: 'Close', action: () => w.close() }], x, y);
 }
 
+// A menu of an app window (main/session.js routes it to the menu-bar layer of the monitor it's on): drawn here, the
+// window's own code runs the item that's picked
+let appMenuOpen = null;   // { id, token, close }
+export function appMenu(id, token, items, x, y, opts = {}) {
+  const pick = (n) => () => S.send('wm:appMenuPick', id, token, n);
+  const conv = (list) => list.map((it) => (it === '-' || it.header ? it
+    : it.grid ? { grid: it.grid.map((g) => ({ ...g, action: pick(g.id) })) }
+    : { ...it, action: pick(it.id), submenu: it.submenu ? conv(it.submenu) : undefined }));
+  const close = showMenu(conv(items), x, y, { minWidth: opts.minWidth, className: opts.className,
+    onClose: () => { if (appMenuOpen?.token === token && appMenuOpen.id === id) appMenuOpen = null; S.send('wm:appMenuClosed', id, token); } });
+  appMenuOpen = { id, token, close };
+}
+export function appMenuClose(id, token) { if (appMenuOpen?.id === id && appMenuOpen.token === token) appMenuOpen.close(); }
+
 /* ------------------------------------------------------------------ install */
 export async function installSessionWM() {
   Object.defineProperty(wm, 'spaceEls', { get: () => Array.from({ length: state.spaces }), configurable: true });

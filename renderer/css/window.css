@@ -2474,3 +2474,49 @@ body.mission-open #spaces { z-index: 7550; }
 textarea.ad-reason { width: 100%; min-height: 120px; resize: vertical; box-sizing: border-box; margin: 14px 0 4px; font: inherit; }
 /* (.field is a pill: right for one line, but it clips the corners of a tall box) */
 textarea.ad-md, textarea.ad-reason { border-radius: 10px; padding: 10px 12px; height: auto; line-height: 1.5; }
+
+/* Get Info (apps/fileinfo.js) */
+.gi { height: 100%; overflow-y: auto; padding: 16px 18px 22px; box-sizing: border-box; font-size: 12.5px; user-select: text; }
+.gi-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.gi-icon { width: 64px; height: 64px; flex: none; }
+.gi-icon svg, .gi-icon img { width: 100%; height: 100%; }
+.gi-title { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gi-title h2 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.gi section { padding: 10px 12px 12px; border-radius: 12px; background: rgba(128, 128, 128, 0.09); margin-bottom: 10px; }
+.gi h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; }
+.gi-row { display: flex; gap: 10px; padding: 3px 0; align-items: baseline; }
+.gi-k { width: 96px; flex: none; text-align: right; opacity: 0.6; }
+.gi-v { min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.gi-v code, .gi-mode code { font: 11.5px var(--mono); }
+.gi-link { color: var(--accent); cursor: var(--cur-pointer, pointer); }
+.gi-link:hover { text-decoration: underline; }
+.gi-calc { height: 22px; padding: 0 10px; font-size: 11.5px; margin-left: 10px; }
+.gi-more { all: unset; margin: 4px 0 0 106px; font-size: 11.5px; color: var(--accent); cursor: var(--cur-pointer, pointer); }
+.gi-more:hover { text-decoration: underline; }
+.gi-can { display: flex; gap: 12px; flex-wrap: wrap; }
+.gi-can .yes { color: #30d158; } .gi-can .no { opacity: 0.55; }
+.gi-perms { display: grid; grid-template-columns: 1fr repeat(3, 58px); align-items: center; row-gap: 6px; }
+.gi-perms > b { text-align: center; font-size: 11.5px; opacity: 0.7; }
+.gi-who { display: flex; flex-direction: column; min-width: 0; }
+.gi-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gi-cb { display: flex; justify-content: center; }
+.gi-cb input, .gi-run input { width: 16px; height: 16px; accent-color: var(--accent); }
+.gi-mode { display: flex; gap: 10px; align-items: center; margin-top: 10px; opacity: 0.85; flex-wrap: wrap; }
+.gi-run { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(128, 128, 128, 0.2); }
+.gi-run span { display: flex; flex-direction: column; gap: 2px; }
+.gi-owner { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.gi-owner label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; opacity: 0.85; flex: 1; min-width: 120px; }
+.gi-note { margin: 10px 0 0; font-size: 11.5px; }
+.gi-msg { display: block; color: #ff453a; margin-top: 6px; }
+.gi-warn { color: #ff9f0a; }
+.gi-admin, .f-admin-tag { background: rgba(255, 69, 58, 0.15); color: #ff453a; font-weight: 600; }
+.gi-admin { padding: 7px 10px; border-radius: 10px; margin-bottom: 10px; font-size: 12px; }
+.gi-empty { text-align: center; padding: 60px 20px; }
+
+/* Files: an administrator window (Open as Admin) */
+.f-admin-tag { font-size: 10.5px; padding: 2px 8px; border-radius: 6px; margin-left: 8px; white-space: nowrap; align-self: center; }
+.f-admin-wait { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 30px; text-align: center; background: var(--win-bg); }
+.f-admin-wait h3 { margin: 6px 0 0; }
+.f-admin-wait p { max-width: 340px; margin: 0 0 8px; }
+.f-admin-icon { width: 44px; height: 44px; color: #ff453a; }
+.f-admin-icon svg { width: 100%; height: 100%; }

@@ -12,7 +12,9 @@ D=:$N
 # session restarts LiquidDesktop after a crash (session/liquid-desktop-session-inner); the display must outlive it.
 if [ -n "$WAYLAND_DISPLAY" ] && command -v Xwayland >/dev/null && [ "$LIQUID_NESTED" != xephyr ]; then
   Xwayland $D -geometry "$SIZE" -decorate -ac -noreset &
+  XEPHYR=""
 else
+  XEPHYR=1
   command -v Xephyr >/dev/null || { echo "Need Xwayland (on Wayland) or Xephyr to run a nested session (on X11: tools/nested-x11.sh)"; exit 1; }
   # LIQUID_XEPHYR_GRAB=1: Ctrl+Shift grabs the keyboard into the window (so Super shortcuts reach the nested
   # desktop, not the one it runs on); LIQUID_XEPHYR_RESIZE=1: resizing the window resizes its screen
@@ -32,12 +34,19 @@ fi
 XPID=$!
 sleep 1.5
 kill -0 $XPID 2>/dev/null || { echo "The nested X server didn't start" >&2; exit 1; }
-# software OpenGL (llvmpipe) means no GPU: use picom's cheapest settings
-if DISPLAY=$D glxinfo -B 2>/dev/null | grep -i "renderer string" | grep -qi llvmpipe; then
+# Software OpenGL means no GPU: LiquidDesktop must draw with Chromium's software compositor (its GPU path on
+# llvmpipe leaves windows empty: only picom's blur showed where they should be, and no wallpaper), and picom uses
+# its cheapest settings. Xephyr never gives its clients the host's GPU (-glamor only speeds up Xephyr itself; GLX
+# inside it is always llvmpipe), so it's software there without asking: glxinfo is in an optional package, and
+# without it the session's own llvmpipe check can't tell.
+SOFT=""
+if [ -n "$XEPHYR" ] || DISPLAY=$D glxinfo -B 2>/dev/null | grep -i "renderer string" | grep -qiE "llvmpipe|softpipe|swrast"; then
+  SOFT=1
   DEFAULT_PICOM="--backend xrender --blur-method box --blur-size 5 --no-fading-openclose --shadow-radius 12"
 else
   DEFAULT_PICOM=""
 fi
 # you are already logged in, so the nested session skips the login screen
+[ -n "$SOFT" ] && export LIQUID_SOFTWARE_RENDERING=1 LIQUID_NESTED_SOFTWARE=1
 DISPLAY=$D LIQUID_SKIP_LOGIN=1 LIQUID_NESTED_SESSION=1 LIQUID_PICOM_ARGS="${LIQUID_PICOM_ARGS:-$DEFAULT_PICOM}" DBUS_SESSION_BUS_ADDRESS= "$HERE/session/liquid-desktop-session"
 kill $XPID 2>/dev/null

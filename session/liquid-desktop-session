@@ -45,6 +45,8 @@ fi
 #   software  no GPU: the variables are set
 #   automatic (no file) whatever the system set, plus the llvmpipe check below
 RENDER_CHOICE="$(cat "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/rendering" 2>/dev/null | tr -d '[:space:]')"
+# (Not in a nested session on a server without a GPU, such as Xephyr: "hardware" would draw nothing there.)
+[ "$LIQUID_NESTED_SOFTWARE" = 1 ] && RENDER_CHOICE=software
 case "$RENDER_CHOICE" in
   hardware)
     unset LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER LIQUID_SOFTWARE_RENDERING

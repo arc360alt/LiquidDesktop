@@ -125,12 +125,88 @@ async function startSession({ preload }) {
   const shellOf = (e) => { for (const bw of [shell, ...bars()]) if (!bw.isDestroyed() && bw.webContents === e.sender) return xidOf(bw); return null; };
 
   /* ------------------------------------------------------------ built-in app windows */
+  // One process for all of them. A window opened by a page (window.open) stays in that page's process, so every app
+  // window is opened by one hidden host page: each window then costs only its own page, not a whole renderer process
+  // (~80–150 MB each before). LIQUID_SEPARATE_APP_PROCESSES=1 gives each window its own process again (an app that
+  // hangs then can't stall the others). If the host can't open a window (it crashed, say), that window gets its own.
+  const SHARED = process.env.LIQUID_SEPARATE_APP_PROCESSES !== '1';
+  const APPHOST = path.join(__dirname, '..', 'renderer', 'apphost.html');
+  const appUrl = (q) => require('url').pathToFileURL(INDEX).href + '?' + new URLSearchParams({ mode: 'session', layer: 'app', ...q });
+  const appWinOptions = (b, extraPrefs) => ({ ...b, frame: false, transparent: true, backgroundColor: '#00000000', show: false, webPreferences: { ...prefs, ...extraPrefs } });
+  let host = null, hostReady = null, openSeq = 0;
+  const opening = new Map();   // window name → { options, resolve }
+  const appHost = () => {
+    if (host && !host.isDestroyed()) return hostReady;
+    const me = host = new BrowserWindow({ show: false, width: 64, height: 64, frame: false, skipTaskbar: true, focusable: false, webPreferences: { ...prefs, backgroundThrottling: false } });
+    me.setTitle('LiquidDesktop App Host');
+    me.webContents.setWindowOpenHandler(({ frameName }) => {
+      const o = opening.get(frameName);
+      return o ? { action: 'allow', overrideBrowserWindowOptions: o.options } : { action: 'deny' };
+    });
+    me.webContents.on('did-create-window', (bw, d) => {
+      const o = opening.get(d.frameName);
+      opening.delete(d.frameName);
+      if (o) o.resolve(bw); else bw.destroy();   // asked for too long ago: it was given up on (and made another way)
+    });
+    // the apps' process crashed: their windows reload on their own (recover); the next window gets a new host
+    me.webContents.on('render-process-gone', (_e, d) => { crashLog(`[session] app host crashed: ${d.reason} (exit ${d.exitCode})`); if (host === me) host = null; if (!me.isDestroyed()) me.destroy(); });
+    hostReady = me.loadFile(APPHOST).then(() => true, () => false);
+    return hostReady;
+  };
+  const createAppWindow = async (url, options) => {
+    if (SHARED && await appHost() && host && !host.isDestroyed()) {
+      const name = 'app' + (++openSeq);
+      const bw = await new Promise((resolve) => {
+        opening.set(name, { options, resolve });
+        host.webContents.executeJavaScript(`void window.open(${JSON.stringify(url)}, ${JSON.stringify(name)}, '')`, true).catch(() => {});
+        setTimeout(() => { if (opening.delete(name)) resolve(null); }, 4000);
+      });
+      if (bw && !bw.isDestroyed()) return bw;
+      console.warn('[session] the app host could not open a window: it gets a process of its own');
+    }
+    const bw = new BrowserWindow(options);
+    bw.loadURL(url);
+    return bw;
+  };
+
+  // A warm window: an app window loaded ahead of time and kept hidden, so opening an app only loads that app's
+  // code into a page that's already up — the way a Mac app window is just there. One is kept ready; it's replaced
+  // a moment after it's used. LIQUID_NO_WARM_WINDOW=1 turns it off (it costs one page's memory).
+  const WARM = process.env.LIQUID_NO_WARM_WINDOW !== '1';
+  let warm = null, warmTimer = null;   // { bw, loaded }
+  const makeWarm = (delay = 1500) => {
+    if (!WARM || warm || warmTimer) return;
+    warmTimer = setTimeout(async () => {
+      warmTimer = null;
+      if (warm) return;
+      const entry = warm = { bw: null, loaded: false };
+      const bw = await createAppWindow(appUrl({ warm: '1' }), appWinOptions({ x: 0, y: 0, width: 800, height: 520, title: 'LiquidDesktop' }, { backgroundThrottling: false }));
+      if (!bw || warm !== entry) { if (warm === entry) warm = null; if (bw && !bw.isDestroyed()) bw.destroy(); return; }
+      entry.bw = bw;
+      bw.webContents.once('did-finish-load', () => { entry.loaded = true; });
+      bw.webContents.on('render-process-gone', () => { if (warm !== entry) return; warm = null; if (!bw.isDestroyed()) bw.destroy(); makeWarm(10000); });
+    }, delay);
+  };
+  const takeWarm = () => {
+    if (!warm?.loaded || !warm.bw || warm.bw.isDestroyed()) return null;   // not ready yet: this one opens the usual way
+    const bw = warm.bw;
+    warm = null;
+    makeWarm(2500);
+    return bw;
+  };
+  ipcMain.once('shell:bootDone', () => makeWarm(3000));
+  setTimeout(() => makeWarm(), 20000);   // (a shell that never said it's done)
+
   let appSeq = 100000;
-  const starting = new Map();   // appId → a window that was created but isn't on screen yet
+  const starting = new Map();   // appId → a window that was asked for but isn't on screen yet
+  const showers = new Map();    // session id → show(): put the window on screen once it's drawn
   function openApp(appId, args = {}, opts = {}) {
     // clicked again while it's still starting: show that window rather than starting another hidden one
     const waiting = starting.get(appId);
-    if (waiting && !waiting.bw.isDestroyed() && Date.now() - waiting.at < 15000 && !Object.keys(args || {}).length) { waiting.show(); waiting.bw.focus(); return waiting.id; }
+    if (waiting && Date.now() - waiting.at < 15000 && !Object.keys(args || {}).length) {
+      if (!waiting.bw) return waiting.id;   // still being made
+      if (!waiting.bw.isDestroyed()) { waiting.show(); waiting.bw.focus(); return waiting.id; }
+    }
     const id = ++appSeq;
     const [w0, h0] = opts.size || [820, 540];
     // the window manager works in screen pixels, Electron in scaled (DIP) units
@@ -138,36 +214,97 @@ async function startSession({ preload }) {
     const a = { x: ap.x / k, y: ap.y / k, w: ap.w / k, h: ap.h / k };
     const n = appWindows.size % 7;
     const w = Math.min(w0, a.w - 20), h = Math.min(h0, a.h - 20);
-    const bw = new BrowserWindow({
-      x: Math.round(a.x + (a.w - w) / 2 + n * 26 - 60), y: Math.round(a.y + Math.max(10, (a.h - h) / 3) + n * 26), width: w, height: h,
-      minWidth: opts.minSize?.[0], minHeight: opts.minSize?.[1], frame: false, transparent: true, backgroundColor: '#00000000', show: false,
-      title: opts.name || appId, webPreferences: prefs,
-    });
-    appWindows.set(id, bw);
-    const xid = xidOf(bw);
-    wm.registerOwn(xid, { role: 'app', id, appId, title: opts.name || appId, minW: opts.minSize?.[0], minH: opts.minSize?.[1], resizable: opts.resizable, webContents: bw.webContents });
-    bw.loadFile(INDEX, { query: { mode: 'session', layer: 'app', app: appId, wid: String(id), args: JSON.stringify(args || {}) } });
-    // shown at its first paint (ready-to-show). With some drivers (NVIDIA) that event comes late or not at all
-    // for a hidden window, which left the app invisible until it was clicked again: so it's also shown once
-    // the page has loaded, and after a few seconds at the latest.
-    let shown = false;
-    // (still counted as starting for a moment after it appears: the clicks that were waiting on it don't open more)
-    const show = () => {
-      if (shown || bw.isDestroyed()) return;
-      shown = true; clearTimeout(late); bw.show();
-      setTimeout(() => { if (starting.get(appId)?.id === id) starting.delete(appId); }, 1500);
-    };
-    const late = setTimeout(show, 3000);
-    starting.set(appId, { id, bw, show, at: Date.now() });
-    bw.once('ready-to-show', show);
-    bw.webContents.once('did-finish-load', () => setTimeout(show, 120));
-    bw.on('page-title-updated', (e, t) => { const mw = wm.windows.get(id); if (mw) { mw.title = t; wm.changed(mw); } });
-    bw.on('closed', () => { appWindows.delete(id); clearTimeout(late); if (starting.get(appId)?.id === id) starting.delete(appId); });
-    recover(`app ${appId}#${id}`, bw, () => bw.webContents.reload());
-    bw.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
-    bw.webContents.on('did-attach-webview', (_e, wc) => wc.setWindowOpenHandler(({ url }) => { bw.webContents.send('browser:newTab', url); return { action: 'deny' }; }));
+    const bounds = { x: Math.round(a.x + (a.w - w) / 2 + n * 26 - 60), y: Math.round(a.y + Math.max(10, (a.h - h) / 3) + n * 26), width: w, height: h };
+    const title = opts.name || appId;
+    const query = { app: appId, wid: String(id), args: JSON.stringify(args || {}) };
+    const entry = { id, bw: null, show: () => {}, at: Date.now() };
+    starting.set(appId, entry);
+    (async () => {
+      let bw = takeWarm();
+      const claimed = !!bw;
+      if (claimed) {
+        bw.setBounds(bounds);
+        bw.setMinimumSize(Math.round(opts.minSize?.[0] || 0), Math.round(opts.minSize?.[1] || 0));
+        bw.setTitle(title);
+      } else bw = await createAppWindow(appUrl(query), appWinOptions({ ...bounds, minWidth: opts.minSize?.[0], minHeight: opts.minSize?.[1], title }));
+      if (!bw || bw.isDestroyed()) { if (starting.get(appId) === entry) starting.delete(appId); return; }
+      appWindows.set(id, bw);
+      const xid = xidOf(bw);
+      wm.registerOwn(xid, { role: 'app', id, appId, title, minW: opts.minSize?.[0], minH: opts.minSize?.[1], resizable: opts.resizable, webContents: bw.webContents });
+      // shown once it's drawn: a new window at its first paint (ready-to-show), a warm one when its app says it's
+      // drawn (appwin:painted; its first paint was long ago). With some drivers (NVIDIA) ready-to-show comes late or
+      // not at all for a hidden window, which left the app invisible until it was clicked again: so it's also shown
+      // once the page has loaded, and after a few seconds at the latest.
+      let shown = false;
+      const show = () => {
+        if (shown || bw.isDestroyed()) return;
+        shown = true; clearTimeout(late); bw.show();
+        if (claimed) bw.webContents.setBackgroundThrottling(true);   // (kept running while it waited hidden)
+        // (still counted as starting for a moment after it appears: the clicks that were waiting on it don't open more)
+        setTimeout(() => { if (starting.get(appId) === entry) starting.delete(appId); }, 1500);
+      };
+      const late = setTimeout(show, claimed ? 1500 : 3000);
+      entry.bw = bw; entry.show = show;
+      showers.set(id, show);
+      if (claimed) bw.webContents.send('appwin:start', { appId, args: args || {}, wid: id });
+      else { bw.once('ready-to-show', show); bw.webContents.once('did-finish-load', () => setTimeout(show, 120)); }
+      bw.on('page-title-updated', (e, t) => { const mw = wm.windows.get(id); if (mw) { mw.title = t; wm.changed(mw); } });
+      bw.on('closed', () => { appWindows.delete(id); showers.delete(id); forgetSleep(id); clearTimeout(late); if (starting.get(appId) === entry) starting.delete(appId); });
+      recover(`app ${appId}#${id}`, bw, () => bw.loadURL(appUrl(query)));
+      bw.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+      bw.webContents.on('did-attach-webview', (_e, wc) => wc.setWindowOpenHandler(({ url }) => { bw.webContents.send('browser:newTab', url); return { action: 'deny' }; }));
+    })().catch((err) => { console.error('[session] opening', appId, err); if (starting.get(appId) === entry) starting.delete(appId); });
     return id;
   }
+
+  /* ------------------------------------------------------------ sleeping windows */
+  // An app window you can't see (minimized, or on another desktop) for a while is frozen, the way macOS's App Nap
+  // works: its timers, animations and polling stop, and its memory is tidied up. It's woken before it's shown again.
+  // Not frozen: apps that work while you can't see them (playing music, a running command, a download, a backup…),
+  // and any window making sound. LIQUID_NO_APP_SLEEP=1 turns it off.
+  const SLEEP = process.env.LIQUID_NO_APP_SLEEP !== '1';
+  const SLEEP_AFTER = 15000;
+  const NEVER_SLEEP = new Set(['music', 'terminal', 'browser', 'mirroring', 'archive', 'appstore', 'timemachine', 'console', 'clock', 'filepicker', 'appchooser', 'lighting']);
+  const sleepers = new Map();   // session id → { timer, frozen }
+  const lifecycle = async (bw, state) => {
+    const d = bw.webContents.debugger;
+    try {
+      if (!d.isAttached()) d.attach('1.3');
+      await d.sendCommand('Page.setWebLifecycleState', { state });
+      if (state === 'frozen') d.sendCommand('HeapProfiler.collectGarbage').catch(() => {});
+      else d.detach();
+      return true;
+    } catch { return false; }   // DevTools has it, or it's going away: it just stays awake
+  };
+  const forgetSleep = (id) => { const s = sleepers.get(id); if (s) { clearTimeout(s.timer); sleepers.delete(id); } };
+  const wake = (id) => {
+    const s = sleepers.get(id);
+    if (!s) return;
+    forgetSleep(id);
+    const bw = appWindows.get(id);
+    if (s.frozen && bw && !bw.isDestroyed()) lifecycle(bw, 'active');
+  };
+  const updateSleep = () => {
+    if (!SLEEP) return;
+    for (const w of wm.windows.values()) {
+      if (w.kind !== 'app' || !appWindows.has(w.id)) continue;
+      if (!w.minimized && w.space === wm.space) { wake(w.id); continue; }
+      if (sleepers.has(w.id) || NEVER_SLEEP.has(w.appId)) continue;
+      const s = { frozen: false, timer: null };
+      sleepers.set(w.id, s);
+      s.timer = setTimeout(async () => {
+        const bw = appWindows.get(w.id);
+        if (!bw || bw.isDestroyed() || sleepers.get(w.id) !== s) return;
+        // making sound, or being debugged: not now (looked at again at the next change)
+        if (bw.webContents.isCurrentlyAudible() || bw.webContents.isDevToolsOpened()) { sleepers.delete(w.id); return; }
+        s.frozen = await lifecycle(bw, 'frozen');
+      }, SLEEP_AFTER);
+    }
+  };
+  // woken before it's on screen again (a frozen page can't draw), not after
+  { const restore = wm.restore.bind(wm), switchSpace = wm.switchSpace.bind(wm);
+    wm.restore = (id) => { wake(id); return restore(id); };
+    wm.switchSpace = (i) => { for (const w of wm.windows.values()) if (w.space === i) wake(w.id); return switchSpace(i); }; }
 
   /* ------------------------------------------------------------ frames for native windows */
   wm.on('need-frame', (w, done) => {
@@ -208,6 +345,7 @@ async function startSession({ preload }) {
       pending = false;
       const st = wm.state();
       toLayers('session:windows', st);
+      updateSleep();
       for (const w of wm.windows.values()) if (w.kind === 'native') sendFrame(w);
     });
   };
@@ -226,7 +364,8 @@ async function startSession({ preload }) {
   });
   wm.on('quit-app', (w) => toShell('session:shortcut', 'quit', w.id));
 
-  wm.on('close-app-window', (w) => { const bw = appWindows.get(w.id); if (bw && !bw.isDestroyed()) bw.webContents.send('appwin:close'); });
+  // (a sleeping window is woken first: it couldn't hear the message otherwise)
+  wm.on('close-app-window', (w) => { wake(w.id); const bw = appWindows.get(w.id); if (bw && !bw.isDestroyed()) bw.webContents.send('appwin:close'); });
 
   /* ------------------------------------------------------------ web UI → WM */
   const on = (ch, fn) => ipcMain.on(ch, (e, ...a) => { try { fn(...a, e); } catch (err) { console.error('[session]', ch, err); } });
@@ -308,7 +447,7 @@ async function startSession({ preload }) {
   on('wm:setSpaces', (n) => wm.setSpaces(n));
   on('wm:toggleDesktop', () => wm.toggleDesktop());
   on('wm:openApp', (appId, args, opts) => openApp(appId, args, opts));
-  on('wm:reopen', (id, args) => { const bw = appWindows.get(id); if (bw) bw.webContents.send('appwin:reopen', args); });
+  on('wm:reopen', (id, args) => { wake(id); const bw = appWindows.get(id); if (bw) bw.webContents.send('appwin:reopen', args); });
   on('wm:menuAction', (id, actionId) => { const bw = appWindows.get(id); if (bw) bw.webContents.send('appwin:menuAction', actionId); });
   on('wm:edit', (cmd) => {
     const w = wm.focused;
@@ -345,6 +484,18 @@ async function startSession({ preload }) {
       beginResize: () => wm.beginResize(id, arg), moveToSpace: () => wm.moveToSpace(id, arg) })[op]?.();
   });
   handle('appwin:id', (e) => idOfSender(e));
+  onSelf('appwin:painted', (e) => { const id = idOfSender(e); if (id) showers.get(id)?.(); });
+  // what app windows know about the apps they don't load (renderer/js/apps/index.js): sent by the shell, which
+  // loads them all, and kept for the next session, so warm windows made before the shell is up have it too
+  const MANIFEST_FILE = path.join(app.getPath('userData'), 'app-manifest.json');
+  let appManifest = null;
+  try { appManifest = JSON.parse(fs.readFileSync(MANIFEST_FILE, 'utf8')); } catch { /* the first session */ }
+  on('shell:appManifest', (list, e) => {
+    if (e.sender !== shell.webContents || !Array.isArray(list)) return;
+    appManifest = list;
+    fs.writeFile(MANIFEST_FILE, JSON.stringify(list), () => {});
+  });
+  handle('appwin:manifest', () => appManifest || []);
   // the shell
   on('shell:regions', (input, modal, blur, e) => { const x = shellOf(e); if (x) { wm.setShellInput(input, modal, x); wm.setBlurRegions(blur, x); } });
   // a layer needs the keyboard (Spotlight, a dialog…) — or gives it back. Desktop windows ask too: a dialog on the

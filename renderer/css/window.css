@@ -11,9 +11,9 @@
   transform-origin: center; will-change: transform;
 }
 .win.focused { box-shadow: var(--win-shadow); }
-.win.opening { animation: winOpen 0.38s var(--spring); }
+.win.opening { animation: winOpen 0.22s var(--spring); }
 .win.closing { animation: winClose 0.22s ease forwards; pointer-events: none; }
-@keyframes winOpen { from { opacity: 0; transform: scale(0.9); } }
+@keyframes winOpen { from { opacity: 0; transform: scale(0.96); } }
 @keyframes winClose { to { opacity: 0; transform: scale(0.94); } }
 .win.animating { transition: left 0.38s var(--ease), top 0.38s var(--ease), width 0.38s var(--ease), height 0.38s var(--ease), border-radius 0.38s, transform 0.5s var(--ease), opacity 0.5s; }
 .win.maximized { border-radius: 0; }
@@ -330,11 +330,13 @@ body.mission-open #spaces { z-index: 7550; }
 #menubar:not(.autohidden) { transform: none; }
 .pathbar span svg { width: 14px; height: 14px; }
 
-/* ---------------------------------------------------------------- translucent windows (macOS 26)
-   The window itself is frosted glass over whatever is behind it; the sidebar shows more of it, the
-   content area less. In a session the compositor does the blur behind each app window. */
+/* ---------------------------------------------------------------- window materials (macOS 26)
+   As on a Mac: the content area is solid, and the glass is the floating sidebar, which shows the desktop blurred
+   behind the window. Windows without a sidebar are nearly solid. In a session the compositor does the blur behind
+   each app window. (Reduce Transparency, Increase Contrast and software rendering keep everything solid.) */
 .win { background: rgba(var(--win-rgb), var(--win-alpha)); -webkit-backdrop-filter: blur(40px) saturate(1.9); backdrop-filter: blur(40px) saturate(1.9); }
-.win .main-pane { background: rgba(var(--win-rgb), 0.6); }
+.win .main-pane { background: var(--win-bg); }
+:root:not([data-reduce-transparency='true']):not([data-increase-contrast='true']):not([data-render='software']) .win:has(> .win-body > .sidebar) { background: rgba(var(--win-rgb), 0.45); }
 .win .sidebar { background: rgba(var(--sidebar-rgb), 0.22); backdrop-filter: none; }
 .settings-pane { background: transparent; }
 :root[data-layer='app'] .win { -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -415,7 +417,7 @@ body.mission-open #spaces { z-index: 7550; }
 /* Displays arrangement preview */
 .disp-arrange { display: flex; justify-content: center; padding: 6px 0; }
 .disp-canvas { position: relative; }
-.disp-mon { position: absolute; border-radius: 8px; background: linear-gradient(160deg, #4f8fe6, #2a5fb8); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px;
+.disp-mon { position: absolute; border-radius: 8px; background: #3a78d4; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.25); margin: 2px; }
 .disp-canvas { background: rgba(127, 127, 127, 0.08); border-radius: 10px; }
 .disp-mon { cursor: grab; user-select: none; touch-action: none; }
@@ -439,7 +441,7 @@ body.mission-open #spaces { z-index: 7550; }
 .as-empty h2 { margin: 6px 0 0; color: var(--text); }
 .as-icon { border-radius: 22.5%; flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .as-icon img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.18)); }
-.as-icon.none { background: linear-gradient(160deg, #8e8e93, #5b5b60); color: #fff; font-weight: 700; font-size: 24px; }
+.as-icon.none { background: #8e8e93; color: #fff; font-weight: 700; font-size: 24px; }
 .as-src { font-size: 9.5px; font-weight: 700; letter-spacing: 0.03em; padding: 1px 6px; border-radius: 999px; align-self: flex-start; margin-top: 3px; }
 .as-src.fh { background: rgba(74, 144, 226, 0.16); color: #3b82d6; }
 .as-src.arch { background: rgba(23, 147, 209, 0.14); color: #1793d1; }
@@ -1090,7 +1092,7 @@ body.mission-open #spaces { z-index: 7550; }
 .msg-row.pending { opacity: 0.55; }
 .msg-bubble { max-width: 66%; padding: 7px 12px; border-radius: 18px; font-size: 13.5px; line-height: 1.35; background: rgba(128, 128, 128, 0.18); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; user-select: text; position: relative; }
 :root[data-theme='dark'] .msg-bubble { background: #3a3a3c; }
-.msg-bubble.me, :root[data-theme='dark'] .msg-bubble.me { background: linear-gradient(#3aa0ff, #0a7cff); color: #fff; }
+.msg-bubble.me, :root[data-theme='dark'] .msg-bubble.me { background: #0a84ff; color: #fff; }
 .msg-bubble.tail { border-bottom-left-radius: 6px; }
 .msg-bubble.me.tail { border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
 .msg-bubble.emoji { background: none !important; font-size: 38px; padding: 0 4px; line-height: 1.15; }
@@ -1267,7 +1269,7 @@ body.mission-open #spaces { z-index: 7550; }
 .rm-check { flex: none; width: 21px; height: 21px; margin-top: 0; border-radius: 50%; border: 1.6px solid rgba(128, 128, 128, 0.55); background: none; padding: 0; position: relative; transition: border-color 0.15s; }
 .rm-check:hover { border-color: var(--c); }
 .rm-check.done { border-color: var(--c); }
-.rm-check.done::after { content: ''; position: absolute; inset: 2.5px; border-radius: 50%; background: var(--c); animation: rmTick 0.25s var(--spring); }
+.rm-check.done::after { content: ''; position: absolute; inset: 2.5px; border-radius: 50%; background: var(--c); animation: rmTick 0.25s var(--bounce); }
 @keyframes rmTick { from { transform: scale(0.2); } to { transform: scale(1); } }
 .rm-check.ghost { border: 0; color: var(--text-3); display: flex; align-items: center; justify-content: center; }
 .rm-check.ghost svg { width: 16px; height: 16px; }
@@ -1322,8 +1324,8 @@ body.mission-open #spaces { z-index: 7550; }
 .st-chart.week .st-bars { gap: 16px; }
 .st-bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; position: relative; padding-bottom: 18px; }
 .st-bar i { display: block; background: #5e5ce6; border-radius: 3px 3px 1px 1px; min-height: 0; transition: height 0.4s var(--spring); }
-.st-chart.week .st-bar i { background: linear-gradient(#7d7bff, #5e5ce6); border-radius: 5px 5px 2px 2px; }
-.st-bar.today i { background: linear-gradient(#5ac8fa, #0a84ff); }
+.st-chart.week .st-bar i { background: #5e5ce6; border-radius: 5px 5px 2px 2px; }
+.st-bar.today i { background: #0a84ff; }
 .st-bar:hover i { filter: brightness(1.15); }
 .st-bar small { position: absolute; left: 0; bottom: 0; font-size: 10px; color: var(--text-2); white-space: nowrap; }
 .st-chart.week .st-bar small { left: 50%; transform: translateX(-50%); }
@@ -2158,7 +2160,7 @@ body.mission-open #spaces { z-index: 7550; }
 .tm-pdisk-t b { font-size: 15px; }
 .tm-pdisk-t small { font-size: 12px; color: var(--text-2); }
 .tm-space-bar { height: 7px; border-radius: 4px; background: rgba(128, 128, 128, 0.22); overflow: hidden; margin: 6px 0 2px; max-width: 360px; }
-.tm-space-bar i { display: block; height: 100%; background: linear-gradient(90deg, #30a46c, #34c759); }
+.tm-space-bar i { display: block; height: 100%; background: #34c759; }
 .tm-pbtns { gap: 8px; flex-wrap: wrap; justify-content: flex-start !important; }
 .tm-pbtns .btn { flex: none; }
 .tm-excl { max-height: 200px; overflow-y: auto; }
@@ -2389,7 +2391,7 @@ body.mission-open #spaces { z-index: 7550; }
 .ad-card-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .ad-icon, .ad-icon-big { width: 42px; height: 42px; border-radius: 10px; flex: none; object-fit: contain; }
 .ad-icon-big { width: 64px; height: 64px; border-radius: 14px; }
-.ad-icon-default { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #5e5ce6, #bf5af2); color: #fff; }
+.ad-icon-default { display: flex; align-items: center; justify-content: center; background: var(--accent, #5e5ce6); color: #fff; }
 .ad-icon-default svg { width: 60%; height: 60%; }
 .ad-tag { font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: rgba(10, 132, 255, 0.16); color: var(--accent); white-space: nowrap; }
 .ad-tag.dim { background: rgba(128, 128, 128, 0.16); color: inherit; opacity: 0.8; }

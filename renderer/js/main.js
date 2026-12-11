@@ -18,39 +18,9 @@ import { layer, params, isSession, session as S } from './layer.js';
 import { enhanceSelects } from './menus.js';
 enhanceSelects();
 
-// built-in apps register themselves on import
-import './apps/files.js';
-import './apps/filepicker.js';
-import './apps/appchooser.js';
-import './apps/widgetcreator.js';
-import './apps/terminal.js';
-import './apps/addons.js';
-import './apps/browser.js';
-import './apps/notes.js';
-import './apps/texteditor.js';
-import './apps/calculator.js';
-import './apps/preview.js';
-import './apps/calendar.js';
-import './apps/weather.js';
-import './apps/monitor.js';
-import './apps/settings.js';
-import './apps/about.js';
-import './apps/appstore.js';
-import './apps/lighting.js';
-import './apps/messages.js';
-import './apps/contacts.js';
-import './apps/phonehub.js';
-import './apps/reminders.js';
-import './apps/mirroring.js';
-import './apps/games.js';
-import './apps/journal.js';
-import './apps/archive.js';
-import './apps/fileinfo.js';
-import './apps/clock.js';
-import './apps/console.js';
-import './apps/photos.js';
-import './apps/music.js';
-import './apps/timemachine.js';
+// built-in apps register themselves when their file loads (apps/index.js): every app in the desktop, the shell and
+// the testing window; only its own in an app's window (bootApp)
+import { loadAllApps, loadApp, appManifest, registerStubs } from './apps/index.js';
 
 const progress = (p) => { const b = $('#boot .bar i'); if (b) b.style.width = p + '%'; };
 const hideBoot = () => {
@@ -71,6 +41,7 @@ async function common() {
 async function bootFull() {
   const bootLogo = $('#boot-logo'); if (bootLogo) bootLogo.innerHTML = logoBadge();
   progress(10);
+  await loadAllApps();
   await common();
   api.sys.onUpdated?.(() => shell.updatedPrompt());
   import('./notifications.js').then(({ notifyRemote, closeRemote }) => { api.notif?.onShow(notifyRemote); api.notif?.onClose(closeRemote); });
@@ -103,7 +74,10 @@ async function bootFull() {
 
 /* ---------------------------------------------------------------- session layers */
 async function bootShell() {
+  await loadAllApps();
   if (params.get('secondary')) return bootBar();
+  // what app windows need to know about the apps they don't load (apps/index.js)
+  S.send('shell:appManifest', appManifest());
   // reloaded after the start-up screen was already done (a crash): don't show it again
   if (params.get('boot') === '0') $('#boot')?.remove();
   S.on('session:hideBoot', hideBoot);
@@ -184,6 +158,7 @@ async function bootBar() {
 
 async function bootDesktop() {
   $('#boot')?.remove();
+  await loadAllApps();
   await common();
   if (params.get('secondary')) return;   // another monitor: just the wallpaper (icons and widgets are on the main one)
   const { installSessionWM } = await import('./sessionwm.js');
@@ -203,8 +178,20 @@ async function bootDesktop() {
 
 async function bootApp() {
   $('#boot')?.remove();
+  // A warm window (main/session.js): loaded ahead of time and kept hidden, so the next app you open only has to load
+  // its own code. It waits here until the main process gives it an app.
+  const startP = params.get('warm') ? new Promise((res) => S.on('appwin:start', res)) : null;
+  const manifestP = S.invoke('appwin:manifest').catch(() => []);
+  if (startP) { import('./sessionwm.js'); import('./menus.js'); }   // ready in memory before they're needed
   await common();
+  if (startP) {
+    const st = await startP;
+    params.set('app', st.appId); params.set('wid', String(st.wid)); params.set('args', JSON.stringify(st.args || {})); params.delete('warm');
+  }
   const appId = params.get('app');
+  // only this app's code; the others are known by their details (name, size…), for opening them and for lists
+  await loadApp(appId);
+  registerStubs(await manifestP);
   const args = JSON.parse(params.get('args') || '{}');
   wm.init();
   if (appId === 'settings') status.start();
@@ -274,6 +261,12 @@ async function bootApp() {
   addEventListener('mouseup', () => setTimeout(serialize, 50));
   serialize();
   initShortcuts();
+  // drawn: the main process can put the window on screen (a warm window waits for this rather than for its first
+  // paint, which happened long ago, while it had nothing in it)
+  let painted = false;
+  const done = () => { if (!painted) { painted = true; S.send('appwin:painted'); } };
+  requestAnimationFrame(() => requestAnimationFrame(done));
+  setTimeout(done, 150);
 }
 
 // once a day, quietly check GitHub for a newer LiquidDesktop
@@ -310,7 +303,7 @@ function browserWarning() {
 // Lumen live session that's installing Lumen, otherwise installing the graphics drivers.
 function softwareRenderingNotice() {
   const r = shell.info?.rendering;
-  if (!r?.software || store.get('softwareNoticeOff')) return;
+  if (!r?.software || r.nested || store.get('softwareNoticeOff')) return;
   setTimeout(async () => {
     const { alertDialog } = await import('./menus.js');
     const lumenLive = r.live && /lumen/.test(r.osId || '');

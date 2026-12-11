@@ -491,7 +491,9 @@ function liveSession() {
 function rendering() {
   const osRel = readFile('/etc/os-release') || '';
   const id = (osRel.match(/^ID="?([^"\n]+)"?/m) || [])[1] || '';
-  return { software: process.env.LIQUID_SOFTWARE_RENDERING === '1', osId: id.toLowerCase(), live: liveSession().live };
+  // nested: a test session in a window (tools/nested.sh), software because its X server (Xephyr) has no GPU, not
+  // because drivers are missing
+  return { software: process.env.LIQUID_SOFTWARE_RENDERING === '1', nested: process.env.LIQUID_NESTED_SOFTWARE === '1', osId: id.toLowerCase(), live: liveSession().live };
 }
 
 // Settings › Developer › Rendering: Automatic / Hardware / Software, saved per user in

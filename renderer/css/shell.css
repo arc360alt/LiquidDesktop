@@ -46,10 +46,10 @@
 .menu {
   position: fixed; z-index: 20000; min-width: 220px; padding: 5px; border-radius: 14px;
   color: var(--text); font-size: 13px; transform-origin: top left;
-  animation: menuIn 0.18s var(--ease);
+  animation: menuIn 0.1s ease-out;
 }
 .menu.closing { animation: menuOut 0.15s ease forwards; }
-@keyframes menuIn { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes menuIn { from { opacity: 0; } }   /* macOS menus just appear: a very short fade, no zoom */
 @keyframes menuOut { to { opacity: 0; } }
 .menu-item {
   height: 24px; padding: 0 10px; border-radius: 7px; display: flex; align-items: center; gap: 8px; white-space: nowrap; position: relative;
@@ -141,13 +141,13 @@
   position: fixed; top: calc(var(--menubar-h) + 6px); right: 8px; width: 340px; z-index: 15000;
   border-radius: 30px; color: var(--on-glass); display: flex; flex-direction: column; overflow: hidden;
   max-height: calc(100vh - var(--menubar-h) - 20px); transform-origin: top right;
-  animation: ccIn 0.35s var(--spring);
+  animation: ccIn 0.2s var(--spring);
 }
 /* the contents scroll inside the glass box */
 .cc-grid { padding: 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; overflow-y: auto; min-height: 0; scrollbar-width: none; }
 .cc.closing { animation: ccOut 0.2s ease forwards; }
-@keyframes ccIn { from { opacity: 0; transform: scale(0.9) translateY(-10px); } }
-@keyframes ccOut { to { opacity: 0; transform: scale(0.94) translateY(-6px); } }
+@keyframes ccIn { from { opacity: 0; transform: scale(0.97) translateY(-4px); } }
+@keyframes ccOut { to { opacity: 0; transform: scale(0.98) translateY(-2px); } }
 .cc-mod {
   border-radius: 22px; padding: 12px; position: relative; min-height: 70px; overflow: hidden;
   background: rgba(var(--glass-rgb), 0.18); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.35);
@@ -210,7 +210,7 @@
 .toast, .notif {
   pointer-events: auto; border-radius: 22px; padding: 12px 14px; display: flex; gap: 11px; color: var(--on-glass); position: relative;
 }
-.toast { animation: toastIn 0.5s var(--spring); }
+.toast { animation: toastIn 0.35s var(--spring); }
 .toast.out { animation: toastOut 0.35s ease forwards; }
 @keyframes toastIn { from { transform: translateX(110%); } }
 @keyframes toastOut { to { transform: translateX(110%); opacity: 0; } }
@@ -276,7 +276,7 @@
 
 #widget-gallery {
   position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 8800; padding: 14px 16px 16px; border-radius: 28px; display: flex; flex-direction: column; gap: 10px;
-  animation: ccIn 0.35s var(--spring); color: var(--on-glass); width: min(1080px, calc(100vw - 40px));
+  animation: ccIn 0.2s var(--spring); color: var(--on-glass); width: min(1080px, calc(100vw - 40px));
 }
 #widget-gallery .wg-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 #widget-gallery .wg-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(120, 120, 128, 0.18); flex-wrap: wrap; }
@@ -357,9 +357,9 @@
 #spotlight-layer { position: fixed; inset: 0; z-index: 17000; }
 #spotlight {
   position: absolute; left: 50%; top: 22%; width: 680px; max-width: calc(100vw - 40px); transform: translateX(-50%);
-  animation: spotIn 0.35s var(--spring);
+  animation: spotIn 0.2s var(--spring);
 }
-@keyframes spotIn { from { opacity: 0; transform: translateX(-50%) scale(0.94); } }
+@keyframes spotIn { from { opacity: 0; transform: translateX(-50%) scale(0.98); } }
 #spotlight .bar { height: 56px; border-radius: 999px; display: flex; align-items: center; padding: 0 20px; gap: 12px; color: var(--on-glass); }
 #spotlight .bar svg { width: 22px; height: 22px; opacity: 0.6; flex: none; }
 #spotlight .bar input { flex: 1; background: transparent; border: 0; outline: 0; font-size: 22px; font-weight: 400; color: var(--on-glass); }
@@ -398,7 +398,7 @@
 #launchpad .grid { margin-top: 26px; width: 100%; max-width: 1100px; flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 22px 10px; align-content: start; padding-bottom: 30px; }
 #launchpad .grid::-webkit-scrollbar { width: 0; }
 .lp-app { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; font-size: 12.5px; font-weight: 500; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); text-align: center; animation: lpApp 0.4s var(--spring) backwards; }
-.lp-app .icon { width: 76px; height: 76px; transition: transform 0.2s var(--spring); filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.25)); }
+.lp-app .icon { width: 76px; height: 76px; transition: transform 0.2s var(--bounce); filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.25)); }
 .lp-app:active .icon { transform: scale(0.9); filter: brightness(0.8); }
 .lp-app span { max-width: 110px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @keyframes lpApp { from { opacity: 0; transform: scale(0.8); } }
@@ -468,8 +468,8 @@
 /* ---------------------------------------------------------------- alerts / dialogs / HUD */
 .alert-layer { position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.08); border-radius: inherit; animation: fadeIn 0.2s; }
 .global-alert-layer { position: fixed; inset: 0; z-index: 30000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.2); animation: fadeIn 0.2s; }
-.alert { width: 280px; border-radius: 26px; padding: 22px 18px 16px; text-align: center; color: var(--on-glass); animation: alertIn 0.35s var(--spring); }
-@keyframes alertIn { from { transform: scale(1.1); opacity: 0; } }
+.alert { width: 280px; border-radius: 26px; padding: 22px 18px 16px; text-align: center; color: var(--on-glass); animation: alertIn 0.22s var(--spring); }
+@keyframes alertIn { from { transform: scale(1.04); opacity: 0; } }
 .alert .a-icon { width: 58px; height: 58px; margin: 0 auto 10px; }
 .alert h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 700; }
 .alert p { margin: 0 0 12px; font-size: 12px; line-height: 1.4; color: var(--on-glass); opacity: 0.85; }
@@ -502,7 +502,7 @@
 #launcher {
   position: absolute; left: 50%; top: 16vh; width: 560px; max-width: calc(100vw - 32px); height: min(480px, 70vh);
   transform: translateX(-50%); border-radius: 30px; display: flex; flex-direction: column; color: var(--on-glass);
-  --glass-a: 0.42; animation: lcIn 0.32s var(--spring);
+  --glass-a: 0.42; animation: lcIn 0.22s var(--spring);
 }
 :root[data-theme='dark'] #launcher { --glass-a: 0.45; }
 #launcher.closing { animation: lcOut 0.18s ease forwards; }
@@ -527,7 +527,7 @@
 .lc-sep { height: 0.5px; background: rgba(128, 128, 128, 0.35); margin: 12px 4px; }
 .lc-app { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 2px; border-radius: 14px; font-size: 11.5px; font-weight: 500; text-align: center; animation: lpApp 0.3s var(--spring) backwards; }
 .lc-app.still { animation: none; content-visibility: auto; contain-intrinsic-size: auto 88px; }
-.lc-app .icon { width: 58px; height: 58px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.18)); transition: transform 0.2s var(--spring); }
+.lc-app .icon { width: 58px; height: 58px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.18)); transition: transform 0.2s var(--bounce); }
 .lc-app:hover .icon { transform: scale(1.06); }
 .lc-app:active .icon { transform: scale(0.92); filter: brightness(0.8); }
 .lc-app span { max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -766,7 +766,7 @@
 #emoji-layer { position: fixed; inset: 0; z-index: 17000; }
 #emoji-picker {
   position: absolute; border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; color: var(--on-glass);
-  animation: ccIn 0.28s var(--spring); transform-origin: top left;
+  animation: ccIn 0.18s var(--spring); transform-origin: top left;
 }
 #emoji-layer.closing #emoji-picker { animation: ccOut 0.15s ease forwards; }
 .ej-top { display: flex; align-items: center; gap: 6px; margin: 12px 12px 6px; padding: 0 10px; height: 30px; border-radius: 10px; background: rgba(128, 128, 128, 0.18); }
@@ -807,7 +807,7 @@
 #clip-layer { position: fixed; inset: 0; z-index: 17000; }
 #clip-picker {
   position: absolute; border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; color: var(--on-glass);
-  animation: ccIn 0.28s var(--spring); transform-origin: top left;
+  animation: ccIn 0.18s var(--spring); transform-origin: top left;
 }
 #clip-layer.closing #clip-picker { animation: ccOut 0.15s ease forwards; }
 .clp-title { display: flex; align-items: center; gap: 7px; padding: 13px 16px 0; }
@@ -984,7 +984,7 @@
    it on every redraw is what flickered) */
 .cc.cc-tahoe { animation: none; }
 .cc.cc-tahoe.closing { animation: ccOut 0.18s ease forwards; }
-.cc-tahoe .cc-in { animation: ccModIn 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; animation-delay: calc(var(--i, 0) * 18ms); }
+.cc-tahoe .cc-in { animation: ccModIn 0.22s var(--spring) both; animation-delay: calc(var(--i, 0) * 18ms); }
 @keyframes ccModIn { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }
 .cc-tahoe .cc-mod.row2 { min-height: 144px; }
 .cc-tahoe .cc-mod:active:not(.cc-slider-mod):not(.cc-detail):not(.cc-npmod) { transform: scale(0.96); }
@@ -1071,7 +1071,7 @@
 /* Edit Controls: the controls you can add, in a glass panel beside Control Center (macOS Tahoe) */
 .cc-addpanel { position: fixed; top: calc(var(--menubar-h) + 6px); right: calc(10px + 312px + 14px); width: 334px; z-index: 15000;
   max-height: calc(100vh - var(--menubar-h) - 24px); border-radius: 32px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; color: var(--on-glass);
-  animation: ccSideIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+  animation: ccSideIn 0.22s var(--spring) both; }
 .cc-addpanel::-webkit-scrollbar { width: 0; }
 .cc-addpanel.closing { animation: ccOut 0.18s ease forwards; }
 @keyframes ccSideIn { from { opacity: 0; transform: translateX(16px) scale(0.98); } }
@@ -1112,7 +1112,7 @@
 #mb-status.mb-editing > [data-mb='cc'], #mb-status.mb-editing > [data-mb='clock'] { animation: none; box-shadow: none; opacity: 0.6; }
 #mb-status .mb-dragging { animation: none !important; background: rgba(255, 255, 255, 0.25); }
 .mb-edit-panel { position: fixed; top: calc(var(--menubar-h) + 6px); right: 10px; width: 320px; max-height: calc(100vh - var(--menubar-h) - 24px); overflow: hidden; z-index: 15500;
-  border-radius: 24px; color: var(--on-glass); display: flex; flex-direction: column; animation: ccIn 0.3s var(--spring); }
+  border-radius: 24px; color: var(--on-glass); display: flex; flex-direction: column; animation: ccIn 0.2s var(--spring); }
 .mb-edit-panel.closing { animation: ccOut 0.18s ease forwards; }
 .mb-edit-panel > .mb-edit-head { padding: 14px 16px 6px; display: flex; flex-direction: column; gap: 2px; }
 .mb-edit-head b { font-size: 14px; }
@@ -1162,7 +1162,7 @@
 .mb-gallery {
   position: fixed; top: calc(var(--menubar-h) + 8px); left: 0; right: 0; margin: 0 auto; width: min(920px, calc(100vw - 32px));
   max-height: min(660px, calc(100vh - var(--menubar-h) - 120px)); z-index: 15500; border-radius: 28px; padding: 16px 18px 18px;
-  display: flex; flex-direction: column; gap: 8px; color: var(--on-glass); animation: ccIn 0.35s var(--spring); transform-origin: top center;
+  display: flex; flex-direction: column; gap: 8px; color: var(--on-glass); animation: ccIn 0.2s var(--spring); transform-origin: top center;
 }
 .mb-gallery.closing { animation: ccOut 0.2s ease forwards; }
 .mbg-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -1216,7 +1216,7 @@
 #mb-status .mb-dragging, .mbg-strip .mb-dragging { position: relative; z-index: 3; animation: none !important; background: rgba(255, 255, 255, 0.3) !important;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.5) !important; cursor: var(--cur-grabbing, grabbing); }
 #mb-status.mb-editing > [data-mb] { transition: background 0.15s; }
-#mb-status .mb-pop { animation: mbPop 0.5s var(--spring) !important; }
+#mb-status .mb-pop { animation: mbPop 0.5s var(--bounce) !important; }
 @keyframes mbPop { from { transform: scale(0.2); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } }
 .mbg-prev > *, .mbg-chip-in > * { max-width: 80%; overflow: hidden; }
 .mbg-prev small, .mbg-chip-in small { overflow: hidden; text-overflow: ellipsis; }

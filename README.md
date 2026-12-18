@@ -42,12 +42,15 @@ curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/instal
 | Fedora | `dnf`, then `/opt/liquid-desktop` |
 | openSUSE | `zypper`, then `/opt/liquid-desktop` |
 
+On every distro it also builds the **Liquid Glass compositor** (picom v13 with [tools/picom/liquid-glass.patch](tools/picom/liquid-glass.patch)) into `/usr/local/lib/liquid-desktop/picom`, installing what that build needs. If the build fails, LiquidDesktop still runs with your distro's picom (plain blur), and the next update tries again. Updates (`liquid-desktop-update`, or Settings) rebuild it only when the patch changed, so existing installs get the glass by updating.
+
 Run it as your normal user (it asks for sudo). Options go after `sh -s --`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --uninstall   # remove it
 curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --minimal     # skip Control Center helpers
 curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --dry-run     # just show what it would do
+curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --no-glass    # keep the distro's picom
 ```
 
 Running the same one-liner again updates LiquidDesktop. On Arch you can also build by hand:

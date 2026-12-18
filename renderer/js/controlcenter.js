@@ -417,12 +417,35 @@ function pickView(id) {
   return [h('div.cc-mod.span4.cc-pick', h('div.cc-add-head', h('b', 'Choose App'), h('button.btn', { onclick: (e) => { e.stopPropagation(); render(); } }, 'Cancel')), search, list)];
 }
 
+// Switching views (the arrow on Sound, Wi-Fi…, and back): a detail view grows out of the control that was tapped,
+// as on a Mac, its contents fading in as it opens up; going back, the controls settle in again.
+let lastTap = null;   // the control last pressed in Control Center (its place on screen)
+function viewTransition(els, intoDetail) {
+  if (store.get('reduceMotion') || !els.length) return;
+  const spring = getComputedStyle(document.documentElement).getPropertyValue('--snappy').trim() || 'ease-out';
+  if (intoDetail && els.length === 1 && lastTap) {
+    const el = els[0], D = el.getBoundingClientRect(), T = lastTap;
+    if (D.width > 0 && D.height > 0) {
+      el.animate([
+        { transformOrigin: 'top left', transform: `translate(${T.left - D.left}px, ${T.top - D.top}px) scale(${T.width / D.width}, ${T.height / D.height})` },
+        { transformOrigin: 'top left', transform: 'none' },
+      ], { duration: 480, easing: spring });
+      for (const c of el.children) c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 110, easing: 'ease-out', fill: 'backwards' });
+      return;
+    }
+  }
+  els.forEach((el, i) => el.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }],
+    { duration: 440, delay: Math.min(i, 8) * 12, easing: spring, fill: 'backwards' }));
+}
+
 async function render(view) {
   if (!panel) return;
   if (view?.startsWith?.('pick:')) { grid.innerHTML = ''; grid.append(...pickView(view.slice(5))); panel.dataset.view = view; panel.scrollTop = 0; return; }
   const kids = view === 'wifi' ? await wifiView() : view === 'bluetooth' ? await bluetoothView() : view === 'sound' ? await soundView() : view === 'display' ? displayView() : view === 'phone' ? phoneView() : mainView();
   // it's rebuilt whenever the status changes (volume, battery…): keep the scroll position
   const top = panel.dataset.view === (view || '') ? panel.scrollTop : 0;
+  // a different view than before (not a redraw of the same one, nor Control Center opening)
+  const switching = !!panel.dataset.shown && (panel.dataset.view || '') !== (view || '');
   grid.innerHTML = '';
   const shown = kids.filter(Boolean);
   // the controls fly in once, as Control Center opens — not again whenever it's redrawn (the status changes often,
@@ -432,6 +455,7 @@ async function render(view) {
   sideRender(editing && !view);
   panel.scrollTop = top;
   panel.dataset.view = view || '';
+  if (switching) viewTransition(shown, !!view);
   if (!view) updateMedia();
 }
 
@@ -470,6 +494,7 @@ export function toggleControlCenter(view) {
   // no box around it: each control is its own glass (Tahoe)
   panel = h('div.cc.cc-tahoe', grid);
   panel.addEventListener('mousedown', (e) => e.stopPropagation());
+  panel.addEventListener('pointerdown', (e) => { lastTap = e.target.closest?.('.cc-mod')?.getBoundingClientRect() || null; }, true);
   // What's behind it: over a white window its light text was unreadable (and dark text over a dark one), so it
   // switches to dark text on whiter glass — or light text on darker glass. The screen is looked at once, as it
   // opens (asked before the panel is drawn, so it isn't in the picture).

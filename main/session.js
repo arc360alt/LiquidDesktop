@@ -484,6 +484,8 @@ async function startSession({ preload }) {
       beginResize: () => wm.beginResize(id, arg), moveToSpace: () => wm.moveToSpace(id, arg) })[op]?.();
   });
   handle('appwin:id', (e) => idOfSender(e));
+  // an app window's glass panels (its sidebar: renderer/js/glasspanels.js), for the compositor to refract
+  on('appwin:glassRects', (rects, e) => { const id = idOfSender(e); if (id && Array.isArray(rects)) wm.setGlassRects(id, rects.slice(0, 20).map((v) => Math.max(0, v | 0))); });
   onSelf('appwin:painted', (e) => { const id = idOfSender(e); if (id) showers.get(id)?.(); });
   // what app windows know about the apps they don't load (renderer/js/apps/index.js): sent by the shell, which
   // loads them all, and kept for the next session, so warm windows made before the shell is up have it too
@@ -497,7 +499,16 @@ async function startSession({ preload }) {
   });
   handle('appwin:manifest', () => appManifest || []);
   // the shell
-  on('shell:regions', (input, modal, blur, e) => { const x = shellOf(e); if (x) { wm.setShellInput(input, modal, x); wm.setBlurRegions(blur, x); } });
+  // Liquid Glass refraction on app windows too (Settings → Appearance; the main shell says)
+  on('shell:windowGlass', (onOff, e) => { if (e.sender === shell.webContents) wm.setWindowGlass(onOff); });
+  on('shell:regions', (input, modal, blur, e) => { const x = shellOf(e); if (x) { wm.setShellInput(input, modal, x); wm.setBlurRegions(blur, x); backdrop.regionsChanged(); } });
+  // Liquid Glass refraction: the pixels behind each shell's glass, for it to bend through the glass's edge (main/backdrop.js)
+  const backdrop = require('./backdrop').createBackdrop({ wm, appWindows,
+    shells: () => [shell, ...bars()], desktops: () => [desktop, ...[...extra.values()].map((x) => x.desktop)] });
+  on('shell:glassrim', (onOff, e) => {
+    const bw = [shell, ...bars()].find((b) => !b.isDestroyed() && b.webContents === e.sender);
+    if (bw) backdrop.set(bw, xidOf(bw), !!onOff);
+  });
   // a layer needs the keyboard (Spotlight, a dialog…) — or gives it back. Desktop windows ask too: a dialog on the
   // desktop (a widget's Choose Devices…, Rename…) got no keys at all, and typing went to the last app instead.
   const desktopOf = (e) => { for (const bw of [desktop, ...[...extra.values()].map((x) => x.desktop)]) if (!bw.isDestroyed() && bw.webContents === e.sender) return xidOf(bw); return null; };

@@ -18,7 +18,8 @@ const ATOM_NAMES = ['WM_PROTOCOLS', 'WM_DELETE_WINDOW', 'WM_TAKE_FOCUS', 'WM_STA
   '_NET_WM_WINDOW_TYPE_COMBO', '_NET_WM_WINDOW_TYPE_DND', '_NET_WM_WINDOW_TYPE_NORMAL', '_NET_WM_STATE', '_NET_WM_STATE_FULLSCREEN',
   '_NET_WM_STATE_MAXIMIZED_VERT', '_NET_WM_STATE_MAXIMIZED_HORZ', '_NET_WM_STATE_HIDDEN', '_NET_WM_STATE_FOCUSED', '_NET_WM_MOVERESIZE',
   '_NET_CLOSE_WINDOW', '_NET_FRAME_EXTENTS', '_NET_REQUEST_FRAME_EXTENTS', '_NET_WORKAREA', '_NET_NUMBER_OF_DESKTOPS', '_NET_CURRENT_DESKTOP',
-  '_NET_WM_DESKTOP', '_NET_DESKTOP_GEOMETRY', '_NET_WM_PID', '_MOTIF_WM_HINTS', 'ATOM', 'CARDINAL', 'WINDOW', 'STRING', '_NET_WM_CM_S0'];
+  '_NET_WM_DESKTOP', '_NET_DESKTOP_GEOMETRY', '_NET_WM_PID', '_MOTIF_WM_HINTS', 'ATOM', 'CARDINAL', 'WINDOW', 'STRING', '_NET_WM_CM_S0',
+  '_NET_WM_WINDOW_OPACITY', '_LIQUID_GLASS', '_LIQUID_GLASS_RECTS'];
 
 const ANY_MODIFIER = 0x8000, ANY_BUTTON = 0;
 // Alt-dragging a window: where it tiles, from the pointer's place on the monitor (same as renderer/js/tiling.js)
@@ -467,8 +468,30 @@ class WindowManager extends EventEmitter {
     this.seq = Math.max(this.seq, own.id);
     this.X.ChangeWindowAttributes(xid, { eventMask: EM.PropertyChange | EM.StructureNotify });
     this.grabClicks(xid);
+    if (this.windowGlass) this.setCardinal(xid, '_LIQUID_GLASS', [1]);
     this.placeIfNeeded(w);
     return w;
+  }
+
+  /**
+   * Liquid Glass on our app windows: the compositor (LiquidDesktop's picom build) refracts the desktop through
+   * the rounded edge of each one. session/picom.conf turns it on for windows with _LIQUID_GLASS = 1.
+   */
+  /** An app window's glass panels (x, y, w, h, radius each, in its pixels): their edges refract too. */
+  setGlassRects(id, flat) {
+    const w = this.windows.get(id);
+    if (!w || w.kind !== 'app') return;
+    if (flat.length) this.setCardinal(w.client, '_LIQUID_GLASS_RECTS', flat); else this.X.DeleteProperty(w.client, this.A._LIQUID_GLASS_RECTS);
+  }
+
+  setWindowGlass(on) {
+    on = !!on;
+    if (on === this.windowGlass) return;
+    this.windowGlass = on;
+    for (const w of this.windows.values()) {
+      if (w.kind !== 'app') continue;
+      if (on) this.setCardinal(w.client, '_LIQUID_GLASS', [1]); else this.X.DeleteProperty(w.client, this.A._LIQUID_GLASS);
+    }
   }
 
   // GTK and others send several MapRequests while a window starts up; setting a window up takes a few
@@ -1300,7 +1323,8 @@ class WindowManager extends EventEmitter {
   /**
    * Blur behind glass: one invisible, click-through window per glass surface, stacked just under the
    * shell. picom blurs what is behind each of them, with rounded corners chosen by the window's name.
-   * regions: [{ x, y, w, h, r }] — r is one of the radius buckets listed in session/picom.conf.
+   * regions: [{ x, y, w, h, r, glass }] — r is one of the radius buckets listed in session/picom.conf; glass: Liquid
+   * Glass refraction at its edge.
    */
   setBlurRegions(regions, xid = this.shell) {
     if (!this.argbVisual || !xid) return;
@@ -1318,10 +1342,19 @@ class WindowManager extends EventEmitter {
         if (this.Shape) this.Shape.Rectangles(this.Shape.Op.Set, this.Shape.Kind.Input, b.id, 0, 0, []);
         pool[i] = b;
       }
-      const name = 'LiquidBlur r' + g.r;
+      // (" glass": refracted too — LiquidDesktop's picom build, tools/build-picom.sh)
+      const name = 'LiquidBlur r' + g.r + (g.glass ? ' glass' : '');
       if (b.name !== name) { b.name = name; X.ChangeProperty(0, b.id, this.A.WM_NAME, this.A.STRING, 8, Buffer.from(name)); }
       const geo = `${g.x},${g.y},${g.w},${g.h}`;
       if (b.geo !== geo) { b.geo = geo; X.ConfigureWindow(b.id, { x: g.x, y: g.y, width: Math.max(1, g.w), height: Math.max(1, g.h) }); }
+      // fading with its glass (o: how opaque the glass is drawn, 0–1): LiquidDesktop's picom build fades the blur
+      // with the window's opacity, so it comes and goes with the panel instead of popping in at full strength
+      const op = g.o == null || g.o >= 0.995 ? 1 : Math.max(0, g.o);
+      if (b.op !== op) {
+        b.op = op;
+        if (op === 1) X.DeleteProperty(b.id, this.A._NET_WM_WINDOW_OPACITY);
+        else this.setCardinal(b.id, '_NET_WM_WINDOW_OPACITY', [Math.round(op * 0xffffffff)]);
+      }
       if (!b.mapped) { b.mapped = true; X.MapWindow(b.id); restack = true; }
     });
     for (let i = regions.length; i < pool.length; i++) {

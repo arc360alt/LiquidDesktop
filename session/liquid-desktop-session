@@ -156,6 +156,19 @@ picom_variant() {
     3) echo "$HERE/session/picom-software.conf|$(no_backend "$(printf ' %s ' "$LIQUID_PICOM_ARGS" | sed 's/ --no-use-damage / /g')") --backend xrender" ;;
   esac
 }
+# Liquid Glass: picom with LiquidDesktop's refraction pass, when it's there. It bends and lights what's behind each
+# glass surface, live, on the GPU; the system's picom only blurs it. install.sh builds it into
+# /usr/local/lib/liquid-desktop; tools/build-picom.sh into ~/.local/share/liquid-desktop/bin. When both are there the
+# newer one wins, so an old hand-built copy doesn't hide what an update installed.
+# LIQUID_PICOM=/path/to/picom picks one by hand.
+PICOM_BIN="${LIQUID_PICOM:-}"
+GLASS_PICOM="${XDG_DATA_HOME:-$HOME/.local/share}/liquid-desktop/bin/picom"
+SYSTEM_GLASS_PICOM=/usr/local/lib/liquid-desktop/picom
+if [ -x "$SYSTEM_GLASS_PICOM" ] && { [ ! -x "$GLASS_PICOM" ] || [ "$SYSTEM_GLASS_PICOM" -nt "$GLASS_PICOM" ]; }; then
+  GLASS_PICOM="$SYSTEM_GLASS_PICOM"
+fi
+[ -z "$PICOM_BIN" ] && [ -x "$GLASS_PICOM" ] && PICOM_BIN="$GLASS_PICOM"
+[ -z "$PICOM_BIN" ] && PICOM_BIN=picom
 PICOM_PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/liquid-desktop-picom-$(printf '%s' "$DISPLAY" | tr -c 'A-Za-z0-9' _).pid"
 export LIQUID_PICOM_PIDFILE="$PICOM_PIDFILE"
 picom_supervise() {
@@ -171,7 +184,7 @@ picom_supervise() {
     rm -f "$PICOM_PIDFILE.restart"
     T0=$(date +%s)
     # shellcheck disable=SC2086
-    picom --config "$CONF" $ARGS &
+    "$PICOM_BIN" --config "$CONF" $ARGS &
     CUR=$!
     echo "$CUR" > "$PICOM_PIDFILE"
     wait "$CUR"
@@ -180,6 +193,12 @@ picom_supervise() {
     # LiquidDesktop asked for a fresh start (the main monitor changed: vsync follows it); not a crash
     if [ -e "$PICOM_PIDFILE.restart" ]; then rm -f "$PICOM_PIDFILE.restart"; continue; fi
     RAN=$(( $(date +%s) - T0 ))
+    if [ "$RAN" -lt 8 ] && [ "$PICOM_BIN" != picom ] && command -v picom >/dev/null; then
+      # the Liquid Glass build doesn't start (an older build after a system update…): the system's picom
+      picom_log "$PICOM_BIN could not start (exit $CODE): using the system's picom (glass without refraction)"
+      PICOM_BIN=picom; V=0; TRIED="|"; CRASHES=0
+      continue
+    fi
     if [ "$RAN" -lt 8 ]; then
       picom_log "picom could not start ($(basename "$CONF") $ARGS, exit $CODE): trying the next configuration"
       TRIED="$TRIED$SPEC|"; V=$((V + 1)); CRASHES=0
@@ -198,7 +217,8 @@ picom_supervise() {
   rm -f "$PICOM_PIDFILE" "$PICOM_PIDFILE.restart"
   picom_log "no picom configuration works here: running without a compositor (no blur or shadows)"
 }
-if command -v picom >/dev/null; then
+if command -v "$PICOM_BIN" >/dev/null; then
+  [ "$PICOM_BIN" != picom ] && echo "liquid-desktop: compositor: $PICOM_BIN (Liquid Glass refraction)" >&2
   picom_supervise &
   PICOM=$!
   sleep 0.5

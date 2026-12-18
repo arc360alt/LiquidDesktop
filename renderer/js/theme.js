@@ -111,8 +111,8 @@ function ensureDefs() {
   return defs;
 }
 
-function lensMap(w, h, radius, edge) {
-  const sw = Math.max(2, Math.ceil(w / 2)), sh = Math.max(2, Math.ceil(h / 2));
+function lensMap(w, h, radius, edge, res = 0.5) {
+  const sw = Math.max(2, Math.ceil(w * res)), sh = Math.max(2, Math.ceil(h * res));
   const c = document.createElement('canvas'); c.width = sw; c.height = sh;
   const x = c.getContext('2d');
   const img = x.createImageData(sw, sh), d = img.data;
@@ -136,21 +136,59 @@ function lensMap(w, h, radius, edge) {
   return c.toDataURL();
 }
 
-export function attachLens(el, { strength = 40, edge = 22, blur = null } = {}) {
-  // in the session's shell layer the compositor blurs what's behind the glass, so there is nothing to bend
-  if (!store.get('refraction') || layer === 'shell' || layer === 'frame') return;
-  const id = 'lens-' + ++lensSeq;
+// An SVG filter that bends what's behind an element through a lens (its map: feImage, set by the caller).
+function lensFilter(id, strength) {
   const f = document.createElementNS(NS, 'filter');
   f.id = id;
   f.setAttribute('filterUnits', 'userSpaceOnUse');
   f.setAttribute('color-interpolation-filters', 'sRGB');
   const im = document.createElementNS(NS, 'feImage');
   im.setAttribute('preserveAspectRatio', 'none'); im.setAttribute('result', 'map');
-  const dm = document.createElementNS(NS, 'feDisplacementMap');
-  dm.setAttribute('in', 'SourceGraphic'); dm.setAttribute('in2', 'map');
-  dm.setAttribute('scale', String(strength)); dm.setAttribute('xChannelSelector', 'R'); dm.setAttribute('yChannelSelector', 'G');
-  f.append(im, dm);
+  // each colour bent a little differently (red least, blue most), like real glass: the chromatic fringe at the edge.
+  // Three displacements, each keeping one channel, put back together with lighten (each has only its own channel,
+  // so that's the three side by side). (Each used to keep a third of the alpha and be added up: that's
+  // premultiplied, so every channel came out a third as bright — the glass looked dark.)
+  const node = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+  const parts = [['r', 0.92, '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'], ['g', 1, '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0'], ['b', 1.1, '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0']];
+  f.append(im);
+  for (const [c, k, m] of parts) {
+    f.append(node('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: String(strength * k), xChannelSelector: 'R', yChannelSelector: 'G', result: 'd' + c }));
+    f.append(node('feColorMatrix', { in: 'd' + c, type: 'matrix', values: m, result: c }));
+  }
+  f.append(node('feBlend', { in: 'r', in2: 'g', mode: 'lighten', result: 'rg' }));
+  f.append(node('feBlend', { in: 'rg', in2: 'b', mode: 'lighten' }));
   ensureDefs().append(f);
+  return { f, im };
+}
+
+// The knobs of toggles and sliders turn into a drop of glass while they're held (base.css: --lens-toggle,
+// --lens-slider, --lens-round): one lens per knob shape, the whole knob curved like a drop, so the track under it
+// is magnified and bent toward its rim. Sizes are the knobs' own (base.css, shell.css), before they swell.
+function knobLenses() {
+  if (document.getElementById('lg-knob-slider')) return;
+  for (const [id, w, h, strength] of [['lg-knob-toggle', 26, 18, 9], ['lg-knob-slider', 34, 22, 11], ['lg-knob-round', 22, 22, 10]]) {
+    const { f, im } = lensFilter(id, strength);
+    for (const n of [f, im]) { n.setAttribute('x', '0'); n.setAttribute('y', '0'); n.setAttribute('width', w); n.setAttribute('height', h); }
+    im.setAttribute('href', lensMap(w, h, Math.min(w, h) / 2, Math.min(w, h) / 2, 2));
+  }
+}
+
+// A toggle that was clicked (not held) still shows its knob as glass for the moment it slides across.
+function flickToggles() {
+  document.addEventListener('change', (e) => {
+    const t = e.target?.closest?.('.toggle');
+    if (!t || store.get('reduceMotion')) return;
+    t.classList.add('flick');
+    clearTimeout(t._flick);
+    t._flick = setTimeout(() => t.classList.remove('flick'), 300);
+  }, true);
+}
+
+export function attachLens(el, { strength = 40, edge = 22, blur = null } = {}) {
+  // in the session's shell layer the compositor blurs what's behind the glass, so there is nothing to bend
+  if (!store.get('refraction') || layer === 'shell' || layer === 'frame') return;
+  const id = 'lens-' + ++lensSeq;
+  const { f, im } = lensFilter(id, strength);
   let lastKey = '', pending = false;
   const update = () => {
     pending = false;
@@ -190,6 +228,8 @@ function watchLenses() {
 }
 
 export function initTheme() {
+  knobLenses();
+  flickToggles();
   applyTheme();
   // animated ASCII wallpapers (asciiwall/): drawn on the desktop; the menu bar follows how bright they are
   if (layer === 'desktop' || layer === 'full') import('./asciiwall/index.js').then((m) => m.initAscii());

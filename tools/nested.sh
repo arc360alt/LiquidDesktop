@@ -11,7 +11,11 @@ D=:$N
 # -noreset: an X server resets when its last client disconnects, and rootful Xwayland crashes doing that. The
 # session restarts LiquidDesktop after a crash (session/liquid-desktop-session-inner); the display must outlive it.
 if [ -n "$WAYLAND_DISPLAY" ] && command -v Xwayland >/dev/null && [ "$LIQUID_NESTED" != xephyr ]; then
-  Xwayland $D -geometry "$SIZE" -decorate -ac -noreset &
+  # (LIQUID_XWAYLAND_FULLSCREEN=1, from nested-x11.sh --gpu: filling a compositor's window, which is the "screen")
+  # (-geometry too: without it a full-window Xwayland keeps its default 800x600 screen inside the window)
+  if [ "$LIQUID_XWAYLAND_FULLSCREEN" = 1 ]; then Xwayland $D -fullscreen -geometry "$SIZE" -ac -noreset &
+  else Xwayland $D -geometry "$SIZE" -decorate -ac -noreset &
+  fi
   XEPHYR=""
 else
   XEPHYR=1

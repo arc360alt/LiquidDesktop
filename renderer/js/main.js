@@ -261,6 +261,7 @@ async function bootApp() {
   addEventListener('mouseup', () => setTimeout(serialize, 50));
   serialize();
   initShortcuts();
+  import('./glasspanels.js').then((m) => m.initGlassPanels());   // its sidebar refracts too (the compositor)
   // drawn: the main process can put the window on screen (a warm window waits for this rather than for its first
   // paint, which happened long ago, while it had nothing in it)
   let painted = false;
@@ -329,8 +330,69 @@ function welcome() {
 window.addEventListener('error', (e) => console.error('[LiquidDesktop]', e.error || e.message));
 window.addEventListener('unhandledrejection', (e) => console.error('[LiquidDesktop]', e.reason));
 addEventListener('dragover', (e) => e.preventDefault());
-// slider knobs turn into glass while held (see .slider.dragging in base.css)
-addEventListener('pointerdown', (e) => { if (e.target.matches?.('input.slider')) { const s = e.target; s.classList.add('dragging'); addEventListener('pointerup', () => s.classList.remove('dragging'), { once: true }); } }, true);
+// Toggles can be dragged, as on a Mac: the knob follows the pointer (as glass), the track shows which way it will go,
+// and only letting go changes the setting. A press without moving is an ordinary click.
+addEventListener('pointerdown', (e) => {
+  const t = e.target.closest?.('.toggle');
+  const input = t?.querySelector('input');
+  if (!t || !input || input.disabled || e.button !== 0) return;
+  const TRAVEL = 10;   // how far the knob moves (base.css)
+  const x0 = e.clientX, from = input.checked ? TRAVEL : 0;
+  let moved = false, pos = from;
+  const move = (ev) => {
+    const dx = ev.clientX - x0;
+    if (!moved && Math.abs(dx) < 3) return;
+    moved = true;
+    pos = Math.max(0, Math.min(TRAVEL, from + dx));
+    t.classList.add('dragging');
+    t.classList.toggle('drag-on', pos > TRAVEL / 2);
+    t.style.setProperty('--knob-x', pos + 'px');
+  };
+  const up = () => {
+    removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true);
+    if (!moved) return;
+    // the click that follows the drag would flip it again: it's settled here instead
+    const eat = (ev) => { if (t.contains(ev.target)) { ev.preventDefault(); ev.stopPropagation(); } };
+    addEventListener('click', eat, true);
+    setTimeout(() => removeEventListener('click', eat, true), 0);
+    t.classList.remove('dragging', 'drag-on'); t.style.removeProperty('--knob-x');
+    const want = pos > TRAVEL / 2;
+    if (want !== input.checked) {
+      input.checked = want;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  };
+  addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+}, true);
+
+// Slider knobs turn into a drop of glass while held (.slider-lens in base.css): a real element over the thumb that
+// bends the track under it, following the value. It starts as the white knob, swells into glass, and shrinks back
+// into the knob when let go.
+addEventListener('pointerdown', (e) => {
+  const s = e.target.closest?.('input.slider');
+  if (!s || s.disabled || e.button !== 0) return;
+  s.classList.add('dragging');
+  const lens = document.createElement('div');
+  lens.className = 'slider-lens';
+  const KW = 34, KH = 22;   // the thumb (base.css)
+  const place = () => {
+    const r = s.getBoundingClientRect(), min = +s.min || 0, max = s.max === '' ? 100 : +s.max;
+    const f = max > min ? (s.value - min) / (max - min) : 0;
+    lens.style.translate = `${r.left + f * (r.width - KW)}px ${r.top + (r.height - KH) / 2}px`;
+  };
+  place();
+  document.body.append(lens);
+  requestAnimationFrame(() => requestAnimationFrame(() => lens.classList.add('on')));
+  s.addEventListener('input', place);
+  const end = () => {
+    removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
+    s.removeEventListener('input', place);
+    place(); lens.classList.remove('on');
+    setTimeout(() => { s.classList.remove('dragging'); lens.remove(); }, 200);
+  };
+  addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
+}, true);
 addEventListener('drop', (e) => e.preventDefault());
 
 ({ full: bootFull, shell: bootShell, desktop: bootDesktop, app: bootApp })[isSession ? layer : 'full']?.();

@@ -10,11 +10,15 @@
 #   • Debian, Ubuntu, Mint, Pop!_OS…               → apt  + install to /opt/liquid-desktop
 #   • Fedora, Nobara…                               → dnf  + install to /opt/liquid-desktop
 #   • openSUSE                                      → zypper + install to /opt/liquid-desktop
+# On every family it also builds LiquidDesktop's Liquid Glass compositor (picom with tools/picom/liquid-glass.patch)
+# into /usr/local/lib/liquid-desktop/picom. If that build fails, the desktop still works with the distro's picom
+# (plain blur instead of the refracting glass). Updating rebuilds it only when the patch changed.
 #
 # Options (after `sh -s --` when piping, e.g. `curl … | sh -s -- --uninstall`):
 #   --update      update an existing install to the latest version (same as installing again)
 #   --uninstall   remove LiquidDesktop
 #   --minimal     skip the optional Control Center helpers (Wi-Fi, volume, brightness, Bluetooth, media)
+#   --no-glass    don't build the Liquid Glass compositor (use the distro's picom)
 #   --dry-run     only print what would be done
 # Environment: LIQUID_REPO (git URL), LIQUID_BRANCH (default: main), LIQUID_DISTRO (force arch|debian|fedora|suse)
 # Everything runs inside main(), so when this script is piped from curl the shell reads all of it
@@ -25,14 +29,16 @@ set -e
 REPO="${LIQUID_REPO:-https://github.com/arc360alt/LiquidDesktop.git}"
 BRANCH="${LIQUID_BRANCH:-main}"
 PREFIX=/opt/liquid-desktop
-ACTION=install MINIMAL="${LIQUID_MINIMAL:-}" DRY=""
+GLASS_DIR=/usr/local/lib/liquid-desktop
+ACTION=install MINIMAL="${LIQUID_MINIMAL:-}" NOGLASS="${LIQUID_NO_GLASS:-}" DRY=""
 for a in "$@"; do
   case "$a" in
     --uninstall|uninstall) ACTION=uninstall ;;
     --update|update|--upgrade) ACTION=update ;;
     --minimal) MINIMAL=1 ;;
+    --no-glass) NOGLASS=1 ;;
     --dry-run) DRY=1 ;;
-    -h|--help) sed -n '2,22p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "liquid-desktop installer: ignoring unknown option $a" >&2 ;;
   esac
 done
@@ -79,6 +85,10 @@ if [ "$ACTION" = uninstall ]; then
       /usr/share/xsessions/liquid-desktop.desktop /usr/share/applications/liquid-desktop.desktop
     run sudo rm -rf /usr/share/sddm/themes/liquid-desktop /etc/sddm.conf.d/zz-liquid-desktop.conf /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal \
       /usr/share/applications/liquid-desktop-files.desktop /usr/local/bin/liquid-desktop-open
+  fi
+  if [ -d "$GLASS_DIR" ]; then
+    say "Removing the Liquid Glass compositor ($GLASS_DIR)…"
+    run sudo rm -rf "$GLASS_DIR"
   fi
   say "LiquidDesktop has been removed. (Your settings stay in ~/.config/LiquidDesktop.)"
   exit 0
@@ -177,7 +187,78 @@ install_generic() {
   BIN=/usr/local/bin
 }
 
+# ---------------------------------------------------------------- the Liquid Glass compositor
+# Install a list of packages; when the whole list fails (one name unknown on this release), try them one by one
+# so a single missing package doesn't take the rest with it.
+pkg_install() {
+  case "$FAMILY" in
+    arch)   PM="sudo pacman -S --needed --noconfirm" ;;
+    debian) PM="sudo apt-get install -y" ;;
+    fedora) PM="sudo dnf install -y" ;;
+    suse)   PM="sudo zypper --non-interactive install" ;;
+  esac
+  [ -n "$DRY" ] && { printf '    $ %s %s\n' "$PM" "$*"; return 0; }
+  $PM "$@" && return 0
+  warn "Some packages weren't found; installing the rest one by one…"
+  for p in "$@"; do $PM "$p" >/dev/null 2>&1 || warn "  couldn't install $p"; done
+}
+
+install_glass() {
+  [ -n "$NOGLASS" ] && { say "Skipping the Liquid Glass compositor (--no-glass)."; return 0; }
+  SRC_DIR="$WORK/LiquidDesktop"
+  PATCH="$SRC_DIR/tools/picom/liquid-glass.patch"
+  if [ -z "$DRY" ] && [ ! -f "$PATCH" ]; then
+    warn "This version has no Liquid Glass patch; keeping the distro's picom."
+    return 0
+  fi
+  # rebuild only when the patch, the build script or the machine changed, and the installed one still runs
+  # (a distro upgrade can take away a library it was linked against)
+  STAMP=""
+  [ -z "$DRY" ] && STAMP="$(cat "$PATCH" "$SRC_DIR/tools/build-picom.sh" | sha256sum | cut -d' ' -f1) $(uname -m)"
+  if [ -z "$DRY" ] && [ -x "$GLASS_DIR/picom" ] && [ "$(cat "$GLASS_DIR/picom.stamp" 2>/dev/null)" = "$STAMP" ] \
+     && "$GLASS_DIR/picom" --version >/dev/null 2>&1; then
+    say "The Liquid Glass compositor is up to date."
+    return 0
+  fi
+
+  say "Installing what building the Liquid Glass compositor needs…"
+  case "$FAMILY" in
+    arch)   pkg_install git base-devel meson ninja pkgconf libconfig libev uthash pcre2 dbus libepoxy pixman libx11 libxcb \
+              xcb-util xcb-util-image xcb-util-renderutil mesa ;;
+    debian) pkg_install git build-essential meson ninja-build pkg-config libconfig-dev libev-dev uthash-dev libpcre2-dev \
+              libdbus-1-dev libepoxy-dev libpixman-1-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-composite0-dev \
+              libxcb-damage0-dev libxcb-glx0-dev libxcb-image0-dev libxcb-present-dev libxcb-randr0-dev libxcb-render0-dev \
+              libxcb-render-util0-dev libxcb-shape0-dev libxcb-util-dev libxcb-xfixes0-dev libxcb-sync-dev libxext-dev \
+              libgl-dev libegl-dev ;;
+    fedora) pkg_install git gcc meson ninja-build pkgconf libconfig-devel libev-devel uthash-devel pcre2-devel dbus-devel \
+              libepoxy-devel pixman-devel libX11-devel libxcb-devel xcb-util-devel xcb-util-image-devel \
+              xcb-util-renderutil-devel mesa-libGL-devel mesa-libEGL-devel ;;
+    suse)   pkg_install git gcc meson ninja pkgconf libconfig-devel libev-devel uthash-devel pcre2-devel dbus-1-devel \
+              libepoxy-devel libpixman-1-0-devel libX11-devel libxcb-devel xcb-util-devel xcb-util-image-devel \
+              xcb-util-renderutil-devel Mesa-libGL-devel Mesa-libEGL-devel ;;
+  esac
+
+  say "Building the Liquid Glass compositor (picom + LiquidDesktop's glass pass, about a minute)…"
+  if [ -n "$DRY" ]; then
+    printf '    $ LIQUID_PICOM_SRC=%s LIQUID_PICOM_DEST=%s sh %s\n' "$WORK/picom" "$WORK/picom-out" "$SRC_DIR/tools/build-picom.sh"
+    printf '    $ sudo install -Dm755 %s %s\n' "$WORK/picom-out/picom" "$GLASS_DIR/picom"
+    return 0
+  fi
+  if ! LIQUID_PICOM_SRC="$WORK/picom" LIQUID_PICOM_DEST="$WORK/picom-out" sh "$SRC_DIR/tools/build-picom.sh" >"$WORK/picom-build.log" 2>&1 \
+     || ! "$WORK/picom-out/picom" --version >/dev/null 2>&1; then
+    cp "$WORK/picom-build.log" "${TMPDIR:-/tmp}/liquid-desktop-picom-build.log" 2>/dev/null || true
+    tail -n 15 "$WORK/picom-build.log" | sed 's/^/    /' >&2
+    warn "The Liquid Glass compositor didn't build (full log: ${TMPDIR:-/tmp}/liquid-desktop-picom-build.log)."
+    warn "LiquidDesktop still works, with the distro's picom (plain blur). Updating later tries again."
+    return 0
+  fi
+  sudo install -Dm755 "$WORK/picom-out/picom" "$GLASS_DIR/picom"
+  echo "$STAMP" | sudo tee "$GLASS_DIR/picom.stamp" >/dev/null
+  say "Installed the Liquid Glass compositor to $GLASS_DIR/picom."
+}
+
 if [ "$FAMILY" = arch ]; then install_arch; else install_generic; fi
+install_glass
 
 # ---------------------------------------------------------------- next steps
 DM=""

@@ -141,13 +141,15 @@
   position: fixed; top: calc(var(--menubar-h) + 6px); right: 8px; width: 340px; z-index: 15000;
   border-radius: 30px; color: var(--on-glass); display: flex; flex-direction: column; overflow: hidden;
   max-height: calc(100vh - var(--menubar-h) - 20px); transform-origin: top right;
-  animation: ccIn 0.2s var(--spring);
+  animation: ccIn 0.44s var(--snappy), fadeIn 0.14s ease-out;
 }
 /* the contents scroll inside the glass box */
 .cc-grid { padding: 12px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; overflow-y: auto; min-height: 0; scrollbar-width: none; }
-.cc.closing { animation: ccOut 0.2s ease forwards; }
-@keyframes ccIn { from { opacity: 0; transform: scale(0.97) translateY(-4px); } }
-@keyframes ccOut { to { opacity: 0; transform: scale(0.98) translateY(-2px); } }
+.cc.closing { animation: ccOut 0.17s var(--exit) forwards; }
+/* (movement only: each panel fades in with fadeIn, much quicker than it settles — fading along the spring left a
+   see-through panel hanging around) */
+@keyframes ccIn { from { transform: scale(0.9) translateY(-6px); } }
+@keyframes ccOut { to { opacity: 0; transform: scale(0.95) translateY(-3px); } }
 .cc-mod {
   border-radius: 22px; padding: 12px; position: relative; min-height: 70px; overflow: hidden;
   background: rgba(var(--glass-rgb), 0.18); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.35);
@@ -276,8 +278,9 @@
 
 #widget-gallery {
   position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 8800; padding: 14px 16px 16px; border-radius: 28px; display: flex; flex-direction: column; gap: 10px;
-  animation: ccIn 0.2s var(--spring); color: var(--on-glass); width: min(1080px, calc(100vw - 40px));
+  animation: wgIn 0.44s var(--snappy), fadeIn 0.14s ease-out; color: var(--on-glass); width: min(1080px, calc(100vw - 40px));
 }
+@keyframes wgIn { from { transform: translateX(-50%) translateY(14px) scale(0.94); } }
 #widget-gallery .wg-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 #widget-gallery .wg-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(120, 120, 128, 0.18); flex-wrap: wrap; }
 #widget-gallery .wg-tabs button { border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 11px; border-radius: 9px; }
@@ -357,9 +360,11 @@
 #spotlight-layer { position: fixed; inset: 0; z-index: 17000; }
 #spotlight {
   position: absolute; left: 50%; top: 22%; width: 680px; max-width: calc(100vw - 40px); transform: translateX(-50%);
-  animation: spotIn 0.2s var(--spring);
+  animation: spotIn 0.42s var(--snappy), fadeIn 0.12s ease-out;
 }
-@keyframes spotIn { from { opacity: 0; transform: translateX(-50%) scale(0.98); } }
+@keyframes spotIn { from { transform: translateX(-50%) translateY(-6px) scale(0.92); } }
+#spotlight-layer.closing #spotlight { animation: spotOut 0.15s var(--exit) forwards; }
+@keyframes spotOut { to { opacity: 0; transform: translateX(-50%) scale(0.96); } }
 #spotlight .bar { height: 56px; border-radius: 999px; display: flex; align-items: center; padding: 0 20px; gap: 12px; color: var(--on-glass); }
 #spotlight .bar svg { width: 22px; height: 22px; opacity: 0.6; flex: none; }
 #spotlight .bar input { flex: 1; background: transparent; border: 0; outline: 0; font-size: 22px; font-weight: 400; color: var(--on-glass); }
@@ -368,6 +373,11 @@
 #spotlight .chip { height: 34px; padding: 0 14px; border-radius: 999px; border: 0; display: flex; align-items: center; gap: 7px; color: var(--on-glass); font-weight: 500; font-size: 12.5px; }
 #spotlight .chip svg { width: 15px; height: 15px; }
 #spotlight .chip.on { background: var(--accent); color: #fff; }
+/* the chips spring in one after another under the bar as Spotlight opens; the results drop in when there are some */
+#spotlight .chip.chip-in { animation: chipIn 0.46s var(--snappy) both, fadeIn 0.16s ease-out both; animation-delay: calc(70ms + var(--i, 0) * 35ms); }
+@keyframes chipIn { from { transform: translateY(-10px) scale(0.82); } }
+#spotlight .results:not([hidden]) { animation: spResIn 0.42s var(--snappy), fadeIn 0.12s ease-out; transform-origin: top center; }
+@keyframes spResIn { from { transform: translateY(-8px) scale(0.97); } }
 #spotlight .results { margin-top: 10px; border-radius: 26px; padding: 8px; max-height: 52vh; overflow-y: auto; color: var(--on-glass); }
 .sp-sec { font-size: 11px; font-weight: 600; color: var(--on-glass-2); padding: 8px 12px 4px; }
 .sp-row { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 12px; min-height: 40px; }
@@ -383,10 +393,10 @@
 /* ---------------------------------------------------------------- launchpad */
 #launchpad {
   position: fixed; inset: 0; z-index: 12000; display: flex; flex-direction: column; align-items: center; padding: 50px 60px 30px;
-  background: rgba(0, 0, 0, 0.18); backdrop-filter: blur(40px) saturate(1.5); animation: lpIn 0.35s var(--ease);
+  background: rgba(0, 0, 0, 0.18); backdrop-filter: blur(40px) saturate(1.5); animation: lpIn 0.5s var(--spring), fadeIn 0.2s ease-out;
 }
-#launchpad.closing { animation: lpOut 0.25s ease forwards; }
-@keyframes lpIn { from { opacity: 0; transform: scale(1.06); } }
+#launchpad.closing { animation: lpOut 0.2s var(--exit) forwards; }
+@keyframes lpIn { from { transform: scale(1.06); } }
 @keyframes lpOut { to { opacity: 0; transform: scale(1.06); } }
 #launchpad .search-field { width: 260px; }
 #launchpad .search-field input { height: 32px; background: rgba(255, 255, 255, 0.18); color: #fff; box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.3); }
@@ -468,7 +478,7 @@
 /* ---------------------------------------------------------------- alerts / dialogs / HUD */
 .alert-layer { position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.08); border-radius: inherit; animation: fadeIn 0.2s; }
 .global-alert-layer { position: fixed; inset: 0; z-index: 30000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.2); animation: fadeIn 0.2s; }
-.alert { width: 280px; border-radius: 26px; padding: 22px 18px 16px; text-align: center; color: var(--on-glass); animation: alertIn 0.22s var(--spring); }
+.alert { width: 280px; border-radius: 26px; padding: 22px 18px 16px; text-align: center; color: var(--on-glass); animation: alertIn 0.38s var(--snappy); }
 @keyframes alertIn { from { transform: scale(1.04); opacity: 0; } }
 .alert .a-icon { width: 58px; height: 58px; margin: 0 auto 10px; }
 .alert h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 700; }
@@ -502,12 +512,12 @@
 #launcher {
   position: absolute; left: 50%; top: 16vh; width: 560px; max-width: calc(100vw - 32px); height: min(480px, 70vh);
   transform: translateX(-50%); border-radius: 30px; display: flex; flex-direction: column; color: var(--on-glass);
-  --glass-a: 0.42; animation: lcIn 0.22s var(--spring);
+  --glass-a: 0.42; animation: lcIn 0.46s var(--snappy), fadeIn 0.14s ease-out;
 }
 :root[data-theme='dark'] #launcher { --glass-a: 0.45; }
-#launcher.closing { animation: lcOut 0.18s ease forwards; }
-@keyframes lcIn { from { opacity: 0; transform: translateX(-50%) scale(0.94) translateY(-8px); } }
-@keyframes lcOut { to { opacity: 0; transform: translateX(-50%) scale(0.97); } }
+#launcher.closing { animation: lcOut 0.17s var(--exit) forwards; }
+@keyframes lcIn { from { transform: translateX(-50%) translateY(-12px) scale(0.9); } }
+@keyframes lcOut { to { opacity: 0; transform: translateX(-50%) scale(0.95); } }
 .lc-head { display: flex; align-items: center; gap: 10px; padding: 16px 18px 8px; }
 .lc-glyph { width: 22px; height: 22px; opacity: 0.6; display: flex; }
 .lc-glyph svg { width: 22px; height: 22px; }
@@ -766,9 +776,9 @@
 #emoji-layer { position: fixed; inset: 0; z-index: 17000; }
 #emoji-picker {
   position: absolute; border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; color: var(--on-glass);
-  animation: ccIn 0.18s var(--spring); transform-origin: top left;
+  animation: ccIn 0.4s var(--snappy), fadeIn 0.12s ease-out; transform-origin: top left;
 }
-#emoji-layer.closing #emoji-picker { animation: ccOut 0.15s ease forwards; }
+#emoji-layer.closing #emoji-picker { animation: ccOut 0.15s var(--exit) forwards; }
 .ej-top { display: flex; align-items: center; gap: 6px; margin: 12px 12px 6px; padding: 0 10px; height: 30px; border-radius: 10px; background: rgba(128, 128, 128, 0.18); }
 .ej-sicon { width: 13px; height: 13px; opacity: 0.6; display: flex; }
 .ej-sicon svg { width: 100%; height: 100%; }
@@ -807,9 +817,9 @@
 #clip-layer { position: fixed; inset: 0; z-index: 17000; }
 #clip-picker {
   position: absolute; border-radius: 22px; display: flex; flex-direction: column; overflow: hidden; color: var(--on-glass);
-  animation: ccIn 0.18s var(--spring); transform-origin: top left;
+  animation: ccIn 0.4s var(--snappy), fadeIn 0.12s ease-out; transform-origin: top left;
 }
-#clip-layer.closing #clip-picker { animation: ccOut 0.15s ease forwards; }
+#clip-layer.closing #clip-picker { animation: ccOut 0.15s var(--exit) forwards; }
 .clp-title { display: flex; align-items: center; gap: 7px; padding: 13px 16px 0; }
 .clp-title span { width: 17px; height: 17px; display: flex; opacity: 0.8; }
 .clp-title span svg { width: 100%; height: 100%; }
@@ -982,10 +992,12 @@
 /* opening: one short fade-and-settle per control, slightly staggered — only when Control Center opens (controljs adds
    .cc-in to the first drawing only), and no second animation on the panel itself (the two fought, and replaying
    it on every redraw is what flickered) */
-.cc.cc-tahoe { animation: none; }
-.cc.cc-tahoe.closing { animation: ccOut 0.18s ease forwards; }
-.cc-tahoe .cc-in { animation: ccModIn 0.22s var(--spring) both; animation-delay: calc(var(--i, 0) * 18ms); }
-@keyframes ccModIn { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }
+.cc.cc-tahoe { animation: ccTahoeIn 0.44s var(--snappy), fadeIn 0.12s ease-out; }
+.cc.cc-tahoe.closing { animation: ccOut 0.17s var(--exit) forwards; }
+@keyframes ccTahoeIn { from { transform: scale(0.86) translate(3%, -4%); } }
+/* (the controls only follow a beat behind, so the panel doesn't look like one flat picture growing) */
+.cc-tahoe .cc-in { animation: ccModIn 0.4s var(--spring) both; animation-delay: calc(var(--i, 0) * 8ms); }
+@keyframes ccModIn { from { opacity: 0.4; transform: translateY(-4px) scale(0.97); } }
 .cc-tahoe .cc-mod.row2 { min-height: 144px; }
 .cc-tahoe .cc-mod:active:not(.cc-slider-mod):not(.cc-detail):not(.cc-npmod) { transform: scale(0.96); }
 .cc-tahoe .cc-mod { transition: transform 0.25s var(--spring), background 0.2s; }
@@ -1025,11 +1037,11 @@
 :root[data-theme='dark'] .cc-slider .track { background: rgba(255, 255, 255, 0.2); }
 .cc-slider .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
 .cc-slider .knob { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
-  opacity: 0; transform: scale(0.5); transition: opacity 0.18s, transform 0.25s var(--spring); pointer-events: none; z-index: 2; }
+  opacity: 0; transform: scale(0.5); transition: opacity 0.18s, transform 0.42s var(--bounce), background-color 0.2s, box-shadow 0.2s; pointer-events: none; z-index: 2; }
 .cc-slider:hover .knob { opacity: 1; transform: none; }
-.cc-slider.dragging .knob { opacity: 1; transform: scale(1.55, 1.3); background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.1)) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.95), inset 0 2px 4px rgba(255, 255, 255, 0.8), inset 0 -2px 5px rgba(0, 0, 0, 0.08), 0 5px 18px rgba(0, 0, 0, 0.28) !important;
-  -webkit-backdrop-filter: blur(1.5px) saturate(2) brightness(1.2); backdrop-filter: blur(1.5px) saturate(2) brightness(1.2); }
+/* held: a drop of glass over the track (see the knobs in base.css) */
+.cc-slider.dragging .knob { opacity: 1; transform: scale(1.6, 1.3); background-color: var(--knob-glass) !important; box-shadow: var(--knob-glass-shadow) !important;
+  backdrop-filter: var(--lens-round,) saturate(1.3) brightness(1.1); }
 .cc-slider.dragging .track { height: 8px; transition: height 0.15s; }
 .cc-slider-row { display: flex; align-items: center; gap: 10px; }
 .cc-slider-row .cc-slider { flex: 1; }
@@ -1071,10 +1083,14 @@
 /* Edit Controls: the controls you can add, in a glass panel beside Control Center (macOS Tahoe) */
 .cc-addpanel { position: fixed; top: calc(var(--menubar-h) + 6px); right: calc(10px + 312px + 14px); width: 334px; z-index: 15000;
   max-height: calc(100vh - var(--menubar-h) - 24px); border-radius: 32px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; color: var(--on-glass);
-  animation: ccSideIn 0.22s var(--spring) both; }
+  animation: ccSideIn 0.46s var(--snappy) both, fadeIn 0.14s ease-out; }
 .cc-addpanel::-webkit-scrollbar { width: 0; }
-.cc-addpanel.closing { animation: ccOut 0.18s ease forwards; }
-@keyframes ccSideIn { from { opacity: 0; transform: translateX(16px) scale(0.98); } }
+/* the same clear glass as Control Center's own controls (the thick, milky panel material hid the compositor's
+   blur and refraction: it looked like the old glass) */
+.cc-addpanel.glass.panel { background: rgba(var(--glass-rgb), var(--glass-a)); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18), inset 0 0.5px 0 var(--glass-hi); }
+.cc-addpanel.glass.sheen::after { display: none; }
+.cc-addpanel.closing { animation: ccOut 0.17s var(--exit) forwards; }
+@keyframes ccSideIn { from { transform: translateX(18px) scale(0.95); } }
 .cc-addpanel .cc-grid { padding: 14px 12px 16px; }
 /* inside its glass the controls are a lighter glass (no blur of their own: the panel's covers them) */
 .cc-addpanel .cc-mod { background: rgba(128, 128, 128, 0.16); box-shadow: inset 0 0.5px 0 var(--glass-hi); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -1112,8 +1128,8 @@
 #mb-status.mb-editing > [data-mb='cc'], #mb-status.mb-editing > [data-mb='clock'] { animation: none; box-shadow: none; opacity: 0.6; }
 #mb-status .mb-dragging { animation: none !important; background: rgba(255, 255, 255, 0.25); }
 .mb-edit-panel { position: fixed; top: calc(var(--menubar-h) + 6px); right: 10px; width: 320px; max-height: calc(100vh - var(--menubar-h) - 24px); overflow: hidden; z-index: 15500;
-  border-radius: 24px; color: var(--on-glass); display: flex; flex-direction: column; animation: ccIn 0.2s var(--spring); }
-.mb-edit-panel.closing { animation: ccOut 0.18s ease forwards; }
+  border-radius: 24px; color: var(--on-glass); display: flex; flex-direction: column; animation: ccIn 0.44s var(--snappy), fadeIn 0.14s ease-out; }
+.mb-edit-panel.closing { animation: ccOut 0.17s var(--exit) forwards; }
 .mb-edit-panel > .mb-edit-head { padding: 14px 16px 6px; display: flex; flex-direction: column; gap: 2px; }
 .mb-edit-head b { font-size: 14px; }
 .mb-edit-head small { font-size: 11.5px; color: var(--on-glass-2); }
@@ -1162,9 +1178,9 @@
 .mb-gallery {
   position: fixed; top: calc(var(--menubar-h) + 8px); left: 0; right: 0; margin: 0 auto; width: min(920px, calc(100vw - 32px));
   max-height: min(660px, calc(100vh - var(--menubar-h) - 120px)); z-index: 15500; border-radius: 28px; padding: 16px 18px 18px;
-  display: flex; flex-direction: column; gap: 8px; color: var(--on-glass); animation: ccIn 0.2s var(--spring); transform-origin: top center;
+  display: flex; flex-direction: column; gap: 8px; color: var(--on-glass); animation: ccIn 0.44s var(--snappy), fadeIn 0.14s ease-out; transform-origin: top center;
 }
-.mb-gallery.closing { animation: ccOut 0.2s ease forwards; }
+.mb-gallery.closing { animation: ccOut 0.17s var(--exit) forwards; }
 .mbg-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .mbg-title { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 220px; }
 .mbg-title b { font-size: 16px; }

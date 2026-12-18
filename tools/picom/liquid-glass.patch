@@ -1,0 +1,527 @@
+diff --git a/include/picom/backend.h b/include/picom/backend.h
+index 0274f3f..c9134f4 100644
+--- a/include/picom/backend.h
++++ b/include/picom/backend.h
+@@ -102,6 +102,7 @@ struct backend_mask_image {
+ 	bool inverted;
+ };
+ 
++#define LIQUID_GLASS_MAX_RECTS 4
+ struct backend_blur_args {
+ 	/// The blur context
+ 	void *blur_context;
+@@ -117,6 +118,13 @@ struct backend_blur_args {
+ 	image_handle source_image;
+ 	/// Opacity of the blurred image
+ 	double opacity;
++	/// Liquid Glass: refract and light the blurred backdrop inside the source mask's rounded
++	/// shape (LiquidDesktop). Only used with dual_kawase and a source mask.
++	bool glass;
++	/// Liquid Glass panels inside the window (x, y, w, h, radius each, window pixels):
++	/// their edges refract too.
++	const int *glass_rects;
++	int glass_rect_count;
+ };
+ 
+ struct backend_blit_args {
+diff --git a/src/atom.h b/src/atom.h
+index eafb5c5..c91cee4 100644
+--- a/src/atom.h
++++ b/src/atom.h
+@@ -50,7 +50,8 @@
+ 	_NET_WM_STATE_FULLSCREEN, \
+ 	_NET_WM_BYPASS_COMPOSITOR, \
+ 	UTF8_STRING, \
+-	C_STRING
++	C_STRING, \
++	_LIQUID_GLASS_RECTS
+ // clang-format on
+ 
+ #define ATOM_DEF(x) xcb_atom_t a##x
+diff --git a/src/backend/gl/blur.c b/src/backend/gl/blur.c
+index 2e8f61f..ad01c83 100644
+--- a/src/backend/gl/blur.c
++++ b/src/backend/gl/blur.c
+@@ -42,6 +42,11 @@ struct gl_blur_context {
+ 	enum backend_image_format format;
+ 
+ 	enum blur_method method;
++
++	/// Liquid Glass: a copy of what is behind the glass (the back buffer can't be read
++	/// while it's drawn into), for the refracting edge. blur_shader[2] draws the glass.
++	GLuint glass_texture, glass_fbo, glass_read_fbo;
++	int glass_width, glass_height;
+ };
+ 
+ // TODO(yshui) small optimization for kernel blur, if source and target are different,
+@@ -161,7 +166,8 @@ gl_kernel_blur(double opacity, struct gl_blur_context *bctx,
+ bool gl_dual_kawase_blur(double opacity, struct gl_blur_context *bctx,
+                          const struct backend_mask_image *mask, vec2 mask_scale,
+                          const GLuint vao[2], const int vao_nelems[2], struct gl_texture *source,
+-                         GLuint blur_sampler, GLuint target_fbo, GLuint default_mask) {
++                         GLuint blur_sampler, GLuint target_fbo, GLuint default_mask,
++                         bool glass, const int *glass_rects, int glass_rect_count) {
+ 	int iterations = bctx->blur_texture_count;
+ 	int scale_factor = 1;
+ 
+@@ -249,6 +255,32 @@ bool gl_dual_kawase_blur(double opacity, struct gl_blur_context *bctx,
+ 			glDrawBuffer(GL_COLOR_ATTACHMENT0);
+ 		} else {
+ 			// last pass, draw directly into the target fbo
++			if (glass) {
++				// Liquid Glass: the same upsample, refracted through the
++				// glass's edge, with the copy of the backdrop on unit 2
++				glUseProgram(bctx->blur_shader[2].prog);
++				glUniform1i(UNIFORM_TEX_SRC_LOC, 0);
++				glUniform1i(UNIFORM_MASK_TEX_LOC, 1);
++				glUniform1i(UNIFORM_GLASS_SHARP_LOC, 2);
++				glUniform2f(UNIFORM_GLASS_SHARP_NORM_LOC,
++				            1.0F / (GLfloat)bctx->glass_width,
++				            1.0F / (GLfloat)bctx->glass_height);
++				GLfloat rects[LIQUID_GLASS_MAX_RECTS * 4] = {0}, radii[LIQUID_GLASS_MAX_RECTS] = {0};
++				int nrect = glass_rects ? min2(glass_rect_count, LIQUID_GLASS_MAX_RECTS) : 0;
++				for (int k = 0; k < nrect; k++) {
++					for (int j = 0; j < 4; j++) {
++						rects[k * 4 + j] = (GLfloat)glass_rects[k * 5 + j];
++					}
++					radii[k] = (GLfloat)glass_rects[k * 5 + 4];
++				}
++				glUniform4fv(UNIFORM_GLASS_RECT_LOC, LIQUID_GLASS_MAX_RECTS, rects);
++				glUniform1fv(UNIFORM_GLASS_RECT_RADIUS_LOC, LIQUID_GLASS_MAX_RECTS, radii);
++				glUniform1i(UNIFORM_GLASS_RECT_COUNT_LOC, nrect);
++				glActiveTexture(GL_TEXTURE2);
++				glBindTexture(GL_TEXTURE_2D, bctx->glass_texture);
++				glBindSampler(2, blur_sampler);
++				glActiveTexture(GL_TEXTURE0);
++			}
+ 			if (mask != NULL) {
+ 				auto inner = (struct gl_texture *)mask->image;
+ 				log_trace("Mask texture is %d", inner->texture);
+@@ -277,6 +309,54 @@ bool gl_dual_kawase_blur(double opacity, struct gl_blur_context *bctx,
+ 		glDrawElements(GL_TRIANGLES, nelems, GL_UNSIGNED_INT, NULL);
+ 	}
+ 
++	if (glass) {
++		glActiveTexture(GL_TEXTURE2);
++		glBindTexture(GL_TEXTURE_2D, 0);
++		glBindSampler(2, 0);
++		glActiveTexture(GL_TEXTURE0);
++	}
++	return true;
++}
++
++/// Liquid Glass: copy the part of the back buffer the glass may show into glass_texture.
++static bool gl_blur_copy_glass_backdrop(struct gl_blur_context *bctx, struct gl_texture *source,
++                                        const rect_t *extent) {
++	if (!bctx->glass_fbo) {
++		glGenFramebuffers(1, &bctx->glass_fbo);
++		glGenFramebuffers(1, &bctx->glass_read_fbo);
++		glGenTextures(1, &bctx->glass_texture);
++	}
++	if (bctx->glass_width < source->width || bctx->glass_height < source->height) {
++		bctx->glass_width = max2(bctx->glass_width, source->width);
++		bctx->glass_height = max2(bctx->glass_height, source->height);
++		glBindTexture(GL_TEXTURE_2D, bctx->glass_texture);
++		glTexImage2D(GL_TEXTURE_2D, 0,
++		             bctx->format == BACKEND_IMAGE_FORMAT_PIXMAP_HIGH ? GL_RGBA16 : GL_RGBA8,
++		             bctx->glass_width, bctx->glass_height, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
++		glBindTexture(GL_TEXTURE_2D, 0);
++		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, bctx->glass_fbo);
++		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
++		                       bctx->glass_texture, 0);
++		if (!gl_check_fb_complete(GL_DRAW_FRAMEBUFFER)) {
++			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
++			bctx->glass_width = bctx->glass_height = 0;
++			return false;
++		}
++	}
++	int x1 = max2(extent->x1, 0), y1 = max2(extent->y1, 0);
++	int x2 = min2(extent->x2, source->width), y2 = min2(extent->y2, source->height);
++	if (x2 <= x1 || y2 <= y1) {
++		return false;
++	}
++	glBindFramebuffer(GL_READ_FRAMEBUFFER, bctx->glass_read_fbo);
++	glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
++	                       source->texture, 0);
++	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, bctx->glass_fbo);
++	glDrawBuffer(GL_COLOR_ATTACHMENT0);
++	// (texels at the same place in both: the blur samples the source the same way)
++	glBlitFramebuffer(x1, y1, x2, y2, x1, y1, x2, y2, GL_COLOR_BUFFER_BIT, GL_NEAREST);
++	glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
++	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+ 	return true;
+ }
+ 
+@@ -379,6 +459,10 @@ bool gl_blur(struct backend_base *base, ivec2 origin, image_handle target_,
+ 	auto indices_resized = ccalloc(nrects_resized * 6, GLuint);
+ 	gl_mask_rects_to_coords(origin, nrects_resized, rects_resized, SCALE_IDENTITY,
+ 	                        coord_resized, indices_resized);
++	bool glass = args->glass && args->source_mask != NULL && source->texture != 0 &&
++	             bctx->method == BLUR_METHOD_DUAL_KAWASE && bctx->npasses > 2 &&
++	             bctx->blur_shader[2].prog &&
++	             gl_blur_copy_glass_backdrop(bctx, source, pixman_region32_extents(&reg_blur_resized));
+ 	pixman_region32_fini(&reg_blur_resized);
+ 	// FIXME(yshui) In theory we should handle blurring a non-y-inverted source, but
+ 	// we never actually use that capability anywhere.
+@@ -418,7 +502,8 @@ bool gl_blur(struct backend_base *base, ivec2 origin, image_handle target_,
+ 		ret = gl_dual_kawase_blur(
+ 		    args->opacity, bctx, args->source_mask, args->source_mask_scale,
+ 		    gd->vertex_array_objects, vao_nelems, source,
+-		    gd->samplers[GL_SAMPLER_BLUR], target_fbo, gd->default_mask_texture);
++		    gd->samplers[GL_SAMPLER_BLUR], target_fbo, gd->default_mask_texture, glass,
++		    args->glass_rects, args->glass_rect_count);
+ 	} else {
+ 		ret = gl_kernel_blur(args->opacity, bctx, args->source_mask,
+ 		                     args->source_mask_scale, gd->vertex_array_objects,
+@@ -492,6 +577,12 @@ void gl_destroy_blur_context(backend_t *base attr_unused, void *ctx) {
+ 	bctx->blur_texture_count = 0;
+ 	bctx->blur_fbo_count = 0;
+ 
++	if (bctx->glass_fbo) {
++		glDeleteFramebuffers(1, &bctx->glass_fbo);
++		glDeleteFramebuffers(1, &bctx->glass_read_fbo);
++		glDeleteTextures(1, &bctx->glass_texture);
++	}
++
+ 	free(bctx);
+ 
+ 	gl_check_err();
+@@ -712,7 +803,7 @@ bool gl_create_dual_kawase_blur_context(void *blur_context, GLfloat *projection,
+ 	ctx->resize_width += blur_params->expand;
+ 	ctx->resize_height += blur_params->expand;
+ 
+-	ctx->npasses = 2;
++	ctx->npasses = 3;
+ 	ctx->blur_shader = ccalloc(ctx->npasses, struct gl_shader);
+ 
+ 	char *lc_numeric_old = strdup(setlocale(LC_NUMERIC, NULL));
+@@ -830,6 +921,173 @@ bool gl_create_dual_kawase_blur_context(void *blur_context, GLfloat *projection,
+ 		glUseProgram(0);
+ 	}
+ 
++	// Liquid Glass: the last upsample, refracted (LiquidDesktop). Optional: without it,
++	// glass is blurred like everything else.
++	{
++		// clang-format off
++		static const char *FRAG_SHADER_GLASS = GLSL(330,
++			layout(location = UNIFORM_TEX_SRC_LOC)
++			uniform sampler2D tex_src;
++			layout(location = UNIFORM_SCALE_LOC)
++			uniform float scale = 1.0;
++			layout(location = UNIFORM_PIXEL_NORM_LOC)
++			uniform vec2 pixel_norm;
++			layout(location = UNIFORM_OPACITY_LOC)
++			uniform float opacity;
++			layout(location = UNIFORM_MASK_TEX_LOC)
++			uniform sampler2D mask_tex;
++			layout(location = UNIFORM_MASK_OFFSET_LOC)
++			uniform vec2 mask_offset;
++			layout(location = UNIFORM_MASK_CORNER_RADIUS_LOC)
++			uniform float mask_corner_radius;
++			layout(location = UNIFORM_MASK_INVERTED_LOC)
++			uniform int mask_inverted;
++			layout(location = UNIFORM_MASK_SCALE_LOC)
++			uniform vec2 mask_scale;
++			layout(location = UNIFORM_GLASS_SHARP_LOC)
++			uniform sampler2D sharp_tex;
++			layout(location = UNIFORM_GLASS_SHARP_NORM_LOC)
++			uniform vec2 sharp_norm;
++			// glass panels inside the window (a sidebar): x, y, w, h in the window, and their corner radii
++			layout(location = UNIFORM_GLASS_RECT_LOC)
++			uniform vec4 glass_rect[4];
++			layout(location = UNIFORM_GLASS_RECT_RADIUS_LOC)
++			uniform float glass_rect_r[4];
++			layout(location = UNIFORM_GLASS_RECT_COUNT_LOC)
++			uniform int glass_rect_n;
++			in vec2 texcoord;
++			out vec4 out_color;
++
++			// The last dual-kawase upsample, at any point of the screen
++			vec4 frosted(vec2 tc) {
++				vec2 offset = %.7g * pixel_norm;
++				vec2 uv = tc * pixel_norm / (2.0 * scale);
++				vec4 sum = texture(tex_src, uv + vec2(-1.0, 0.0) * offset);
++				sum += texture(tex_src, uv + vec2(-0.5, 0.5) * offset) * 2.0;
++				sum += texture(tex_src, uv + vec2(0.0, 1.0) * offset);
++				sum += texture(tex_src, uv + vec2(0.5, 0.5) * offset) * 2.0;
++				sum += texture(tex_src, uv + vec2(1.0, 0.0) * offset);
++				sum += texture(tex_src, uv + vec2(0.5, -0.5) * offset) * 2.0;
++				sum += texture(tex_src, uv + vec2(0.0, -1.0) * offset);
++				sum += texture(tex_src, uv + vec2(-0.5, -0.5) * offset) * 2.0;
++				return sum / 12.0;
++			}
++
++			// What is behind the glass, unblurred, softened a little
++			vec4 clear(vec2 tc) {
++				vec2 h = 0.75 * sharp_norm;
++				vec2 uv = tc * sharp_norm;
++				return 0.25 * (texture(sharp_tex, uv + vec2(-h.x, -h.y)) + texture(sharp_tex, uv + vec2(h.x, -h.y)) +
++				               texture(sharp_tex, uv + vec2(-h.x, h.y)) + texture(sharp_tex, uv + vec2(h.x, h.y)));
++			}
++
++			// Signed distance to a rounded rectangle centred on 0: negative inside
++			float rrect(vec2 p, vec2 b, float r) {
++				vec2 q = abs(p) - b + vec2(r);
++				return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
++			}
++
++			void main() {
++				vec2 size = vec2(textureSize(mask_tex, 0));
++				vec2 mc = (texcoord - mask_offset) / mask_scale;
++				vec2 hs = size * 0.5;
++				vec2 p = mc - hs;
++				float r = min(mask_corner_radius, min(hs.x, hs.y));
++				float d = rrect(p, hs, r);
++				float m = texture(mask_tex, mc / size).r;
++				float shape = min(max(0.5 - d, 0.0), 1.0) * (mask_inverted != 0 ? 1.0 - m : m);
++
++				// Which edge bends the light here: the window, or a glass panel in it that holds this point and whose
++				// edge is nearer. (p, hs, r: that shape, centred on 0)
++				float depth = max(-d, 0.0);
++				vec2 small2 = size;
++				for (int i = 0; i < 4; i++) {
++					if (i >= glass_rect_n) {
++						break;
++					}
++					vec2 rhs = glass_rect[i].zw * 0.5;
++					vec2 rp = mc - glass_rect[i].xy - rhs;
++					float rr = min(glass_rect_r[i], min(rhs.x, rhs.y));
++					float rd = rrect(rp, rhs, rr);
++					if (rd < 0.0 && -rd < depth) {
++						depth = -rd;
++						p = rp;
++						hs = rhs;
++						r = rr;
++						small2 = glass_rect[i].zw;
++					}
++				}
++
++				// outward normal of the edge
++				vec2 e = vec2(0.5, 0.0);
++				vec2 n = vec2(rrect(p + e.xy, hs, r) - rrect(p - e.xy, hs, r),
++				              rrect(p + e.yx, hs, r) - rrect(p - e.yx, hs, r));
++				n = dot(n, n) > 1e-6 ? normalize(n) : vec2(0.0);
++
++				// The glass is a slab whose edge rounds off like a pill over the last few pixels (the bevel). Light coming
++				// through the bevel is bent toward the middle: the edge shows, stretched, what is a little further in.
++				float small = min(small2.x, small2.y);
++				float bevel = min(max(min(small * 0.2, r * 0.85 + 3.0), 4.0), 30.0);
++				float t = min(max(depth / bevel, 0.0), 1.0);
++				float u = 1.0 - t;
++				float slope = u / sqrt(max(1.0 - u * u, 0.012));
++				vec3 N = normalize(vec3(n * slope, 1.0));
++				float thick = bevel * 1.6;
++				vec3 Tr = refract(vec3(0.0, 0.0, -1.0), N, 1.0 / 1.42);
++				vec3 Tg = refract(vec3(0.0, 0.0, -1.0), N, 1.0 / 1.48);
++				vec3 Tb = refract(vec3(0.0, 0.0, -1.0), N, 1.0 / 1.56);
++				vec2 dr = Tr.xy / max(-Tr.z, 0.25) * thick * mask_scale;
++				vec2 dg = Tg.xy / max(-Tg.z, 0.25) * thick * mask_scale;
++				vec2 db = Tb.xy / max(-Tb.z, 0.25) * thick * mask_scale;
++
++				vec4 frost = frosted(texcoord + dg);
++				vec3 col = frost.rgb;
++
++				// through the bevel the backdrop is seen more clearly (and split into colours)
++				float through = pow(u, 1.4) * 0.8;
++				if (through > 0.003) {
++					vec3 sharp = vec3(clear(texcoord + dr).r, clear(texcoord + dg).g, clear(texcoord + db).b);
++					col = mix(col, sharp, through);
++				}
++
++				// a touch more colour, as in macOS glass
++				float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
++				col = mix(vec3(luma), col, 1.12);
++
++				// light: a hairline all around, brighter and wider where the edge faces the light (top left, and the
++				// opposite corner, where it shines through)
++				vec2 L = normalize(vec2(-1.0, -1.25));
++				float facing = abs(dot(n, L));
++				float hair = exp(-depth * 1.1);
++				float sheen = pow(facing, 2.5) * pow(u, 3.0);
++				float light = hair * (0.10 + 0.40 * pow(facing, 1.5)) + sheen * 0.22;
++				col += (1.0 - col) * light;
++				// and a little shade on the inner side of the bevel, away from the light
++				col *= 1.0 - 0.06 * pow(u, 2.0) * (1.0 - facing);
++
++				out_color = vec4(min(max(col, 0.0), 1.0) * frost.a, frost.a) * opacity * shape;
++			}
++		);
++		// clang-format on
++		size_t shader_len = strlen(FRAG_SHADER_GLASS) + 10 + 1;
++		char *shader_str = ccalloc(shader_len, char);
++		auto real_shader_len =
++		    snprintf(shader_str, shader_len, FRAG_SHADER_GLASS, blur_params->offset);
++		CHECK(real_shader_len >= 0);
++		CHECK((size_t)real_shader_len < shader_len);
++		auto glass_pass = ctx->blur_shader + 2;
++		glass_pass->prog = gl_create_program_from_str(vertex_shader, shader_str);
++		free(shader_str);
++		if (glass_pass->prog) {
++			glBindFragDataLocation(glass_pass->prog, 0, "out_color");
++			glUseProgram(glass_pass->prog);
++			glUniformMatrix4fv(UNIFORM_PROJECTION_LOC, 1, false, projection);
++			glUseProgram(0);
++		} else {
++			log_warn("Liquid Glass shader failed to build: glass is only blurred.");
++		}
++	}
++
+ 	success = true;
+ out:
+ 	free(blur_params);
+diff --git a/src/backend/gl/gl_common.h b/src/backend/gl/gl_common.h
+index 8bb5308..a4adb13 100644
+--- a/src/backend/gl/gl_common.h
++++ b/src/backend/gl/gl_common.h
+@@ -40,6 +40,12 @@ struct gl_blur_context;
+ // Added in backend API 2.0
+ #define UNIFORM_TINT_LOC 22
+ #define UNIFORM_MASK_SCALE_LOC 23
++// Liquid Glass (blur.c)
++#define UNIFORM_GLASS_SHARP_LOC 24
++#define UNIFORM_GLASS_SHARP_NORM_LOC 25
++#define UNIFORM_GLASS_RECT_LOC 26          // vec4[4]: 26..29
++#define UNIFORM_GLASS_RECT_RADIUS_LOC 30   // float[4]: 30..33
++#define UNIFORM_GLASS_RECT_COUNT_LOC 34
+ #define NUMBER_OF_UNIFORMS (UNIFORM_TINT_LOC + 1)
+ 
+ struct gl_shader {
+diff --git a/src/config.h b/src/config.h
+index 918b760..f49381b 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -258,6 +258,11 @@ struct window_maybe_options {
+ 	enum window_unredir_option unredir;
+ 	/// Whether shadow should be rendered beneath this window.
+ 	enum tristate full_shadow;
++	/// LiquidDesktop: refract the blurred backdrop through a rounded glass edge.
++	enum tristate liquid_glass;
++	/// LiquidDesktop: the background blur fades with the window's opacity (instantly,
++	/// without fading), so a see-through "blur window" can fade in and out.
++	enum tristate blur_follows_opacity;
+ 	/// Whether shadow color is set
+ 	bool is_shadow_color_set;
+ 
+@@ -282,6 +287,8 @@ struct window_options {
+ 	bool clip_shadow_above;
+ 	bool paint;
+ 	bool full_shadow;
++	bool liquid_glass;
++	bool blur_follows_opacity;
+ 
+ 	struct win_script animations[ANIMATION_TRIGGER_COUNT];
+ };
+diff --git a/src/config_libconfig.c b/src/config_libconfig.c
+index 9404184..0e0912a 100644
+--- a/src/config_libconfig.c
++++ b/src/config_libconfig.c
+@@ -650,6 +650,8 @@ static const struct {
+     {"blur-background", offsetof(struct window_maybe_options, blur_background)},
+     {"clip-shadow-above", offsetof(struct window_maybe_options, clip_shadow_above)},
+     {"transparent-clipping", offsetof(struct window_maybe_options, transparent_clipping)},
++    {"liquid-glass", offsetof(struct window_maybe_options, liquid_glass)},
++    {"blur-follows-opacity", offsetof(struct window_maybe_options, blur_follows_opacity)},
+ };
+ 
+ static struct shader_specification *
+diff --git a/src/picom.c b/src/picom.c
+index 71a77b1..9513c62 100644
+--- a/src/picom.c
++++ b/src/picom.c
+@@ -1879,6 +1879,8 @@ static struct window_options win_options_from_config(const struct options *opts)
+ 	struct window_options ret = {
+ 	    .blur_background = opts->blur_method != BLUR_METHOD_NONE,
+ 	    .full_shadow = false,
++	    .liquid_glass = false,
++	    .blur_follows_opacity = false,
+ 	    .shadow = opts->shadow_enable,
+ 	    .shadow_color =
+ 	        (struct color){
+diff --git a/src/renderer/command_builder.c b/src/renderer/command_builder.c
+index 77567f5..d0e5061 100644
+--- a/src/renderer/command_builder.c
++++ b/src/renderer/command_builder.c
+@@ -278,6 +278,9 @@ command_for_blur(struct layer *layer, struct backend_command *cmd,
+ 	    .target_mask = &cmd->target_mask,
+ 	    .source_mask = layer->options.corner_radius > 0 ? &cmd->source_mask : NULL,
+ 	    .source_mask_scale = layer->scale,
++	    .glass = layer->options.liquid_glass && layer->options.corner_radius > 0,
++	    .glass_rects = w->glass_rects,
++	    .glass_rect_count = layer->options.liquid_glass ? w->glass_rect_count : 0,
+ 	};
+ 	return 1;
+ }
+diff --git a/src/renderer/layout.c b/src/renderer/layout.c
+index 9efce9e..257e810 100644
+--- a/src/renderer/layout.c
++++ b/src/renderer/layout.c
+@@ -103,6 +103,9 @@ static bool layer_from_window(struct layer *out_layer, struct win *w, ivec2 size
+ 	out_layer->opacity = (float)win_animatable_get(w, WIN_SCRIPT_OPACITY);
+ 	out_layer->blur_opacity =
+ 	    (float)clamp(win_animatable_get(w, WIN_SCRIPT_BLUR_OPACITY), 0., 1.);
++	if (w_opts.blur_follows_opacity) {
++		out_layer->blur_opacity *= out_layer->opacity;
++	}
+ 	out_layer->shadow_color.red = (float)win_animatable_get(w, WIN_SCRIPT_SHADOW_RED);
+ 	out_layer->shadow_color.green = (float)win_animatable_get(w, WIN_SCRIPT_SHADOW_GREEN);
+ 	out_layer->shadow_color.blue = (float)win_animatable_get(w, WIN_SCRIPT_SHADOW_BLUE);
+diff --git a/src/wm/win.c b/src/wm/win.c
+index f022838..57d62c0 100644
+--- a/src/wm/win.c
++++ b/src/wm/win.c
+@@ -263,6 +263,22 @@ static void win_update_properties(session_t *ps, struct win *w) {
+ 		win_set_flags(w, WIN_FLAGS_FACTOR_CHANGED);
+ 	}
+ 
++	if (win_fetch_and_unset_property_stale(w, ps->atoms->a_LIQUID_GLASS_RECTS)) {
++		winprop_t prop = x_get_prop(&ps->c, win_client_id(w, /*fallback_to_self=*/true),
++		                            ps->atoms->a_LIQUID_GLASS_RECTS,
++		                            LIQUID_GLASS_MAX_RECTS * 5, XCB_ATOM_CARDINAL, 32);
++		int n = (int)min2(prop.nitems / 5, (unsigned long)LIQUID_GLASS_MAX_RECTS);
++		for (int i = 0; i < n * 5; i++) {
++			w->glass_rects[i] = (int)prop.c32[i];
++		}
++		if (n != w->glass_rect_count ||
++		    n > 0) {        // (positions may have changed: just redraw)
++			w->glass_rect_count = n;
++			win_set_flags(w, WIN_FLAGS_FACTOR_CHANGED);
++		}
++		free_winprop(&prop);
++	}
++
+ 	if (win_fetch_and_unset_property_stale(w, ps->atoms->a_NET_FRAME_EXTENTS)) {
+ 		auto client_win = win_client_id(w, /*fallback_to_self=*/false);
+ 		win_update_frame_extents(&ps->c, ps->atoms, w, client_win);
+diff --git a/src/wm/win.h b/src/wm/win.h
+index 64214b8..a858438 100644
+--- a/src/wm/win.h
++++ b/src/wm/win.h
+@@ -181,6 +181,10 @@ struct win {
+ 	bool has_opacity_prop;
+ 	/// Cached value of opacity window attribute.
+ 	opacity_t opacity_prop;
++	/// LiquidDesktop: glass panels inside the window (a sidebar), from _LIQUID_GLASS_RECTS:
++	/// x, y, width, height, corner radius each, in the window's pixels.
++	int glass_rects[LIQUID_GLASS_MAX_RECTS * 5];
++	int glass_rect_count;
+ 	/// Last window opacity value set by the rules.
+ 	double opacity_set;
+ 
+@@ -332,6 +336,8 @@ win_maybe_options_fold(struct window_maybe_options upper, struct window_maybe_op
+ 	    .blur_background = tri_or(upper.blur_background, lower.blur_background),
+ 	    .clip_shadow_above = tri_or(upper.clip_shadow_above, lower.clip_shadow_above),
+ 	    .full_shadow = tri_or(upper.full_shadow, lower.full_shadow),
++	    .liquid_glass = tri_or(upper.liquid_glass, lower.liquid_glass),
++	    .blur_follows_opacity = tri_or(upper.blur_follows_opacity, lower.blur_follows_opacity),
+ 	    .shadow = tri_or(upper.shadow, lower.shadow),
+ 	    .fade = tri_or(upper.fade, lower.fade),
+ 	    .invert_color = tri_or(upper.invert_color, lower.invert_color),
+@@ -360,6 +366,8 @@ win_maybe_options_or(struct window_maybe_options maybe, struct window_options de
+ 	    .blur_background = tri_or_bool(maybe.blur_background, def.blur_background),
+ 	    .clip_shadow_above = tri_or_bool(maybe.clip_shadow_above, def.clip_shadow_above),
+ 	    .full_shadow = tri_or_bool(maybe.full_shadow, def.full_shadow),
++	    .liquid_glass = tri_or_bool(maybe.liquid_glass, def.liquid_glass),
++	    .blur_follows_opacity = tri_or_bool(maybe.blur_follows_opacity, def.blur_follows_opacity),
+ 	    .shadow = tri_or_bool(maybe.shadow, def.shadow),
+ 	    .corner_radius = maybe.corner_radius >= 0 ? (unsigned int)maybe.corner_radius
+ 	                                              : def.corner_radius,

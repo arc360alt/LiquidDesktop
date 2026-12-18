@@ -46,10 +46,15 @@ export function spotlight() {
   const layer = h('div#spotlight-layer', box);
   layer.addEventListener('mousedown', (e) => { if (!box.contains(e.target)) closeSpotlight(); });
   const chipDefs = [['all', 'All', sym.sparkles], ['apps', 'Apps', sym.grid], ['files', 'Files', sym.folder], ['actions', 'Actions', sym.controls]];
-  const drawChips = () => {
-    chips.innerHTML = '';
-    for (const [k, l, ic] of chipDefs) chips.append(h('button.chip.glass.panel' + (filter === k ? '.on' : ''), { html: ic + `<span>${l}</span>`, onclick: () => { filter = k; drawChips(); update(); input.focus(); } }));
-  };
+  // made once (they spring in one after another as Spotlight opens), then only switched on and off
+  const chipEls = chipDefs.map(([k, l, ic], i) => {
+    const b = h('button.chip.glass.panel.chip-in', { html: ic + `<span>${l}</span>`, onclick: () => { filter = k; drawChips(); update(); input.focus(); } });
+    b.style.setProperty('--i', i);
+    b.addEventListener('animationend', (e) => { if (e.animationName === 'chipIn') b.classList.remove('chip-in'); });
+    return b;
+  });
+  chips.append(...chipEls);
+  const drawChips = () => chipEls.forEach((b, i) => b.classList.toggle('on', chipDefs[i][0] === filter));
   const score = (name, q) => { const n = name.toLowerCase(); if (n === q) return 100; if (n.startsWith(q)) return 80; if (n.split(/\s+/).some((w) => w.startsWith(q))) return 60; if (n.includes(q)) return 40; return 0; };
 
   const update = () => {
@@ -127,7 +132,14 @@ export function spotlight() {
   spot = layer;
   setTimeout(() => input.focus(), 30);
 }
-export function closeSpotlight() { if (spot) { spot.remove(); spot = null; } }
+// (it leaves quickly, fading and shrinking a little, instead of vanishing; clicks already go through it)
+export function closeSpotlight() {
+  if (!spot) return;
+  const s = spot; spot = null;
+  s.classList.add('closing'); s.style.pointerEvents = 'none';
+  s.querySelector('input')?.blur();
+  setTimeout(() => s.remove(), 160);
+}
 
 /* ================================================================== Applications (macOS 26-style launcher) */
 // A compact glass panel near the top of the screen: search field, category pills, recently used apps,

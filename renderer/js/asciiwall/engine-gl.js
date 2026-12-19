@@ -357,7 +357,12 @@ export class GLAsciiRenderer {
     try {
       const d = this.bctx.getImageData(0, 0, this.buf.width, Math.max(1, Math.round(this.buf.height * 0.06))).data;
       let l = 0; for (let i = 0; i < d.length; i += 4) l += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-      return l / (d.length / 4) / 255;
+      const src = l / (d.length / 4) / 255;
+      // This is the scene before it becomes characters. On screen most of each cell is the background, with the
+      // glyph covering only part of it, so the scene alone read far too bright: as it moved, the top crossed the
+      // menu bar's threshold and the bar's text flipped to black over a dark wallpaper.
+      const [r, g, b] = this.bg, bgL = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      return bgL + (src - bgL) * 0.35;
     } catch { return 0.1; }
   }
 }

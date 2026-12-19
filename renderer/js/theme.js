@@ -5,6 +5,10 @@ import { wallpaperUrl } from './wallpapers.js';
 import { layer } from './layer.js';
 
 const root = document.documentElement;
+// How bright the wallpaper is, for glass that sits right on it (desktop widgets): over a dark wallpaper light glass
+// turns a muddy grey with dark text on it, so there it turns dark, as Control Center does. (Kept here, and not
+// where it's used, because the first report can come before the desktop has started listening.)
+bus.on('wallpaper-luma', (l) => root.classList.toggle('wall-dark', root.classList.contains('wall-dark') ? l < 0.45 : l < 0.38));
 export const theme = { dark: false };
 
 export function isNightTime(d = new Date()) { const h = d.getHours(); return h < 7 || h >= 19; }
@@ -27,6 +31,7 @@ export function applyTheme() {
   root.dataset.glass = store.get('glass');
   root.dataset.refraction = String(store.get('refraction'));
   root.dataset.reduceTransparency = String(store.get('reduceTransparency'));
+  applyGlassTransparency();
   // Accessibility: Reduce motion (no sliding and zooming), Increase contrast (darker edges, more solid surfaces)
   root.dataset.reduceMotion = String(!!store.get('reduceMotion'));
   root.dataset.increaseContrast = String(!!store.get('increaseContrast'));
@@ -42,6 +47,17 @@ export function applyTheme() {
   applyCursors();
   if (changed) bus.emit('theme', dark);
   applyWallpaper();
+}
+
+// Settings › Appearance › Glass transparency and Window transparency: the middle is each surface's own glass;
+// left of it every surface moves towards solid, right of it towards clear (never all the way: the blur still has
+// to carry the text). base.css turns --tint-up / --tint-dn into each material's opacity.
+export function applyGlassTransparency() {
+  for (const [key, pre] of [['glassTransparency', '--tint'], ['windowTransparency', '--wtint']]) {
+    const t = Math.max(0, Math.min(100, Number(store.get(key) ?? 50)));
+    root.style.setProperty(pre + '-up', t < 50 ? (((50 - t) / 50) * 0.9).toFixed(3) : '0');
+    root.style.setProperty(pre + '-dn', t > 50 ? (((t - 50) / 50) * 0.8).toFixed(3) : '0');
+  }
 }
 
 /* ------------------------------------------------------------------ wallpaper */
@@ -201,7 +217,9 @@ export function attachLens(el, { strength = 40, edge = 22, blur = null } = {}) {
     for (const n of [f, im]) { n.setAttribute('x', '0'); n.setAttribute('y', '0'); n.setAttribute('width', w); n.setAttribute('height', h); }
     im.setAttribute('href', lensMap(w, h, radius, edge));
     const b = blur || 'var(--glass-blur)';
-    el.style.backdropFilter = `url(#${id}) blur(${b}) saturate(var(--glass-sat))`;
+    // blur first, then bend the frosted image: with the lens first, Chromium dropped the blur behind it altogether
+    // (the backdrop came through sharp, only tinted)
+    el.style.backdropFilter = `blur(${b}) url(#${id}) saturate(var(--glass-sat))`;
   };
   const ro = new ResizeObserver(() => { if (!pending) { pending = true; requestAnimationFrame(update); } });
   ro.observe(el);
@@ -236,6 +254,7 @@ export function initTheme() {
   store.on('change', (k) => { if ((k === 'asciiLuma' || k === 'asciiWallpaper') && store.get('asciiWallpaper')) bus.emit('wallpaper-luma', store.get('asciiLuma') ?? 0.1); });
   store.on('change', (k) => {
     if (['theme', 'accent', 'glass', 'refraction', 'reduceTransparency', 'reduceMotion', 'increaseContrast', 'iconStyle', 'nightShift', 'wallpaper', 'customWallpaper', 'dynamicWallpaper', 'asciiWallpaper'].includes(k)) applyTheme();
+    if (k === 'glassTransparency' || k === 'windowTransparency') applyGlassTransparency();   // (not all of applyTheme: it follows the slider as it moves)
     if (k === 'cursorTheme' || k === 'cursorSize') applyCursors();
     if (['iconStyle', 'accent', 'uniformIcons'].includes(k)) bus.emit('icons-changed');
   });

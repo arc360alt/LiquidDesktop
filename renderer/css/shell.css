@@ -244,6 +244,20 @@
 
 /* ---------------------------------------------------------------- widgets */
 .widget { border-radius: 24px; color: var(--on-glass); overflow: hidden; position: relative; }
+/* Widgets are Control Center's glass: the same tint (--glass-a), as strong a blur as the compositor gives Control
+   Center (picom's dual_kawase at strength 7), its shadow and rim, and no milky sheen on top. On the desktop they blur
+   the wallpaper in the page itself (desktop.js adds the edge refraction); in Notification Center the compositor does. */
+.widget.glass {
+  --widget-blur: 40px;
+  -webkit-backdrop-filter: blur(var(--widget-blur)) saturate(var(--glass-sat)); backdrop-filter: blur(var(--widget-blur)) saturate(var(--glass-sat));
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18), inset 0 0.5px 0 var(--glass-hi);
+}
+.widget.glass.sheen::after { display: none; }
+/* light mode over a dark wallpaper: dark glass and light text, like Control Center over something dark (theme.js) */
+:root[data-theme='light'].wall-dark .desk-widget.glass {
+  --on-glass: rgba(255, 255, 255, 0.94); --on-glass-2: rgba(255, 255, 255, 0.6); --glass-rgb: 28, 28, 32; --glass-a0: 0.4;
+  --glass-rim: rgba(255, 255, 255, 0.38); --glass-rim-2: rgba(255, 255, 255, 0.1); --glass-hi: rgba(255, 255, 255, 0.18); color: var(--on-glass);
+}
 .widget.s { width: 164px; height: 164px; }
 .widget.m { width: 340px; height: 164px; }
 .widget.l { width: 340px; height: 340px; }
@@ -512,9 +526,9 @@
 #launcher {
   position: absolute; left: 50%; top: 16vh; width: 560px; max-width: calc(100vw - 32px); height: min(480px, 70vh);
   transform: translateX(-50%); border-radius: 30px; display: flex; flex-direction: column; color: var(--on-glass);
-  --glass-a: 0.42; animation: lcIn 0.46s var(--snappy), fadeIn 0.14s ease-out;
+  --glass-a0: 0.42; animation: lcIn 0.46s var(--snappy), fadeIn 0.14s ease-out;
 }
-:root[data-theme='dark'] #launcher { --glass-a: 0.45; }
+:root[data-theme='dark'] #launcher { --glass-a0: 0.45; }
 #launcher.closing { animation: lcOut 0.17s var(--exit) forwards; }
 @keyframes lcIn { from { transform: translateX(-50%) translateY(-12px) scale(0.9); } }
 @keyframes lcOut { to { opacity: 0; transform: translateX(-50%) scale(0.95); } }
@@ -1386,11 +1400,11 @@
 
 /* Control Center over something bright / dark (controlcenter.js asks what's behind it as it opens): its text and
    glass switch so they stay readable — dark text on whiter glass over a white window, light on darker over black */
-.cc.cc-on-light { --on-glass: rgba(0, 0, 0, 0.88); --on-glass-2: rgba(0, 0, 0, 0.55); --glass-rgb: 255, 255, 255; --glass-a: 0.5; color: var(--on-glass); }
+.cc.cc-on-light { --on-glass: rgba(0, 0, 0, 0.88); --on-glass-2: rgba(0, 0, 0, 0.55); --glass-rgb: 255, 255, 255; --glass-a0: 0.5; color: var(--on-glass); }
 .cc.cc-on-light .cc-slider .track { background: rgba(0, 0, 0, 0.16); }
 .cc.cc-on-light .cc-slider .fill { background: rgba(0, 0, 0, 0.62); box-shadow: none; }
 .cc.cc-on-light .cc-mod { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12), inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
-.cc.cc-on-dark { --on-glass: rgba(255, 255, 255, 0.94); --on-glass-2: rgba(255, 255, 255, 0.6); --glass-rgb: 28, 28, 32; --glass-a: 0.45; color: var(--on-glass); }
+.cc.cc-on-dark { --on-glass: rgba(255, 255, 255, 0.94); --on-glass-2: rgba(255, 255, 255, 0.6); --glass-rgb: 28, 28, 32; --glass-a0: 0.45; color: var(--on-glass); }
 .cc.cc-on-dark .cc-slider .track { background: rgba(255, 255, 255, 0.2); }
 
 /* ---------------------------------------------------------------- addons' widgets and menu bar items (addonsui.js) */

@@ -380,18 +380,33 @@ async function brightness() {
   return pct ? Number(pct.replace('%', '')) : null;
 }
 
+// A cable plugged in and up, read from the kernel: works without NetworkManager too (dhcpcd, systemd-networkd, connman…).
+// Physical interfaces only (they have a device link: not lo, docker0, bridges, VPN tunnels), and not Wi-Fi cards.
+function wiredUp() {
+  try {
+    return fs.readdirSync('/sys/class/net').some((n) => {
+      const d = `/sys/class/net/${n}`;
+      if (!fs.existsSync(`${d}/device`) || fs.existsSync(`${d}/wireless`) || fs.existsSync(`${d}/phy80211`)) return false;
+      const read = (f) => { try { return fs.readFileSync(`${d}/${f}`, 'utf8').trim(); } catch { return ''; } };
+      return read('type') === '1' && read('carrier') === '1' && read('operstate') === 'up';
+    });
+  } catch { return false; }
+}
+
 async function wifi() {
-  if (!which('nmcli')) return null;
+  const wired = wiredUp();
+  if (!which('nmcli')) return wired ? { enabled: false, ssid: null, wired } : null;
   const radio = await run('nmcli', ['-t', 'radio', 'wifi']);
   const enabled = radio.out.trim() === 'enabled';
   const con = await run('nmcli', ['-t', '-f', 'TYPE,STATE,CONNECTION', 'device']);
-  let ssid = null, wired = false;
+  let ssid = null, nmWired = false;
   for (const line of con.out.split('\n')) {
     const [type, state, ...name] = line.split(':');
-    if (state === 'connected' && type === 'wifi') ssid = name.join(':');
-    if (state === 'connected' && type === 'ethernet') wired = true;
+    // "connected (externally)" too: an interface NetworkManager sees but something else set up
+    if (state?.startsWith('connected') && type === 'wifi') ssid = name.join(':');
+    if (state?.startsWith('connected') && type === 'ethernet') nmWired = true;
   }
-  return { enabled, ssid, wired };
+  return { enabled, ssid, wired: wired || nmWired };
 }
 
 async function wifiList() {

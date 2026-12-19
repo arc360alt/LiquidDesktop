@@ -10,6 +10,7 @@ import { customWidgets, validate, saveCustom, deleteCustom, toFile } from './cus
 import { shell } from './shell.js';
 import { fileUrl } from './util.js';
 import { layer } from './layer.js';
+import { attachLens } from './theme.js';
 import { sendToPhoneItem } from './phone.js';
 
 let iconsEl, places, lastSig = '', renderGen = 0;
@@ -105,6 +106,8 @@ function renderWidgets() {
     if (!widgetDef(w.type)) continue;
     const el = buildWidget(w.type, 'desk:' + w.id);
     el.classList.add('desk-widget');
+    // the same glass as Control Center: the wallpaper bent at the edge (a custom widget can have its own background)
+    if (el.classList.contains('glass')) attachLens(el, { strength: 40, edge: 22, blur: 'var(--widget-blur)' });
     el.style.left = w.x + 'px'; el.style.top = w.y + 'px';
     el.append(h('button.remove', { onclick: (e) => { e.stopPropagation(); store.set('widgets', store.get('widgets').filter((x) => x.id !== w.id)); } }, '−'));
     el.addEventListener('mousedown', (e) => {

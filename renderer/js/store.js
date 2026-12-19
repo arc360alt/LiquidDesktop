@@ -8,6 +8,8 @@ export const defaults = {
   glass: 'clear',           // clear | tinted
   refraction: true,         // SVG lens refraction on glass edges
   reduceTransparency: false,
+  glassTransparency: 50,    // 0 (solid) … 50 (the default) … 100 (clearest): Control Center, Dock, menus, widgets
+  windowTransparency: 50,   // the same for windows (their body, content area and sidebar)
   iconStyle: 'default',     // default | dark | clear | tinted
   uniformIcons: true,       // put Linux app icons on a squircle like the rest
   wallpaper: 'peaks',

@@ -107,7 +107,7 @@ body.resizing-win, body.resizing-win * { cursor: inherit; }
 .f-item.drop .fi { background: rgba(var(--accent-rgb), 0.3); box-shadow: 0 0 0 2px var(--accent); }
 .f-item.cut { opacity: 0.4; }
 .files-list { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.files-list th { text-align: left; font-weight: 500; color: var(--text-2); font-size: 11.5px; padding: 4px 8px; position: sticky; top: -2px; background: var(--win-content); border-bottom: 0.5px solid var(--separator); }
+.files-list th { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); text-align: left; font-weight: 500; color: var(--text-2); font-size: 11.5px; padding: 4px 8px; position: sticky; top: -2px; background: var(--win-content); border-bottom: 0.5px solid var(--separator); }
 .files-list td { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
 .files-list tr:nth-child(even) td { background: rgba(128, 128, 128, 0.05); }
 .files-list tr.sel td { background: var(--accent); color: #fff; }
@@ -255,7 +255,7 @@ body.resizing-win, body.resizing-win * { cursor: inherit; }
 .mon { flex: 1; display: flex; flex-direction: column; padding-top: 52px; background: var(--win-content); min-width: 0; }
 .mon-table-wrap { flex: 1; overflow: auto; }
 .mon table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-.mon th { position: sticky; top: 0; background: var(--win-content); text-align: left; padding: 6px 10px; font-weight: 500; color: var(--text-2); font-size: 11.5px; border-bottom: 0.5px solid var(--separator); }
+.mon th { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); position: sticky; top: 0; background: var(--win-content); text-align: left; padding: 6px 10px; font-weight: 500; color: var(--text-2); font-size: 11.5px; border-bottom: 0.5px solid var(--separator); }
 .mon th.num, .mon td.num { text-align: right; }
 .mon td { padding: 3px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
 .mon tr:nth-child(even) td { background: rgba(128, 128, 128, 0.05); }
@@ -330,21 +330,22 @@ body.mission-open #spaces { z-index: 7550; }
 #menubar:not(.autohidden) { transform: none; }
 .pathbar span svg { width: 14px; height: 14px; }
 
-/* ---------------------------------------------------------------- window materials (macOS 26)
-   As on a Mac: the content area is solid, and the glass is the floating sidebar, which shows the desktop blurred
-   behind the window. Windows without a sidebar are nearly solid. In a session the compositor does the blur behind
-   each app window. (Reduce Transparency, Increase Contrast and software rendering keep everything solid.) */
+/* ---------------------------------------------------------------- window materials
+   Windows are the same glass as Control Center: the desktop shows through, blurred (in a session the compositor
+   blurs and bends it behind each app window). The content area adds a little frost so text stays readable, the
+   floating sidebar a little more. Settings › Appearance › Glass transparency moves all of it; Reduce Transparency,
+   Increase Contrast and software rendering keep everything solid. */
 .win { background: rgba(var(--win-rgb), var(--win-alpha)); -webkit-backdrop-filter: blur(40px) saturate(1.9); backdrop-filter: blur(40px) saturate(1.9); }
-.win .main-pane { background: var(--win-bg); }
-:root:not([data-reduce-transparency='true']):not([data-increase-contrast='true']):not([data-render='software']) .win:has(> .win-body > .sidebar) { background: rgba(var(--win-rgb), 0.2); }
-.win .sidebar { background: rgba(var(--sidebar-rgb), 0.22); backdrop-filter: none; }
+.win .main-pane { background: var(--win-content); }
+.win .sidebar { background: rgba(var(--sidebar-rgb), var(--sidebar-a)); backdrop-filter: none; }
 .settings-pane { background: transparent; }
 :root[data-layer='app'] .win { -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root[data-reduce-transparency='true'] .win .main-pane { background: var(--win-bg); }
 
 /* About This Computer: a slab of Liquid Glass — the desktop behind it blurred and bent at its edge (the compositor) */
-.win.about-win { --win-alpha: 0.55; }
-:root:not([data-reduce-transparency='true']):not([data-increase-contrast='true']):not([data-render='software']) .win.about-win { --win-alpha: 0.16; }
+.win.about-win { --win-alpha0: 0.55; }
+:root:not([data-reduce-transparency='true']):not([data-increase-contrast='true']):not([data-render='software']) .win.about-win { --win-alpha0: 0.4; }
+:root[data-theme='dark']:not([data-reduce-transparency='true']):not([data-increase-contrast='true']):not([data-render='software']) .win.about-win { --win-alpha0: 0.16; }
 .win.about-win .about-box { padding-bottom: 26px; }
 .win.about-win .about-box .btn { background: rgba(var(--glass-rgb), 0.55); }
 

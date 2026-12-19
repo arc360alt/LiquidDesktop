@@ -341,7 +341,8 @@ export function initMenubar() {
   addEventListener('resize', applyBackground);
   applyBackground();
   bus.on('status', renderStatus);
-  bus.on('wallpaper-luma', (l) => bar.classList.toggle('dark-text', l > 0.68));
+  // a dead band around the threshold, so a wallpaper that sits near it doesn't make the text flicker between the two
+  bus.on('wallpaper-luma', (l) => bar.classList.toggle('dark-text', bar.classList.contains('dark-text') ? l > 0.6 : l > 0.68));
   store.on('change', (k) => { if (['clock24', 'showSeconds'].includes(k)) tick(); if (k === 'showBatteryPct' || k === 'showBattery') renderStatus(); });
 }
 

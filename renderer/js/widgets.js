@@ -10,6 +10,7 @@ import { wm } from './wm.js';
 import { readTemps, fmtTemp, level, COLOR, SHORT, mainParts, gaugeSvg, describePart, THERMO, unitItems } from './temps.js';
 import { mainPhone, onPhone, phoneReady, phoneState, deviceIcon, signalBars, batteryRing, PHONE_ICONS, phoneAct, has, phoneFor, canText, phoneContacts, contactFor, displayName, avatar, shortTime, isUnread } from './phone.js';
 import { HA_WIDGETS, HA_SIZE_GROUPS } from './hawidgets.js';
+import { mainPods, onPods, podIcon, podParts, podRing, podLevel, MODES, POD_ICONS } from './airpods.js';
 
 const timers = new WeakMap();
 const every = (el, ms, fn) => { fn(); const t = setInterval(() => { if (!el.isConnected) return clearInterval(t); fn(); }, ms); };
@@ -207,6 +208,9 @@ Object.assign(WIDGETS, {
     let last = '';
     // a phone's battery changes come from KDE Connect: look again then (only when the phone's numbers changed)
     onPhone(el, (st) => { const k = JSON.stringify(st.devices.map((d) => d.battery)); if (k !== last) { last = k; refresh(); } });
+    // AirPods' batteries come from main/airpods.js: look again when they change
+    let lastPods = '';
+    onPods(el, (l) => { const k = JSON.stringify(l.map((p) => [p.connected, p.battery])); if (k !== lastPods) { lastPods = k; refresh(); } });
     const refresh = () => load();
     const load = async () => {
       const list = await api.sys.batteries?.().catch(() => []) || [];
@@ -214,17 +218,21 @@ Object.assign(WIDGETS, {
       pad.append(label('Batteries'));
       if (!list.length) { pad.append(h('div', { style: { fontSize: '12px', opacity: 0.7, marginTop: '30px' } }, 'No batteries found')); return; }
       const row = h('div.w-batts-row');
+      // (AirPods are three batteries: with a phone and a computer too, there's room for four)
       for (const b of list.slice(0, 4)) {
         const col = b.charging ? '#30d158' : b.percent <= 20 ? '#ff453a' : '#30d158';
         row.append(h('div.w-batts-item', { title: `${b.name} — ${b.percent}%${b.charging ? ' (charging)' : ''}` },
           h('div.w-batt', { html: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="rgba(128,128,128,.25)" stroke-width="3.5"/><circle cx="18" cy="18" r="15" fill="none" stroke="${col}" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="${(94.25 * (1 - b.percent / 100)).toFixed(1)}" transform="rotate(-90 18 18)"/></svg>` },
-            h('span', { html: b.charging ? sym.bolt : ICON[b.kind] || sym.battery })),
+            h('span', { html: b.charging ? sym.bolt : b.kind?.startsWith('airpods-') ? podIcon({ look: b.look }, { left: 'left', right: 'right', case: 'case' }[b.kind.slice(8)]) : ICON[b.kind] || sym.battery })),
           h('b', b.percent + '%'), h('small', b.name)));
       }
       pad.append(row);
     };
     every(el, 30_000, load);
   } },
+  // AirPods: each AirPod's and the case's battery around their picture (and the listening mode, at the bigger size)
+  airpods: { name: 'AirPods', cat: 'system', size: 's', build: (el) => podsWidget(el, 's') },
+  airpodsm: { name: 'AirPods', cat: 'system', size: 'm', build: (el) => podsWidget(el, 'm') },
   activity: { name: 'Activity', cat: 'system', size: 'm', build(el) {
     const cv = h('canvas.w-graph');
     const vals = h('div.w-act-vals');
@@ -530,10 +538,44 @@ Object.assign(WIDGETS, HA_WIDGETS);
 WIDGETS.messageswl = { ...WIDGETS.messagesw, size: 'l', hidden: true };
 WIDGETS.phonenotifsl = { ...WIDGETS.phonenotifs, size: 'l', hidden: true };
 
+function podsWidget(el, size) {
+  const pad = h('div.w-pad.w-pods.w-pods-' + size);
+  el.append(pad);
+  el.addEventListener('dblclick', () => import('./shell.js').then((m) => m.shell.openSettings('airpods')));
+  let key = '';
+  const draw = () => {
+    const p = mainPods(), parts = podParts(p);
+    const k = JSON.stringify(p && [p.name, p.look, parts, p.mode, p.connected]);
+    if (k === key) return;
+    key = k;
+    pad.replaceChildren();
+    if (!p) {
+      pad.append(label('AirPods'), h('div.w-pods-none', h('span', { html: POD_ICONS.pro }), h('small', 'Not Connected')));
+      return;
+    }
+    const m = MODES.find((x) => x.v === p.mode);
+    if (size === 's') {
+      // the AirPods together (the emptier one) and the case, like the iPhone's Batteries widget
+      const buds = parts.filter((x) => x.key !== 'case'), cs = parts.find((x) => x.key === 'case');
+      const pair = buds.length ? { key: buds.length > 1 ? 'pair' : buds[0].key, level: podLevel(p), charging: buds.every((x) => x.charging) } : null;
+      pad.append(h('div.w-pods-name', p.name),
+        h('div.w-pods-rings', ...(pair ? [h('div.w-pods-item', podRing({ ...p }, pair.key === 'pair' ? { ...pair, key: 'single' } : pair, 56), h('b', pair.level + '%'))] : []),
+          ...(cs ? [h('div.w-pods-item', podRing(p, cs, 56), h('b', cs.level + '%'))] : [])),
+        ...(parts.length ? [] : [h('small.w-pods-wait', 'Connected')]));
+    } else {
+      pad.append(h('div.w-pods-top', h('div.w-pods-name', p.name), ...(m ? [h('div.w-pods-mode', h('span', { html: m.icon }), m.name)] : [])),
+        h('div.w-pods-rings', ...parts.map((x) => h('div.w-pods-item', podRing(p, x, 60), h('b', x.level + '%'), h('small', x.key === 'single' ? '' : x.key === 'case' ? 'Case' : x.key === 'left' ? 'Left' : 'Right')))),
+        ...(parts.length ? [] : [h('small.w-pods-wait', 'Connected')]));
+    }
+  };
+  onPods(el, draw);
+  draw();
+}
+
 export const CATEGORIES = [['all', 'All Widgets'], ['clock', 'Clock & Calendar'], ['weather', 'Weather'], ['system', 'System'], ['productivity', 'Productivity'], ['media', 'Media'], ['phone', 'Phone'], ['home', 'Home'], ['addons', 'Addons'], ['mine', 'My Widgets']];
 export const SIZE_PX = { s: [164, 164], m: [340, 164], l: [340, 340] };
 // Widgets that are one widget at two sizes: the gallery shows the small one; right-click › Size switches
-export const SIZE_GROUPS = [{ s: 'battery', m: 'batteries' }, { s: 'weather', m: 'forecast' }, { s: 'clock', m: 'worldclock' }, { s: 'calendar', m: 'upcoming' }, { s: 'system', m: 'activity' }, { s: 'phone', m: 'phonemedium' }, { m: 'phonenotifs', l: 'phonenotifsl' }, { m: 'messagesw', l: 'messageswl' }, { s: 'reminders', m: 'remindersm', l: 'remindersl' }, { s: 'screentime', m: 'screentimem' }, { s: 'temperature', m: 'temperaturem' }, ...HA_SIZE_GROUPS];
+export const SIZE_GROUPS = [{ s: 'battery', m: 'batteries' }, { s: 'airpods', m: 'airpodsm' }, { s: 'weather', m: 'forecast' }, { s: 'clock', m: 'worldclock' }, { s: 'calendar', m: 'upcoming' }, { s: 'system', m: 'activity' }, { s: 'phone', m: 'phonemedium' }, { m: 'phonenotifs', l: 'phonenotifsl' }, { m: 'messagesw', l: 'messageswl' }, { s: 'reminders', m: 'remindersm', l: 'remindersl' }, { s: 'screentime', m: 'screentimem' }, { s: 'temperature', m: 'temperaturem' }, ...HA_SIZE_GROUPS];
 export const sizeGroup = (type) => SIZE_GROUPS.find((g) => g.s === type || g.m === type || g.l === type);
 /** A widget the galleries leave out: the bigger size of one shown at its smallest (or a hidden one). */
 export const isOtherSize = (type) => { const g = sizeGroup(type); return !!WIDGETS[type]?.hidden || (!!g && type !== (g.s || g.m)); };

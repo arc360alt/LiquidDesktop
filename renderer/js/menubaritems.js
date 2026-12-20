@@ -10,9 +10,11 @@ import { api } from './sys.js';
 import { showMenu } from './menus.js';
 import { wm } from './wm.js';
 import { HA_ITEMS } from './hawidgets.js';
+import { POD_ICONS, mainPods, onPods, podIcon, podLevel, podSummary } from './airpods.js';
 import { THERMO, readTemps, fmtTemp, level, describePart, unitItems, partKey, shortName, gaugeSensors, setGaugeSensor, resolveGauges } from './temps.js';
 
-export const DEFAULT_ITEMS = ['tray', 'battery', 'wifi', 'spotlight', 'cc', 'clock'];
+// (AirPods only show while some are connected)
+export const DEFAULT_ITEMS = ['tray', 'airpods', 'battery', 'wifi', 'spotlight', 'cc', 'clock'];
 export const menubarOrder = () => { const l = store.get('menubarItems'); return Array.isArray(l) && l.length ? l.filter((id) => itemDef(id)) : DEFAULT_ITEMS; };
 // An item that can be added more than once (multi) has copies "id#2", "id#3"…, each with its own settings.
 /** The definition behind a menu bar id (a copy's is its original's). */
@@ -59,6 +61,25 @@ export const ITEMS = {
   cc: { name: 'Control Center', icon: sym.controls, own: true, fixed: true },
   clock: { name: 'Clock', icon: sym.clock, own: true, fixed: true },
 
+  // AirPods (and Beats): there while they're connected, with the emptier AirPod's battery; click for their menu
+  // (batteries, listening mode, Conversation Awareness — like the Mac's)
+  airpods: { name: 'AirPods', icon: POD_ICONS.pro, build: (c) => {
+    const el = h('div.mb-item.mb-pods', { title: 'AirPods' });
+    el.addEventListener('click', (e) => { e.stopPropagation(); c.shell.toggleControlCenter('airpods', { anchor: el }); });
+    const draw = () => {
+      const p = mainPods();
+      el.classList.toggle('mb-none', !p);
+      if (!p) { el.replaceChildren(h('span', { html: POD_ICONS.pro })); el.title = 'AirPods — none connected'; return; }
+      const lv = podLevel(p);
+      el.replaceChildren(h('span', { html: podIcon(p) }), ...(lv != null && store.get('podsMenubarPct') !== false ? [h('small', `${lv}%`)] : []));
+      el.classList.toggle('mb-warm', lv != null && lv <= 20);
+      el.title = p.name + (podSummary(p) ? ' — ' + podSummary(p) : '');
+    };
+    onPods(el, draw);
+    store.on('change:podsMenubarPct', () => { if (document.contains(el)) draw(); });
+    draw();
+    return el;
+  } },
   bluetooth: { name: 'Bluetooth', icon: sym.bluetooth, build: (c) => {
     const el = item(sym.bluetooth, 'Bluetooth', () => c.shell.toggleControlCenter('bluetooth'));
     return live(el, () => { const on = !!status.s.bluetooth?.powered; el.classList.toggle('mb-dim', !on); el.title = `Bluetooth: ${on ? 'On' : 'Off'}`; });
@@ -282,12 +303,22 @@ export const ITEMS = {
 Object.assign(ITEMS, HA_ITEMS);
 // each item's category in the gallery, and what it does (where it doesn't say already)
 for (const [cat, list] of Object.entries({
-  status: { tray: 0, battery: 'How much charge is left, and whether it’s charging', wifi: 'The network you’re on; click for Wi-Fi', bluetooth: 'Whether Bluetooth is on; click for devices', sound: 'The volume — scroll on it to change it', vpn: 'Whether a VPN is connected; click to connect one', phone: 'Your paired phone and its battery', user: 'Your name, with Lock Screen and Log Out' },
+  status: { tray: 0, airpods: 'Your AirPods’ batteries and listening mode, while they’re connected', battery: 'How much charge is left, and whether it’s charging', wifi: 'The network you’re on; click for Wi-Fi', bluetooth: 'Whether Bluetooth is on; click for devices', sound: 'The volume — scroll on it to change it', vpn: 'Whether a VPN is connected; click to connect one', phone: 'Your paired phone and its battery', user: 'Your name, with Lock Screen and Log Out' },
   monitor: { cpu: 'How busy the processor is', memory: 'How much memory is in use', temperature: 0, screentime: 'How long you’ve used the computer today' },
   controls: { spotlight: 'Search your apps, files and more', display: 'Brightness and Night Shift', focus: 'Turn Do Not Disturb on and off', darkmode: 'Switch between light and dark', nightshift: 'Warmer colours, easier on the eyes at night', lowpower: 'Turn Low Power Mode on and off', clipboard: 'What you’ve copied lately', screenshot: 'Take a screenshot or record the screen', mission: 'See all your windows and Spaces', lock: 'Lock the screen' },
   home: { homeassistant: 0, hasensor: 0 },
   info: { nowplaying: 'The song that’s playing', weather: 'The temperature outside and the sky', reminders: 'How many reminders are due today' },
 })) for (const [id, about] of Object.entries(list)) if (ITEMS[id]) { ITEMS[id].cat = cat; if (about && !ITEMS[id].about) ITEMS[id].about = about; }
+
+// AirPods came after you'd arranged your menu bar: added once, before the battery (take it out again any time)
+if (!store.get('podsAdded')) {
+  const l = store.get('menubarItems');
+  if (Array.isArray(l) && l.length && !l.includes('airpods')) {
+    const at = ['battery', 'wifi', 'spotlight', 'cc', 'clock'].map((x) => l.indexOf(x)).find((i) => i >= 0) ?? l.length;
+    store.set('menubarItems', [...l.slice(0, at), 'airpods', ...l.slice(at)]);
+  }
+  store.set('podsAdded', true);
+}
 
 /* ------------------------------------------------------------------ editing */
 // Edit Menu Bar (like Control Center's and the desktop's widget galleries): the menu bar's items jiggle and can be

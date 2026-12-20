@@ -325,7 +325,11 @@ async function batteries() {
   const list = await localBatteries();
   let phones = [];
   try { phones = require('./kdeconnect').batteries(); } catch { /* no KDE Connect */ }
-  return [...list, ...phones];
+  // AirPods: each AirPod and the case (main/airpods.js) instead of the one number UPower has for them
+  let pods = [];
+  try { pods = require('./airpods').batteries(); } catch { /* none */ }
+  const podNames = new Set(pods.length ? [...require('./airpods').names()] : []);
+  return [...list.filter((b) => !podNames.has(b.name)), ...pods, ...phones];
 }
 async function localBatteries() {
   const out = [];

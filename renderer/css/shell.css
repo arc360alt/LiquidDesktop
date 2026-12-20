@@ -1425,3 +1425,78 @@
 .w-addon-btns button { all: unset; flex: 1; text-align: center; padding: 5px 6px; border-radius: 8px; font-size: 11.5px; font-weight: 600; background: rgba(128, 128, 128, 0.2); cursor: var(--cur-pointer, pointer); }
 .w-addon-none { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; text-align: center; opacity: 0.7; }
 .w-addon-none span { width: 26px; height: 26px; display: flex; }
+
+/* ---------------------------------------------------------------- AirPods (renderer/js/airpods.js) */
+/* menu bar: their picture and the emptier AirPod's battery; not there while none are connected */
+#mb-status > .mb-pods.mb-none { display: none; }
+.mb-pods { display: flex; align-items: center; gap: 4px; }
+.mb-pods span { width: 16px; height: 16px; display: flex; }
+.mb-pods span svg { width: 100%; height: 100%; }
+.mb-pods small { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+/* Control Center: the module (name, batteries; the round button switches mode) */
+.cc-pods { cursor: default; }
+.cc-pods .circ, .cc-pods-head .circ { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(128, 128, 128, 0.28); flex: none; }
+.cc-pods.on .circ { background: var(--accent); color: #fff; }
+.cc-pods .circ svg { width: 20px; height: 20px; }
+.cc-pods .t { font-size: 12.5px; line-height: 1.25; min-width: 0; }
+.cc-pods .t b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.cc-pods .t small { display: block; color: var(--on-glass-2); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.cc-pods-mode svg { width: 18px; height: 18px; }
+/* its menu (the Mac's AirPods menu: batteries, listening modes with a check mark, Conversation Awareness) */
+.cc.cc-anchored { transform-origin: top center; }
+.cc.cc-anchored.cc-tahoe { animation: ccAnchorIn 0.42s var(--snappy), fadeIn 0.12s ease-out; }
+@keyframes ccAnchorIn { from { transform: scale(0.9) translateY(-6px); } }
+.cc-pods-detail h3 { font-size: 15px; }
+.cc-pods-head { align-items: center; padding: 6px 8px; }
+.cc-pods-head .circ svg { width: 20px; height: 20px; }
+.cc-pods-head .spacer { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cc-pods-head b { font-weight: 500; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-pods-head small { opacity: 0.6; font-size: 11.5px; }
+.cc-pods-batts { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--on-glass-2); font-variant-numeric: tabular-nums; }
+.cc-pods-batt { display: inline-flex; align-items: center; gap: 3px; }
+.cc-pods-batt i { display: inline-flex; width: 13px; height: 13px; }
+.cc-pods-batt i svg { width: 100%; height: 100%; }
+.cc-pods-batt .cc-pods-glyph { width: 20px; height: 10px; }
+.cc-pick-row .cc-check { width: 16px; display: inline-flex; justify-content: center; flex: none; }
+.cc-pick-row .cc-check svg { width: 13px; height: 13px; }
+.cc-pods-ic { width: 20px; height: 20px; display: inline-flex; opacity: 0.85; flex: none; }
+.cc-pods-ic svg { width: 100%; height: 100%; }
+.cc-pick-row.on { font-weight: 500; }
+.cc-pods-adapt { padding: 2px 8px 8px 50px; }
+.cc-pods-adapt .cc-slider .lo svg, .cc-pods-adapt .cc-slider .hi svg { width: 15px; height: 15px; }
+/* the card that comes down when they connect */
+.pods-card {
+  position: fixed; top: calc(var(--menubar-h) + 10px); left: 50%; transform: translateX(-50%); z-index: 16000; pointer-events: none;
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 14px; row-gap: 10px; align-items: center;
+  padding: 16px 20px; border-radius: 28px; min-width: 300px; color: var(--on-glass);
+  background: rgba(var(--glass-rgb), var(--glass-a)); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.25), inset 0 0.5px 0 var(--glass-hi);
+  animation: podsCardIn 0.5s var(--spring);
+}
+.pods-card.closing { animation: podsCardOut 0.3s var(--exit) forwards; }
+@keyframes podsCardIn { from { transform: translateX(-50%) translateY(-30px) scale(0.92); opacity: 0; } }
+@keyframes podsCardOut { to { transform: translateX(-50%) translateY(-24px) scale(0.95); opacity: 0; } }
+.pods-card-art { width: 46px; height: 46px; display: flex; }
+.pods-card-art svg { width: 100%; height: 100%; }
+.pods-card-t b { display: block; font-size: 15px; font-weight: 600; }
+.pods-card-t small { color: var(--on-glass-2); font-size: 12px; }
+.pods-card-parts { grid-column: 1 / -1; display: flex; justify-content: space-around; gap: 16px; }
+.pods-card-part { display: flex; flex-direction: column; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.pods-card-part small { font-size: 12px; font-weight: 600; }
+/* a part's battery as a ring around its picture (widgets, the card, Settings) */
+.pod-ring { position: relative; flex: none; }
+.pod-ring > svg { width: 100%; height: 100%; display: block; }
+.pod-ring > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.pod-ring > span svg { width: 46%; height: 46%; }
+/* the widget */
+.w-pods { gap: 6px; }
+.w-pods-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-pods-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.w-pods-mode { display: flex; align-items: center; gap: 4px; font-size: 11.5px; opacity: 0.75; white-space: nowrap; }
+.w-pods-mode span { width: 15px; height: 15px; display: flex; }
+.w-pods-rings { flex: 1; display: flex; justify-content: space-around; align-items: center; }
+.w-pods-item { display: flex; flex-direction: column; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.w-pods-item b { font-size: 13px; }
+.w-pods-item small { font-size: 10.5px; opacity: 0.7; }
+.w-pods-none { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; opacity: 0.6; }
+.w-pods-none span { width: 44px; height: 44px; display: flex; }
+.w-pods-wait { text-align: center; opacity: 0.6; }

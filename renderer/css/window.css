@@ -2525,3 +2525,25 @@ textarea.ad-md, textarea.ad-reason { border-radius: 10px; padding: 10px 12px; he
 .f-admin-wait p { max-width: 340px; margin: 0 0 8px; }
 .f-admin-icon { width: 44px; height: 44px; color: #ff453a; }
 .f-admin-icon svg { width: 100%; height: 100%; }
+
+/* ---------------------------------------------------------------- Settings › AirPods */
+.pods-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 0 18px; }
+.pods-hero-art { width: 92px; height: 92px; display: flex; color: var(--text); opacity: 0.92; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.18)); }
+.pods-hero-art svg { width: 100%; height: 100%; }
+.pods-hero h2 { margin: 10px 0 2px; font-size: 20px; }
+.pods-hero p { margin: 0; font-size: 12.5px; }
+.pods-hero-batts { display: flex; gap: 26px; margin-top: 16px; }
+.pods-hero-batt { display: flex; flex-direction: column; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.pods-hero-batt small { font-size: 11px; opacity: 0.65; }
+.pods-modes button { display: inline-flex; align-items: center; gap: 5px; }
+.pods-modes button span { width: 15px; height: 15px; display: inline-flex; }
+.pods-modes button span svg { width: 100%; height: 100%; }
+.pods-range { display: flex; align-items: center; gap: 8px; width: 280px; }
+.pods-range small { font-size: 11px; opacity: 0.6; white-space: nowrap; }
+.pods-range .slider { flex: 1; }
+.pods-pick { margin: 0 auto 10px; display: flex; width: max-content; }
+.pods-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 14px 0 6px; }
+.pod-ring { position: relative; flex: none; }
+.pod-ring > svg { width: 100%; height: 100%; display: block; }
+.pod-ring > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.pod-ring > span svg { width: 46%; height: 46%; }

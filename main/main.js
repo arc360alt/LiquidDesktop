@@ -114,6 +114,7 @@ app.whenReady().then(async () => {
   require('./notifications').register({ resolveIcon: require('./system').resolveIcon });
   require('./tray').register({ resolveIcon: require('./system').resolveIcon });
   require('./bluetooth').register();
+  require('./airpods').register();   // AirPods & Beats: batteries, listening modes, settings
   require('./kdeconnect').register();
   require('./audio').register(require('electron').ipcMain);
   // a page saved settings (renderer/js/store.js saveSoon): write every page's localStorage to disk now, so a

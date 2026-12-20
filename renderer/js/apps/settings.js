@@ -11,6 +11,7 @@ import { prompt, confirmDialog, alertDialog } from '../menus.js';
 import { bus } from '../util.js';
 import { isSession } from '../layer.js';
 import { DEV_ICONS, btIcon, onBluetooth, onPairingCode } from '../devices.js';
+import { POD_ICONS, podsList, onPods, mainPods, podIcon } from '../airpods.js';
 import { PHONE_ICONS, phoneState, refreshPhone, onPhone, deviceIcon, signalBars, phoneAct, sendFiles, browsePhone, pairText } from '../phone.js';
 
 const ACCENTS = [['Multicolor', '#0a84ff'], ['Blue', '#007aff'], ['Purple', '#af52de'], ['Pink', '#ff2d55'], ['Red', '#ff3b30'], ['Orange', '#ff9500'], ['Yellow', '#ffcc00'], ['Green', '#34c759'], ['Graphite', '#8e8e93']];
@@ -19,6 +20,7 @@ const PANES = [
   ['general', 'General', '#8e8e93', sym.gear], ['defaults', 'Default Apps', '#30b0c7', sym.check], ['appearance', 'Appearance', '#1c1c1e', sym.contrast], ['wallpaper', 'Wallpaper', '#32ade6', sym.photo],
   ['dock', 'Desktop & Dock', '#1c1c1e', sym.dock], ['menubar', 'Menu Bar', '#0a84ff', sym.controls], ['display', 'Displays', '#0a84ff', sym.display],
   ['energy', 'Battery', '#34c759', sym.bolt], ['sound', 'Sound', '#ff2d55', sym.speaker], ['network', 'Wi-Fi', '#0a84ff', sym.wifi], ['vpn', 'VPN', '#0a84ff', sym.vpn], ['bluetooth', 'Bluetooth', '#0a84ff', sym.bluetooth],
+  ['airpods', 'AirPods', '#8e8e93', POD_ICONS.pro],
   ['phone', 'Phone', '#30d158', PHONE_ICONS.phone],
   ['homeassistant', 'Home Assistant', '#18bcf2', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 10.5V20a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-9.5z"/><circle cx="12" cy="13" r="2"/><path d="M12 15v6M12 13l-3-2.5M12 13l3-2.5"/></svg>'],
   ['notifications', 'Notifications', '#ff3b30', sym.bell], ['focus', 'Focus', '#5e5ce6', sym.moon], ['screentime', 'Screen Time', '#5e5ce6', sym.hourglass], ['lock', 'Lock Screen', '#1c1c1e', sym.lock],
@@ -114,6 +116,7 @@ const render = {
   accessibility: () => import('./settings-accessibility.js').then((m) => m.accessibilityPane(paneCtx())),
   timemachine: () => import('./settings-timemachine.js').then((m) => m.timeMachinePane(paneCtx())),
   homeassistant: () => import('./settings-homeassistant.js').then((m) => m.homeAssistantPane(paneCtx())),
+  airpods: () => import('./settings-airpods.js').then((m) => m.airpodsPane(paneCtx())),
   async general() {
     const i = await api.sys.info().catch(() => ({}));
     return [
@@ -1370,11 +1373,14 @@ function bluetoothPane(first) {
     const btn = d.paired
       ? h('button.btn', { disabled: working, onclick: () => act(d, () => api.bt.connect(d.path, !d.connected)) }, d.connected ? 'Disconnect' : 'Connect')
       : h('button.btn', { disabled: working, onclick: () => act(d, () => api.bt.pair(d.path)) }, 'Connect');
+    // AirPods and Beats: their own page (listening modes, batteries…)
+    const isPods = podsList().some((p) => p.address === d.address);
+    const podsBtn = isPods ? h('button.btn', { onclick: () => import('../shell.js').then((m) => m.shell.openSettings('airpods')) }, 'Settings…') : null;
     const more = d.paired ? h('button.btn.icon-btn', { title: 'Options', html: sym.ellipsis, onclick: async () => {
       if (await confirmDialog(`Forget “${d.name}”?`, 'It will need to be paired again before it can connect to this computer.', 'Forget Device', { danger: true })) act(d, () => api.bt.forget(d.path));
     } }) : null;
     return h('div.row.bt-dev', h('span.snd-ic' + (d.connected ? '.on' : ''), { html: btIcon(d.icon) }),
-      h('div.label', d.name, sub ? h('small' + (errors.has(d.path) ? '.bt-err' : ''), sub) : null), working ? h('span.spinner') : null, btn, more);
+      h('div.label', d.name, sub ? h('small' + (errors.has(d.path) ? '.bt-err' : ''), sub) : null), working ? h('span.spinner') : null, podsBtn, btn, more);
   }
   function draw() {
     if (!root.isConnected && root.childElementCount) return;
@@ -1575,8 +1581,11 @@ registerApp({
     const drawSidebar = () => {
       const q = search.value.toLowerCase();
       items.innerHTML = '';
-      for (const [id, label0, color, icon] of PANES) {
-        const label = paneLabel(id, label0);
+      for (const [id, label0, color, icon0] of PANES) {
+        // AirPods: in the sidebar while you have some (named after them, as on the Mac)
+        const pods = id === 'airpods' ? mainPods() || podsList()[0] : null;
+        if (id === 'airpods' && !pods && current !== 'airpods') continue;
+        const label = pods ? pods.name : paneLabel(id, label0), icon = pods ? podIcon(pods) : icon0;
         if (q && !label.toLowerCase().includes(q)) continue;
         const el = h('div.sb-item', { 'data-pane': id, onclick: () => show(id) }, h('div.ic.sq', { style: { background: paneColor(color) }, html: icon }), label);
         items.append(el);
@@ -1584,6 +1593,9 @@ registerApp({
       $$('.sb-item', items).forEach((el) => el.classList.toggle('sel', el.dataset.pane === current));
     };
     search.addEventListener('input', drawSidebar);
+    // AirPods connecting or going (or renamed): the sidebar's AirPods entry
+    let podsKey = '';
+    onPods(items, (l) => { const k = JSON.stringify(l.map((p) => [p.address, p.name])); if (k !== podsKey) { podsKey = k; drawSidebar(); } });
     // the sidebar's icons follow the accent color
     const offTint = store.on('change', (k) => { if (k === 'accent' || k === 'tintIcons') drawSidebar(); });
     win.on('close', offTint);
@@ -1593,7 +1605,8 @@ registerApp({
     const show = async (id) => {
       current = id; hist.push(id);
       drawSidebar();
-      const label = paneLabel(id, PANES.find((p) => p[0] === id)?.[1]);
+      const pods = id === 'airpods' ? mainPods() || podsList()[0] : null;
+      const label = pods ? pods.name : paneLabel(id, PANES.find((p) => p[0] === id)?.[1]);
       title.textContent = label; win.setTitle(label);
       const kids = await render[id]();
       if (current !== id) return;

@@ -36,6 +36,12 @@ export const defaults = {
   showSeconds: false,
   showBatteryPct: true,
   showBattery: true,
+  // AirPods (renderer/js/airpods.js): pause the music when one comes out (and play again when it's back), lower the
+  // volume while you talk (Conversation Awareness), the card when they connect, low-battery alerts
+  podsPauseOnRemove: true, podsResume: true, podsDuck: true, podsHud: true, podsLowBattery: true,
+  podsMenubarPct: true,     // the battery next to the AirPods in the menu bar
+  podsCcAdded: false,       // …and the Control Center module
+  podsAdded: false,         // the AirPods menu bar item and Control Center module were added to a customised layout
   hotCorners: { tl: 'none', tr: 'none', bl: 'none', br: 'desktop' },
   requirePassword: true,
   spaces: 2,

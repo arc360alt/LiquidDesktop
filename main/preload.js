@@ -10,7 +10,7 @@ const names = ['sys:info', 'sys:status', 'sys:rendering', 'sys:setRendering', 's
   'fs:home', 'fs:list', 'fs:stat', 'fs:info', 'fs:dirSize', 'fs:chmod', 'adminfs:start', 'adminfs:call', 'adminfs:end', 'fs:read', 'fs:write', 'fs:mkdir', 'fs:newFile', 'fs:rename', 'fs:move', 'fs:copy', 'fs:trash', 'fs:remove', 'fs:emptyTrash',
   'fs:open', 'fs:reveal', 'fs:search', 'fs:exists', 'fs:places', 'apps:list', 'apps:info', 'apps:folders', 'apps:setFolders', 'apps:iconFor', 'apps:byId', 'apps:launch', 'apps:run', 'clip:write', 'clip:read', 'pty:create',
   'shell:toggleFullscreen', 'shell:devtools', 'shell:quit',
-  'bt:state', 'bt:scan', 'bt:pair', 'bt:connect', 'bt:forget', 'bt:power', 'audio:devices', 'audio:setDefault', 'audio:setVolume', 'audio:setMute', 'defaults:list', 'defaults:apply', 'defaults:get', 'apps:openWith', 'wall:list', 'wall:add', 'wall:remove',
+  'pods:state', 'pods:set', 'pods:connect', 'bt:state', 'bt:scan', 'bt:pair', 'bt:connect', 'bt:forget', 'bt:power', 'audio:devices', 'audio:setDefault', 'audio:setVolume', 'audio:setMute', 'defaults:list', 'defaults:apply', 'defaults:get', 'apps:openWith', 'wall:list', 'wall:add', 'wall:remove',
   'android:status', 'android:install', 'android:uninstall', 'android:setOn', 'android:open', 'android:stop', 'android:forceQuit', 'android:playId', 'android:setMultiWindow', 'android:resizeApp', 'android:setArm', 'android:zoomApp', 'android:captions', 'android:hideCaptions', 'android:back', 'drives:list', 'drives:mount', 'drives:eject', 'rec:start', 'rec:stop', 'rec:status', 'rec:folder',
   'kdc:state', 'kdc:act', 'kdc:rename', 'kdc:refresh', 'kdc:setEnabled', 'kdc:settings', 'kdc:setReceiveDir', 'kdc:conversations', 'kdc:conversation', 'kdc:sendText', 'kdc:fetchLatest', 'kdc:attachment', 'kdc:contacts', 'kdc:syncContacts', 'kdc:calls', 'kdc:clearCalls', 'appmenu:layout', 'appmenu:event', 'appmenu:enabled', 'appmenu:setEnabled',
   'cliph:list', 'cliph:use', 'cliph:remove', 'cliph:pin', 'cliph:clear', 'cliph:options', 'sys:idleTime',
@@ -86,6 +86,8 @@ api.mirror.onChanged = (fn) => ipcRenderer.on('mirror:changed', (_e, s) => fn(s)
 api.mirror.watch = () => ipcRenderer.send('mirror:watch');
 api.bt.onChanged = (fn) => ipcRenderer.on('bt:changed', () => fn());
 api.bt.onCode = (fn) => ipcRenderer.on('bt:code', (_e, c) => fn(c));
+api.pods.onChanged = (fn) => ipcRenderer.on('pods:changed', (_e, st) => fn(st));
+api.pods.onSpeaking = (fn) => ipcRenderer.on('pods:speaking', (_e, address, level) => fn(address, level));
 api.android.onProgress = (fn) => ipcRenderer.on('android:progress', (_e, m) => fn(m));
 api.android.onChanged = (fn) => ipcRenderer.on('android:changed', () => fn());
 api.android.onError = (fn) => ipcRenderer.on('android:error', (_e, m) => fn(m));

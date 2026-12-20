@@ -18,7 +18,14 @@ const call = (path, iface, member, signature = '', body = []) =>
   getBus().call(new dbus.Message({ destination: 'org.bluez', path, interface: iface, member, signature, body })).then((r) => r.body);
 const plain = (v) => (v instanceof dbus.Variant ? plain(v.value) : Array.isArray(v) ? v.map(plain) : v);
 const setProp = (path, iface, name, sig, value) => call(path, 'org.freedesktop.DBus.Properties', 'Set', 'ssv', [iface, name, new dbus.Variant(sig, value)]);
-const broadcast = (ch, ...a) => { for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && wc.getType() !== 'webview') wc.send(ch, ...a); };
+// (the main process listens too: main/airpods.js follows AirPods connecting and going)
+const listeners = new Set();
+const broadcast = (ch, ...a) => {
+  for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && wc.getType() !== 'webview') wc.send(ch, ...a);
+  if (ch === 'bt:changed') for (const f of listeners) { try { f(); } catch { /* a listener's own problem */ } }
+};
+/** Calls fn whenever BlueZ reports a change (a device connecting, its battery…). */
+function onChange(fn) { listeners.add(fn); watch(); }
 
 async function objects() {
   const [objs] = await call('/', 'org.freedesktop.DBus.ObjectManager', 'GetManagedObjects');
@@ -41,7 +48,9 @@ async function state() {
     const d = i['org.bluez.Device1'];
     const battery = i['org.bluez.Battery1']?.Percentage;
     return { path, address: d.Address, name: d.Alias || d.Name || d.Address, named: !!d.Name, icon: d.Icon || '', paired: !!d.Paired, trusted: !!d.Trusted,
-      connected: !!d.Connected, rssi: d.RSSI ?? null, battery: battery ?? null, pairing: pairing.has(path) };
+      connected: !!d.Connected, rssi: d.RSSI ?? null, battery: battery ?? null, pairing: pairing.has(path),
+      // "bluetooth:v004Cp2027d…": who made it and which product (AirPods tell their model this way), and its services
+      modalias: d.Modalias || '', uuids: d.UUIDs || [] };
   }).filter((d) => d.paired || d.connected || d.named)
     .sort((x, y) => (y.paired - x.paired) || (y.connected - x.connected) || ((y.rssi ?? -999) - (x.rssi ?? -999)) || x.name.localeCompare(y.name));
   return { available: true, powered: !!a.Powered, discovering: !!a.Discovering, name: a.Alias || a.Name || 'Bluetooth', address: a.Address, devices };
@@ -171,4 +180,6 @@ function register() {
   h('bt:power', (on) => power(on));
 }
 
-module.exports = { register, state, power };
+async function rename(path, name) { await setProp(path, 'org.bluez.Device1', 'Alias', 's', String(name)); broadcast('bt:changed'); return true; }
+
+module.exports = { register, state, power, connect, onChange, rename };

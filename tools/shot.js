@@ -34,6 +34,7 @@ app.whenReady().then(async () => {
   require('../main/appstore').register();
   require('../main/sddm').register();
   require('../main/bluetooth').register();
+  require('../main/airpods').register();
   require('../main/kdeconnect').register();
   require('../main/appmenu').register({});
   require('../main/audio').register(require('electron').ipcMain);

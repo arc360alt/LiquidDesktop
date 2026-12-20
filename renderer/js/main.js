@@ -50,6 +50,7 @@ async function bootFull() {
   import('./calendardata.js').then((m) => import('./notifications.js').then(({ notify }) => m.initCalendarAlerts(notify)));   // events' alerts
   import('./screentime.js').then((m) => m.initScreenTime());   // Screen Time: which app is in front, and for how long
   import('./clock.js').then((m) => import('./notifications.js').then(({ notify }) => m.initClockAlerts(notify)));   // alarms and timers
+  import('./airpods.js').then((m) => import('./notifications.js').then(({ notify }) => m.initPodsActions(notify)));   // AirPods: pause when one comes out, Conversation Awareness, battery alerts
   import('./a11y.js').then((m) => m.initA11y());
   progress(35);
   wm.init();
@@ -101,6 +102,7 @@ async function bootShellSteps() {
   import('./a11y.js').then((m) => m.initA11y());   // Accessibility: Zoom, the screen reader, Sticky Keys…
   import('./tmshared.js').then((m) => import('./notifications.js').then(({ notify }) => m.initTimeMachineNotices(notify)));   // a failed backup
   import('./clock.js').then((m) => import('./notifications.js').then(({ notify }) => m.initClockAlerts(notify)));   // alarms and timers
+  import('./airpods.js').then((m) => import('./notifications.js').then(({ notify }) => m.initPodsActions(notify)));   // AirPods: pause when one comes out, Conversation Awareness, battery alerts
   S.on('session:runSetup', () => import('./setup.js').then((m) => m.runSetup()));
   const { installSessionWM, windowMenu } = await import('./sessionwm.js');
   const { initShellShape } = await import('./shellshape.js');

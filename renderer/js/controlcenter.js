@@ -14,18 +14,28 @@ import { allControls, setCfg, cfg, sizeOf, SIZE_NAMES } from './ccwidgets.js';
 import { validate, saveCustom, customWidgets, isCC } from './customwidget.js';
 import { catalog } from './catalog.js';
 import { appIcon } from './icons.js';
+import { POD_ICONS, mainPods, podsList, onPods, podIcon, podParts, podSummary, podModes, setMode, setPod, setting, batteryGlyph, MODES } from './airpods.js';
 import { phoneState, mainPhone, onPhone, deviceIcon, signalBars, PHONE_ICONS, phoneAct, sendFiles, browsePhone, has } from './phone.js';
 
 // which controls Control Center shows, in order (Edit Controls); the built-in ones can always be added back
 // (macOS Tahoe's Control Center: every control its own piece of glass — capsules for Wi-Fi, Bluetooth and
 // Focus, round buttons for one-tap controls, wide slider cards, Now Playing as a big square)
 const BUILTIN = [['wifi', 'Wi-Fi'], ['bluetooth', 'Bluetooth'], ['airplane', 'Airplane Mode'], ['np', 'Now Playing'], ['focus', 'Focus'], ['dark', 'Dark Mode'], ['shot', 'Screenshot'],
-  ['bright', 'Display'], ['sound', 'Sound'], ['ns', 'Night Shift'], ['lock', 'Lock'], ['mission', 'Desktops'], ['rec', 'Record'], ['battery', 'Battery'], ['phone', 'Phone']];
+  ['bright', 'Display'], ['sound', 'Sound'], ['ns', 'Night Shift'], ['lock', 'Lock'], ['mission', 'Desktops'], ['rec', 'Record'], ['battery', 'Battery'], ['phone', 'Phone'], ['airpods', 'AirPods']];
 // (Battery and Phone aren't in it: they're in Edit Controls for whoever wants them)
-const DEFAULT_LAYOUT = ['wifi', 'np', 'bluetooth', 'airplane', 'dark', 'shot', 'focus', 'ns', 'lock', 'bright', 'sound', 'mission', 'rec'];
+// (AirPods: only there while some are connected)
+const DEFAULT_LAYOUT = ['wifi', 'np', 'bluetooth', 'airplane', 'dark', 'shot', 'focus', 'ns', 'lock', 'bright', 'sound', 'airpods', 'mission', 'rec'];
+// AirPods came after you'd arranged Control Center: added once, under Sound (remove it in Edit Controls)
+if (!store.get('podsCcAdded')) {
+  const l = store.get('ccLayout');
+  if (Array.isArray(l) && !l.includes('airpods')) { const i = l.indexOf('sound'); store.set('ccLayout', i >= 0 ? [...l.slice(0, i + 1), 'airpods', ...l.slice(i + 1)] : [...l, 'airpods']); }
+  store.set('podsCcAdded', true);
+}
 // layouts saved before Tahoe's layout had one "Connectivity" block: it's the three capsules now
 const layout = () => { const l = store.get('ccLayout'); return Array.isArray(l) ? l.flatMap((id) => (id === 'conn' ? ['wifi', 'bluetooth', 'airplane'].filter((x) => !l.includes(x)) : [id])) : DEFAULT_LAYOUT; };
 let editing = false;
+// opened from a menu bar item, under it (the AirPods menu): just that view, no way back to the controls
+let anchored = false;
 
 // panel: the glass box (stays still); grid: what's in it, which scrolls (so the glass rim and blur don't scroll away)
 let panel = null, grid = null, mediaTimer = null, offStatus = null;
@@ -134,7 +144,7 @@ function mainView() {
     h('div.spacer'), h('div', { style: { width: '90px', height: '8px', borderRadius: '4px', background: 'rgba(128,128,128,.3)', overflow: 'hidden' } },
       h('div', { style: { width: batt.percent + '%', height: '100%', background: batt.percent < 20 ? '#ff3b30' : '#34c759' } }))) : null;
 
-  const builtins = { wifi: wifiCap, bluetooth: btCap, airplane: airCap, np, focus, dark, shot, bright, sound, ns, lock: lockB, mission, rec, battery: extra, phone: phoneModule() };
+  const builtins = { wifi: wifiCap, bluetooth: btCap, airplane: airCap, np, focus, dark, shot, bright, sound, ns, lock: lockB, mission, rec, battery: extra, phone: phoneModule(), airpods: podsModule() };
   const ctx = { sq, close, render: (v) => render(v), shell, wm, layout };
   const controls = allControls();
   const make = (id) => {
@@ -284,6 +294,7 @@ async function soundView() {
   const mod = h('div.cc-mod.cc-detail', h('h3', h('button.cc-back', { html: sym.chevronLeft, onclick: () => render() }), 'Sound'),
     h('div.cc-detail-slider', slider(vol?.muted ? sym.speakerMute : sym.speakerLow, vol?.level ?? 50, (v) => { api.sys.setVolume(v); if (vol?.muted) api.sys.setMute(false); },
       (v) => status.patch({ volume: { level: v, muted: false } }), sym.speaker)),
+    ...podsSections(mainPods(), { brief: true }),
     h('h5.cc-sub', 'Output'), outs,
     d?.inputs?.length ? h('h5.cc-sub', 'Input') : null, d?.inputs?.length ? ins : null,
     h('div.cc-list', h('div.cc-list-item', { onclick: () => { close(); shell.openSettings('sound'); } }, 'Sound Settings…')));
@@ -302,6 +313,62 @@ function displayView() {
   function row(label, on, fn) {
     return h('div.cc-list-item', h('span.spacer', label), h('label.toggle', h('input', { type: 'checkbox', checked: on, onchange: (e) => fn(e.target.checked) }), h('span')));
   }
+}
+
+// AirPods: their name, batteries and listening mode; the round button switches to the next mode, the rest opens
+// their menu. Not shown while none are connected.
+function podsModule() {
+  const p = mainPods();
+  if (!p) return editing ? h('div.cc-mod.span4.cc-pill.cc-pods', h('div.circ', { html: POD_ICONS.pro }), h('div.t', h('b', 'AirPods'), h('small', 'Shown while they’re connected'))) : null;
+  const modes = podModes(p), m = MODES.find((x) => x.v === p.mode);
+  const next = modes.length ? h('button.cc-more.cc-pods-mode', { title: m ? `${m.name} — click for the next mode` : 'Listening mode', html: (m || modes[0]).icon, onclick: (e) => {
+    e.stopPropagation();
+    const i = modes.findIndex((x) => x.v === p.mode);
+    setMode(p, modes[(i + 1) % modes.length].v);
+  } }) : null;
+  const el = h('div.cc-mod.span4.cc-pill.cc-pods.on', h('div.circ', { html: podIcon(p) }),
+    h('div.t', h('b', p.name), h('small', [podSummary(p), m && m.v !== 1 ? m.name : null].filter(Boolean).join(' · ') || 'Connected')), h('div.spacer'), next);
+  el.addEventListener('click', () => render('airpods'));
+  return el;
+}
+// AirPods' menu (the menu bar item, or the module above): batteries, listening mode, Conversation Awareness
+function podsView() {
+  const p = mainPods() || podsList()[0];
+  const back = anchored ? null : h('button.cc-back', { html: sym.chevronLeft, onclick: () => render() });
+  const settings = (label = 'Bluetooth Settings…', pane = 'bluetooth') => h('div.cc-list-item', { onclick: () => { close(); shell.openSettings(pane); } }, label);
+  if (!p) return [h('div.cc-mod.cc-detail.cc-pods-detail', h('h3', back, 'AirPods'), h('div.cc-list', h('div.cc-list-item', { style: { opacity: 0.6 } }, 'No AirPods connected')), h('div.cc-list', settings()))];
+  const parts = podParts(p);
+  const batts = h('div.cc-pods-batts', ...parts.map((x) => h('span.cc-pods-batt', { title: x.key === 'single' ? p.name : x.key === 'case' ? 'Case' : x.key === 'left' ? 'Left' : 'Right' },
+    h('i', { html: podIcon(p, x.key === 'single' ? null : x.key) }), `${x.level}%`, h('i.cc-pods-glyph', { html: batteryGlyph(x.level, x.charging) }))));
+  const head = h('div.cc-list-item.cc-pods-head' + (p.connected ? '.active' : ''), h('div.circ' + (p.connected ? '.on' : ''), { html: podIcon(p) }),
+    h('div.spacer', h('b', p.name), p.connected ? (parts.length ? batts : h('small', p.link === 'connecting' ? 'Connecting…' : 'Connected')) : h('small', 'Not Connected')));
+  head.addEventListener('click', async () => { head.style.opacity = 0.5; await api.pods.connect(p.address, !p.connected).catch(() => {}); });
+  return [h('div.cc-mod.cc-detail.cc-pods-detail', h('h3', back, p.model || 'AirPods'), h('div.cc-list', head),
+    ...(p.connected ? podsSections(p) : []),
+    h('div.cc-list', settings(`${p.name} Settings…`, 'airpods'), settings('Sound Settings…', 'sound')))];
+}
+/** Listening Mode (and, for the ones that have it, Adaptive's strength and Conversation Awareness) as menu items. */
+function podsSections(p, o = {}) {
+  if (!p?.connected) return [];
+  const modes = podModes(p);
+  const out = [];
+  const pick = (label, icon, on, fn) => h('div.cc-list-item.cc-pick-row' + (on ? '.on' : ''), { onclick: fn }, h('span.cc-check', { html: on ? sym.check : '' }), icon ? h('span.cc-pods-ic', { html: icon }) : null, h('span.spacer', label));
+  if (modes.length) {
+    out.push(h('h5.cc-sub', o.brief ? p.name : 'Listening Mode'));
+    const list = h('div.cc-list');
+    for (const m of modes) {
+      list.append(pick(m.name, m.icon, p.mode === m.v, () => { if (p.mode !== m.v) setMode(p, m.v); }));
+      // Adaptive: how much of the outside it lets in (as on the Mac, under it while it's on)
+      if (m.v === 4 && p.mode === 4 && !o.brief) list.append(h('div.cc-pods-adapt', slider(MODES[2].icon, setting(p, 'adaptiveLevel') ?? 50, () => {}, (v) => setPod(p, 'adaptiveLevel', v), MODES[0].icon)));
+    }
+    out.push(list);
+  }
+  if (p.caps?.adaptive && !o.brief) {
+    const ca = setting(p, 'conversation') !== 2;
+    out.push(h('h5.cc-sub', 'Conversation Awareness'), h('div.cc-list',
+      pick('Off', null, !ca, () => ca && setPod(p, 'conversation', 2)), pick('On', null, ca, () => !ca && setPod(p, 'conversation', 1))));
+  }
+  return out;
 }
 
 // Phone (KDE Connect): name, battery and signal; Find rings it; click for the details. Not shown without a phone.
@@ -441,7 +508,7 @@ function viewTransition(els, intoDetail) {
 async function render(view) {
   if (!panel) return;
   if (view?.startsWith?.('pick:')) { grid.innerHTML = ''; grid.append(...pickView(view.slice(5))); panel.dataset.view = view; panel.scrollTop = 0; return; }
-  const kids = view === 'wifi' ? await wifiView() : view === 'bluetooth' ? await bluetoothView() : view === 'sound' ? await soundView() : view === 'display' ? displayView() : view === 'phone' ? phoneView() : mainView();
+  const kids = view === 'wifi' ? await wifiView() : view === 'airpods' ? podsView() : view === 'bluetooth' ? await bluetoothView() : view === 'sound' ? await soundView() : view === 'display' ? displayView() : view === 'phone' ? phoneView() : mainView();
   // it's rebuilt whenever the status changes (volume, battery…): keep the scroll position
   const top = panel.dataset.view === (view || '') ? panel.scrollTop : 0;
   // a different view than before (not a redraw of the same one, nor Control Center opening)
@@ -486,27 +553,35 @@ function sideRender(show) {
   sc.scrollTop = top;
 }
 
-export function toggleControlCenter(view) {
+export function toggleControlCenter(view, opts = {}) {
   if (panel) { close(); return; }
   // only one of the two at a time: Notification Center (the clock) closes when Control Center opens
   if (document.querySelector('#nc.open')) import('./notifications.js').then((m) => m.toggleNotificationCenter(false));
   grid = h('div.cc-grid');
   // no box around it: each control is its own glass (Tahoe)
   panel = h('div.cc.cc-tahoe', grid);
+  // under the menu bar item that opened it (the AirPods menu), not at the right edge
+  anchored = !!opts.anchor;
+  if (opts.anchor) {
+    const r = opts.anchor.getBoundingClientRect(), w = 312;
+    const left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8);
+    panel.style.right = `${innerWidth - left - w}px`;
+    panel.classList.add('cc-anchored');
+  }
   panel.addEventListener('mousedown', (e) => e.stopPropagation());
   panel.addEventListener('pointerdown', (e) => { lastTap = e.target.closest?.('.cc-mod')?.getBoundingClientRect() || null; }, true);
   // What's behind it: over a white window its light text was unreadable (and dark text over a dark one), so it
   // switches to dark text on whiter glass — or light text on darker glass. The screen is looked at once, as it
   // opens (asked before the panel is drawn, so it isn't in the picture).
   if (isSession && api.sys.backdropLuma) {
-    const dpr = devicePixelRatio || 1, x = Math.max(0, innerWidth - 330), y = 36;
+    const dpr = devicePixelRatio || 1, x = Math.max(0, innerWidth - (parseFloat(panel.style.right) || 8) - 322), y = 36;
     const p0 = panel;
     api.sys.backdropLuma({ x: Math.round((screenX + x) * dpr), y: Math.round((screenY + y) * dpr), w: Math.round(322 * dpr), h: Math.round((Math.min(innerHeight, 760) - y) * dpr) })
       .then((l) => { if (l == null || panel !== p0) return; p0.classList.toggle('cc-on-light', l > 0.62); p0.classList.toggle('cc-on-dark', l < 0.22); })
       .catch(() => {});
   }
   document.body.append(panel);
-  render(view === 'wifi' ? 'wifi' : undefined);
+  render(view === 'wifi' || view === 'airpods' ? view : undefined);
   status.refresh();
   // Redrawn when the status changes (volume, battery, Wi-Fi…) — but not while the controls are still flying in:
   // status.refresh() above answers within a moment, and redrawing then swapped every control for a finished one,
@@ -523,6 +598,8 @@ export function toggleControlCenter(view) {
   });
   // the phone's battery, music or notifications changed: redraw the main view or the Phone view
   onPhone(panel, () => { if (panel && ['', 'phone'].includes(panel.dataset.view) && !panel.matches(':active') && !editing) render(panel.dataset.view || undefined); });
+  // AirPods changed (a battery, the mode, ears): redraw what shows them
+  onPods(panel, () => { if (panel && ['', 'airpods', 'sound'].includes(panel.dataset.view) && !panel.matches(':active') && !editing) render(panel.dataset.view || undefined); });
   mediaTimer = setInterval(updateMedia, 3000);
   setTimeout(() => document.addEventListener('mousedown', outside), 0);
 }
@@ -530,6 +607,7 @@ function outside(e) { if (panel && !panel.contains(e.target) && !addPanel?.conta
 export function closeControlCenter() { if (panel) close(); }
 function close() {
   editing = false;
+  anchored = false;
   if (!panel) return;
   const p = panel; panel = null;
   sideRender(false);

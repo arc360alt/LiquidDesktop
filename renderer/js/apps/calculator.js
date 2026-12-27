@@ -1,7 +1,7 @@
 // Calculator — glass keypad with keyboard support.
-import { h } from '../util.js';
-import { registerApp } from '../wm.js';
-import { api } from '../sys.js';
+import { h } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { api } from '../core/sys.js';
 
 registerApp({
   id: 'calculator', name: 'Calculator', size: [300, 470], minSize: [300, 470], resizable: false, overlayContent: true, hideTitle: true, className: 'calc-win',

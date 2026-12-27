@@ -3,13 +3,13 @@
 // frames, NWS alerts (banner, cards, map polygons), an air-quality overlay and 13 cards you can reorder.
 // Data (no API keys): Open-Meteo (forecast, air quality), LibreWXR (radar), NWS (alerts), Nominatim (search).
 // The map is StormView's own map engine (renderer/weather-map), running in a frame.
-import { h, $, $$, debounce, clamp, bus } from '../util.js';
-import { registerApp } from '../wm.js';
-import { sym } from '../icons.js';
-import { store } from '../store.js';
-import { theme } from '../theme.js';
-import { describe, useF } from '../weatherdata.js';
-import { showMenu, alertDialog } from '../menus.js';
+import { h, $, $$, debounce, clamp, bus } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { store } from '../core/store.js';
+import { theme } from '../core/theme.js';
+import { describe, useF } from '../data/weatherdata.js';
+import { showMenu, alertDialog } from '../shell/menus.js';
 
 /* ================================================================== data */
 const OM = 'https://api.open-meteo.com/v1/forecast', AQ = 'https://air-quality-api.open-meteo.com/v1/air-quality';
@@ -215,7 +215,7 @@ registerApp({
     const searchBox = h('div.sv-search.no-drag', h('div.search-field', { html: sym.search }, input), results);
     win.toolbar.append(h('div.tb-group', panelBtn), h('div.spacer'), seg, h('div.spacer'), searchBox,
       h('div.tb-group', h('button.tb-btn', { html: sym.refresh, title: 'Refresh weather, alerts and radar', onclick: () => refreshAll(true) }),
-        h('button.tb-btn', { html: sym.gear, title: 'Weather settings', onclick: () => import('./settings.js').then((m) => m.openAppSettings('weather')) })));
+        h('button.tb-btn', { html: sym.gear, title: 'Weather settings', onclick: () => import('./settings/index.js').then((m) => m.openAppSettings('weather')) })));
 
     function layout() {
       const mode = store.get('svMode'), showCol = mode === 'weather' && store.get('svShowPanel');
@@ -386,7 +386,7 @@ registerApp({
         { label: 'Center Map Here', action: () => sv('panTo', m.lat, m.lon) },
         '-',
         { label: 'Copy Coordinates', action: () => navigator.clipboard.writeText(`${m.lat.toFixed(5)}, ${m.lon.toFixed(5)}`).catch(() => {}) },
-        { label: 'Open in OpenStreetMap', action: () => import('../wm.js').then(({ wm }) => wm.open('browser', { url: `https://www.openstreetmap.org/?mlat=${m.lat}&mlon=${m.lon}#map=11/${m.lat}/${m.lon}` })) },
+        { label: 'Open in OpenStreetMap', action: () => import('../wm/wm.js').then(({ wm }) => wm.open('browser', { url: `https://www.openstreetmap.org/?mlat=${m.lat}&mlon=${m.lon}#map=11/${m.lat}/${m.lon}` })) },
       ], r.left + m.x, r.top + m.y, { onClose: () => sv('clearContextMark') });
     }
     async function aqiProbe(m) {

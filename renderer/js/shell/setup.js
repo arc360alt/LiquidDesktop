@@ -1,11 +1,11 @@
 // Setup Assistant: the first time LiquidDesktop starts (and from Settings › General › Run Setup Assistant…) — a
 // full-screen glass walk-through: hello, Wi-Fi, your name and picture, how it looks, your phone, the essentials.
 // Every step can be skipped; nothing here can't be changed later in Settings.
-import { h, $, $$ } from './util.js';
-import { api } from './sys.js';
-import { store } from './store.js';
-import { sym, logoBadge } from './icons.js';
-import { wallpaperFor } from './theme.js';
+import { h, $, $$ } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { sym, logoBadge } from '../core/icons.js';
+import { wallpaperFor } from '../core/theme.js';
 
 const HELLOS = ['hello', 'hola', 'bonjour', 'hallo', 'ciao', 'olá', 'привет', 'こんにちは', '你好', '안녕하세요', 'merhaba', 'hej', 'cześć', 'नमस्ते', 'مرحبا'];
 const ACCENTS = [['#0a84ff', 'Blue'], ['#af52de', 'Purple'], ['#ff2d55', 'Pink'], ['#ff3b30', 'Red'], ['#ff9500', 'Orange'], ['#ffcc00', 'Yellow'], ['#34c759', 'Green'], ['#8e8e93', 'Graphite']];
@@ -14,7 +14,7 @@ let open = false;
 /** First start: show it unless it's been done (or LiquidDesktop was already set up before it existed). */
 export async function maybeRunSetup() {
   if (store.get('setupDone')) return false;
-  // a live system from an installer image (main/system.js liveSession): it's there to install the OS, not to set up
+  // a live system from an installer image (main/core/system.js liveSession): it's there to install the OS, not to set up
   const info = await api.sys.info().catch(() => ({}));
   if (info.live?.live) return false;
   if (store.get('welcomed')) { store.set('setupDone', true); return false; }   // already using LiquidDesktop

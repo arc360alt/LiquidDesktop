@@ -11,24 +11,24 @@ const path = require('path');
 const fs = require('fs');
 const { WindowManager, TB, EDGE } = require('./wm');
 
-const INDEX = path.join(__dirname, '..', 'renderer', 'index.html');
-const FRAME = path.join(__dirname, '..', 'renderer', 'frame.html');
+const INDEX = path.join(__dirname, '..', '..', 'renderer', 'index.html');
+const FRAME = path.join(__dirname, '..', '..', 'renderer', 'frame.html');
 
 const xidOf = (bw) => { const b = bw.getNativeWindowHandle(); return b.length >= 8 ? Number(b.readBigUInt64LE(0)) : b.readUInt32LE(0); };
 
 async function startSession({ preload }) {
-  await require('./displays').restoreSaved().catch(() => {});
-  require('./input').watchDevices().catch(() => {});
+  await require('../hardware/displays').restoreSaved().catch(() => {});
+  require('../hardware/input').watchDevices().catch(() => {});
   const wm = new WindowManager();
   await wm.start();
   // the session script starts picom alongside us: give it a moment, so the shell windows are made see-through
-  // (Chromium only does that while a compositor runs; see shellEntry in main/wm.js for when it still isn't)
+  // (Chromium only does that while a compositor runs; see shellEntry in main/session/wm.js for when it still isn't)
   if (process.env.LIQUID_PICOM_PIDFILE) {
     const on = await wm.waitForCompositor(3000);
     if (!on) console.log('[session] no compositor after 3 s: starting without one');
   }
   // apps' own menus in the menu bar: the registrar has to be there before apps start (they look for it then)
-  require('./appmenu').register({ wm, resolveIcon: require('./system').resolveIcon });
+  require('./appmenu').register({ wm, resolveIcon: require('../core/system').resolveIcon });
   require('./clipboard').register({ wm });   // Clipboard History hears about copies from the X server
   require('./a11y').register({ wm });   // Accessibility: Sticky / Slow / Bounce Keys go through the window manager
   const { width: sw, height: sh } = screen.getPrimaryDisplay().bounds;
@@ -72,7 +72,7 @@ async function startSession({ preload }) {
   loadShell();
   if (process.env.LIQUID_DEBUG) for (const bw of [shell, desktop]) bw.webContents.on('console-message', (e) => console.log('[' + bw.getTitle() + ']', e.message));
   // links open in the default browser (Settings › Default Apps): LiquidDesktop's own unless another was picked
-  const openLink = (url) => { if (!require('./defaultapps').openUrlExternally(url)) openApp('browser', { url }); };
+  const openLink = (url) => { if (!require('../apps/defaultapps').openUrlExternally(url)) openApp('browser', { url }); };
   shell.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
 
   showLayer(desktop);
@@ -130,7 +130,7 @@ async function startSession({ preload }) {
   // (~80–150 MB each before). LIQUID_SEPARATE_APP_PROCESSES=1 gives each window its own process again (an app that
   // hangs then can't stall the others). If the host can't open a window (it crashed, say), that window gets its own.
   const SHARED = process.env.LIQUID_SEPARATE_APP_PROCESSES !== '1';
-  const APPHOST = path.join(__dirname, '..', 'renderer', 'apphost.html');
+  const APPHOST = path.join(__dirname, '..', '..', 'renderer', 'apphost.html');
   const appUrl = (q) => require('url').pathToFileURL(INDEX).href + '?' + new URLSearchParams({ mode: 'session', layer: 'app', ...q });
   const appWinOptions = (b, extraPrefs) => ({ ...b, frame: false, transparent: true, backgroundColor: '#00000000', show: false, webPreferences: { ...prefs, ...extraPrefs } });
   let host = null, hostReady = null, openSeq = 0;
@@ -375,7 +375,7 @@ async function startSession({ preload }) {
   const idOfSender = (e) => { for (const [id, bw] of appWindows) if (!bw.isDestroyed() && bw.webContents === e.sender) return id; return null; };
 
   /* ------------------------------------------------------------ minimize: Genie / Scale into the Dock */
-  // The shell draws the window's picture flying into the Dock (renderer/js/genie.js); the window itself is
+  // The shell draws the window's picture flying into the Dock (renderer/js/shell/genie.js); the window itself is
   // unmapped once the first frame is up, and on restore it's mapped once the picture has flown back out.
   let minimizeEffect = 'genie', genieSeq = 0;
   const genieWait = new Map();
@@ -484,7 +484,7 @@ async function startSession({ preload }) {
       beginResize: () => wm.beginResize(id, arg), moveToSpace: () => wm.moveToSpace(id, arg) })[op]?.();
   });
   handle('appwin:id', (e) => idOfSender(e));
-  // an app window's glass panels (its sidebar: renderer/js/glasspanels.js), for the compositor to refract
+  // an app window's glass panels (its sidebar: renderer/js/wm/glasspanels.js), for the compositor to refract
   on('appwin:glassRects', (rects, e) => { const id = idOfSender(e); if (id && Array.isArray(rects)) wm.setGlassRects(id, rects.slice(0, 20).map((v) => Math.max(0, v | 0))); });
   onSelf('appwin:painted', (e) => { const id = idOfSender(e); if (id) showers.get(id)?.(); });
   // what app windows know about the apps they don't load (renderer/js/apps/index.js): sent by the shell, which
@@ -502,7 +502,7 @@ async function startSession({ preload }) {
   // Liquid Glass refraction on app windows too (Settings → Appearance; the main shell says)
   on('shell:windowGlass', (onOff, e) => { if (e.sender === shell.webContents) wm.setWindowGlass(onOff); });
   on('shell:regions', (input, modal, blur, e) => { const x = shellOf(e); if (x) { wm.setShellInput(input, modal, x); wm.setBlurRegions(blur, x); backdrop.regionsChanged(); } });
-  // Liquid Glass refraction: the pixels behind each shell's glass, for it to bend through the glass's edge (main/backdrop.js)
+  // Liquid Glass refraction: the pixels behind each shell's glass, for it to bend through the glass's edge (main/session/backdrop.js)
   const backdrop = require('./backdrop').createBackdrop({ wm, appWindows,
     shells: () => [shell, ...bars()], desktops: () => [desktop, ...[...extra.values()].map((x) => x.desktop)] });
   on('shell:glassrim', (onOff, e) => {
@@ -521,7 +521,7 @@ async function startSession({ preload }) {
   on('shell:notify', (n) => toShell('session:notify', n));
   on('shell:runSetup', () => toShell('session:runSetup'));
   on('shell:editMenubar', () => toShell('session:editMenubar'));   // Settings › Menu Bar › Edit Menu Bar… (the editor is in the shell)   // Settings › General › Setup Assistant (shown full screen by the shell)
-  // polkit: apps asking for administrator rights get LiquidDesktop's password sheet (main/polkit.js ↔ renderer/js/polkit.js)
+  // polkit: apps asking for administrator rights get LiquidDesktop's password sheet (main/session/polkit.js ↔ renderer/js/shell/polkit.js)
   const pkWaiting = new Map();   // cookie → resolve
   on('shell:polkitAnswer', (cookie, answer) => { const r = pkWaiting.get(cookie); pkWaiting.delete(cookie); r?.(answer || null); });
   const pkAsk = (info) => new Promise((resolve) => { pkWaiting.set(info.cookie, resolve); toShell('session:polkit', info); });
@@ -651,7 +651,7 @@ async function startSession({ preload }) {
         if (!(pid > 1)) return;
         const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0');
         const synced = (env.find((l) => l.startsWith('__GL_SYNC_DISPLAY_DEVICE=')) || '').slice(25);
-        const outs = (await require('./displays').outputs()).filter((o) => o.enabled);
+        const outs = (await require('../hardware/displays').outputs()).filter((o) => o.enabled);
         const main = outs.find((o) => o.primary)?.name || '';
         const want = outs.length > 1 ? main : '';
         if (synced === want || (outs.length > 1 && !main)) return;
@@ -740,10 +740,10 @@ async function startSession({ preload }) {
   wm.on('randr-start', () => { changing = true; clearTimeout(relayoutTimer); dlog('X server: monitor change started'); });
   wm.on('randr', async () => {
     let outs = [];
-    try { outs = await require('./displays').outputs(); } catch { /* no xrandr */ }
+    try { outs = await require('../hardware/displays').outputs(); } catch { /* no xrandr */ }
     dlog('X server: ' + (outs.map((o) => `${o.name} ${o.connected ? 'connected' : 'disconnected'}${o.enabled ? ` ${o.w}x${o.h}+${o.x}+${o.y}` : ' off'}${o.primary ? ' primary' : ''}`).join(', ') || 'no outputs (xrandr missing?)'));
     try {
-      const r = await require('./displays').hotplug();
+      const r = await require('../hardware/displays').hotplug();
       if (r) dlog(`hotplug: ${r.did.join('; ')}${r.ok ? '' : ` — xrandr failed: ${r.err}`}`);
       // that changed the layout: its own RandR events end in another 'randr', which lays out (and if they never
       // come, lay out anyway after a while, so nothing stays waiting)

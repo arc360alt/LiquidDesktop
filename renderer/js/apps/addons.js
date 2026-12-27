@@ -1,14 +1,14 @@
-// Addons: find, install and manage addons (main/addons.js runs them, sandboxed), publish your own to the store, report
+// Addons: find, install and manage addons (main/addons/addons.js runs them, sandboxed), publish your own to the store, report
 // ones that misbehave, and — for the store's admins — handle reports, review uploads, and manage addons and accounts.
 // Before anything is installed it's reviewed here: its permissions always; if it uses the internet, every address
 // it can reach and its full code, which you have to confirm you've looked at; anything suspicious the scanner found
-// (main/addonscan.js), with the lines it's on.
-import { h } from '../util.js';
-import { registerApp } from '../wm.js';
-import { api } from '../sys.js';
-import { confirmDialog, alertDialog } from '../menus.js';
-import { ADDON_ICON } from '../addonsui.js';
-import { markdown } from '../markdown.js';
+// (main/addons/addonscan.js), with the lines it's on.
+import { h } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { api } from '../core/sys.js';
+import { confirmDialog, alertDialog } from '../shell/menus.js';
+import { ADDON_ICON } from '../addons/addonsui.js';
+import { markdown } from '../core/markdown.js';
 
 const FLAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
 

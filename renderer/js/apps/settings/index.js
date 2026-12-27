@@ -1,18 +1,18 @@
 // System Settings.
-import { h, $$, fmtSize, fileUrl } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym, appIcon, appIconSVG, logoBadge, tintOn, tintColor, mix } from '../icons.js';
-import { store, dockHideMode } from '../store.js';
-import { api, isNative } from '../sys.js';
-import { WALLPAPERS, wallpaperUrl } from '../wallpapers.js';
-import { theme, isNightTime } from '../theme.js';
-import { status } from '../status.js';
-import { prompt, confirmDialog, alertDialog } from '../menus.js';
-import { bus } from '../util.js';
-import { isSession } from '../layer.js';
-import { DEV_ICONS, btIcon, onBluetooth, onPairingCode } from '../devices.js';
-import { POD_ICONS, podsList, onPods, mainPods, podIcon } from '../airpods.js';
-import { PHONE_ICONS, phoneState, refreshPhone, onPhone, deviceIcon, signalBars, phoneAct, sendFiles, browsePhone, pairText } from '../phone.js';
+import { h, $$, fmtSize, fileUrl } from '../../core/util.js';
+import { registerApp, wm } from '../../wm/wm.js';
+import { sym, appIcon, appIconSVG, logoBadge, tintOn, tintColor, mix } from '../../core/icons.js';
+import { store, dockHideMode } from '../../core/store.js';
+import { api, isNative } from '../../core/sys.js';
+import { WALLPAPERS, wallpaperUrl } from '../../wallpaper/wallpapers.js';
+import { theme, isNightTime } from '../../core/theme.js';
+import { status } from '../../core/status.js';
+import { prompt, confirmDialog, alertDialog } from '../../shell/menus.js';
+import { bus } from '../../core/util.js';
+import { isSession } from '../../core/layer.js';
+import { DEV_ICONS, btIcon, onBluetooth, onPairingCode } from '../../devices/devices.js';
+import { POD_ICONS, podsList, onPods, mainPods, podIcon } from '../../devices/airpods.js';
+import { PHONE_ICONS, phoneState, refreshPhone, onPhone, deviceIcon, signalBars, phoneAct, sendFiles, browsePhone, pairText } from '../../devices/phone.js';
 
 const ACCENTS = [['Multicolor', '#0a84ff'], ['Blue', '#007aff'], ['Purple', '#af52de'], ['Pink', '#ff2d55'], ['Red', '#ff3b30'], ['Orange', '#ff9500'], ['Yellow', '#ffcc00'], ['Green', '#34c759'], ['Graphite', '#8e8e93']];
 
@@ -36,7 +36,7 @@ const row = (label, control, sub) => h('div.row', h('div.label', label, sub ? h(
 
 // Developer › App Title Bars: apps that draw their own title bar but still get LiquidDesktop's on top of it (two
 // title bars). Each is kept by its window class (WM_CLASS) — store 'noTitlebarApps': [{ cls, name }] — and the
-// window manager leaves their windows unframed (main/wm.js unframed()).
+// window manager leaves their windows unframed (main/session/wm.js unframed()).
 async function titlebarGroups() {
   const list = () => store.get('noTitlebarApps') || [];
   const save = (l) => { store.set('noTitlebarApps', l); rerender(); };
@@ -110,13 +110,13 @@ const hero = (pane, title, text) => {
 // the newer panes live in their own files (loaded when opened)
 const paneCtx = () => ({ row, toggle, hero, rerender, select, askSudo, prompt, confirmDialog, alertDialog });
 const render = {
-  screentime: () => import('./settings-screentime.js').then((m) => m.screenTimePane(paneCtx())),
-  printers: () => import('./settings-printers.js').then((m) => m.printersPane(paneCtx())),
-  vpn: () => import('./settings-vpn.js').then((m) => m.vpnPane(paneCtx())),
-  accessibility: () => import('./settings-accessibility.js').then((m) => m.accessibilityPane(paneCtx())),
-  timemachine: () => import('./settings-timemachine.js').then((m) => m.timeMachinePane(paneCtx())),
-  homeassistant: () => import('./settings-homeassistant.js').then((m) => m.homeAssistantPane(paneCtx())),
-  airpods: () => import('./settings-airpods.js').then((m) => m.airpodsPane(paneCtx())),
+  screentime: () => import('./screentime.js').then((m) => m.screenTimePane(paneCtx())),
+  printers: () => import('./printers.js').then((m) => m.printersPane(paneCtx())),
+  vpn: () => import('./vpn.js').then((m) => m.vpnPane(paneCtx())),
+  accessibility: () => import('./accessibility.js').then((m) => m.accessibilityPane(paneCtx())),
+  timemachine: () => import('./timemachine.js').then((m) => m.timeMachinePane(paneCtx())),
+  homeassistant: () => import('./homeassistant.js').then((m) => m.homeAssistantPane(paneCtx())),
+  airpods: () => import('./airpods.js').then((m) => m.airpodsPane(paneCtx())),
   async general() {
     const i = await api.sys.info().catch(() => ({}));
     return [
@@ -140,7 +140,7 @@ const render = {
         row('Folder', h('input.field', { value: store.get('recDir') || '~/Videos/ScreenRecordings', style: { width: '220px', height: '28px' }, onchange: (e) => store.set('recDir', e.target.value.trim()) }))),
       h('div.group-title', 'Session'),
       h('div.group',
-        row('Setup Assistant', h('button.btn', { onclick: () => (isSession ? api.session.send('shell:runSetup') : import('../setup.js').then((m) => m.runSetup())) }, 'Run Again…'), 'Wi-Fi, your name and picture, the look, your phone.'),
+        row('Setup Assistant', h('button.btn', { onclick: () => (isSession ? api.session.send('shell:runSetup') : import('../../shell/setup.js').then((m) => m.runSetup())) }, 'Run Again…'), 'Wi-Fi, your name and picture, the look, your phone.'),
         row('Mode', h('span.muted', i.mode === 'session' ? 'Desktop session' : i.mode === 'windowed' ? 'Windowed (testing)' : 'Browser preview')),
         row('Reset all settings', h('button.btn', { onclick: async () => { if (await confirmDialog('Reset all settings?', 'Your Dock, wallpaper, widgets and preferences go back to their defaults. Notes and files are kept.', 'Reset', { danger: true })) store.reset(); } }, 'Reset…')),
         isNative ? row('Developer tools', h('button.btn', { onclick: () => api.shell.devtools() }, 'Open')) : null),
@@ -217,7 +217,7 @@ const render = {
       lib.append(h('div.wall-thumb.wall-add', { title: 'Add pictures', onclick: addPictures }, h('span', { html: sym.plus }), h('small', 'Add Pictures…')));
     };
     fillLibrary();
-    const animated = await import('./settings-asciiwall.js').then((m) => m.asciiWallpaperGroups(paneCtx())).catch((e) => { console.warn(e); return []; });
+    const animated = await import('./asciiwall.js').then((m) => m.asciiWallpaperGroups(paneCtx())).catch((e) => { console.warn(e); return []; });
     return [
       h('div.group', { style: { padding: '14px', display: 'flex', gap: '14px', alignItems: 'center' } },
         h('div.wall-thumb', { style: { width: '180px', backgroundImage: `url("${custom || wallpaperUrl(store.get('wallpaper'), 320, 200, theme.dark && store.get('dynamicWallpaper'))}")` } }),
@@ -249,7 +249,7 @@ const render = {
     const saveName = async () => {
       const v = name.value.trim();
       if (!v || v === a.fullName) return;
-      try { await api.sys.setRealName(v); a.fullName = v; import('../shell.js').then(({ shell }) => { if (shell.info) shell.info.fullName = v; }); rerender(); }
+      try { await api.sys.setRealName(v); a.fullName = v; import('../../shell/shell.js').then(({ shell }) => { if (shell.info) shell.info.fullName = v; }); rerender(); }
       catch (e) { alertDialog({ title: 'Couldn’t change your name', message: e.message }); name.value = a.fullName; }
     };
     name.addEventListener('change', saveName);
@@ -300,7 +300,7 @@ const render = {
         row('Clicking a window’s green button', select('zoomAction', [['fill', 'Fills the screen'], ['fill-nodock', 'Fills the screen and hides the Dock'], ['fullscreen', 'Goes full screen (hides menu bar and Dock)']]),
           'Double-clicking a title bar always fills the screen.'),
         row('Desktops (Spaces)', h('span.muted', `${wm.spaceEls.length}  `), 'Add or remove them in Mission Control (F3).'),
-        row('Widgets', h('button.btn', { onclick: () => import('../desktop.js').then((m) => m.editWidgets()) }, 'Edit Widgets…'))),
+        row('Widgets', h('button.btn', { onclick: () => import('../../shell/desktop.js').then((m) => m.editWidgets()) }, 'Edit Widgets…'))),
       h('p.muted', { style: { fontSize: '11.5px', margin: '6px 10px 0', lineHeight: 1.4 } }, 'Videos and games that go full screen themselves always use real full screen. Rest the pointer at the bottom or top edge of the screen to bring back a hidden Dock or menu bar.'),
       h('div.group-title', 'Hot Corners'),
       h('div.group', row('Top left', corner('tl')), row('Top right', corner('tr')), row('Bottom left', corner('bl')), row('Bottom right', corner('br'))),
@@ -317,7 +317,7 @@ const render = {
       h('div.group', row('Use a 24-hour clock', toggle('clock24')), row('Show seconds', toggle('showSeconds')), row('Show battery', toggle('showBattery'), 'The battery icon in the menu bar'), row('Show battery percentage', toggle('showBatteryPct'))),
       global == null ? null : h('div.group', row('Show app menus in the menu bar', h('label.toggle', h('input', { type: 'checkbox', checked: global, onchange: async (e) => {
         await api.appmenu.setEnabled(e.target.checked).catch(() => {});
-        import('../shell.js').then(({ shell }) => shell.notify({ app: 'settings', title: 'App menus', body: e.target.checked ? 'Apps you open from now on show their menus in the menu bar.' : 'Apps you open from now on keep their menus in their own windows.' }));
+        import('../../shell/shell.js').then(({ shell }) => shell.notify({ app: 'settings', title: 'App menus', body: e.target.checked ? 'Apps you open from now on show their menus in the menu bar.' : 'Apps you open from now on keep their menus in their own windows.' }));
       } }), h('span')), 'Linux apps’ File, Edit, View… menus appear at the top of the screen, like on a Mac. Works with Qt, KDE, Chrome/Electron apps, and GTK apps when appmenu-gtk-module is installed. Apps that are already open change when they are opened again.')),
     ];
   },
@@ -410,7 +410,7 @@ const render = {
             set({ enabled: on, ...(on ? { x: right, y: 0, ...(!draft.width ? { width: draft.modes[0].width, height: draft.modes[0].height, refresh: draft.modes[0].rates[0] } : {}) } : { primary: false }) });
           } }), h('span'))) : null,
           draft.enabled ? row('Resolution', resSel) : null,
-          // per-display scale (main/displays.js): the displays beside it move along as it grows or shrinks
+          // per-display scale (main/hardware/displays.js): the displays beside it move along as it grows or shrinks
           draft.enabled && info.backend === 'x11' ? row('Scale', h('select.field.square', { style: { height: '28px', minWidth: '190px' }, onchange: (e) => {
             const nv = +e.target.value, ov = draft.scale || 1;
             const w = (d, sc) => (d.rotation % 180 ? d.height : d.width) / sc, hgt = (d, sc) => (d.rotation % 180 ? d.width : d.height) / sc;
@@ -453,7 +453,7 @@ const render = {
             `How big the menu bar, Dock, windows and text are drawn.${ui.current !== ui.saved ? ` Now ${ui.current}%.` : ''}`),
           apply));
     }
-    // plugging in a monitor (main/displays.js hotplug): extend onto it like a Mac, mirror, or leave it off
+    // plugging in a monitor (main/hardware/displays.js hotplug): extend onto it like a Mac, mirror, or leave it off
     if (info.backend === 'x11' && api.sys.displayOptions) {
       const dopt = await api.sys.displayOptions().catch(() => ({ connect: 'extend' }));
       out.push(h('div.group-title', 'Connecting displays'),
@@ -550,7 +550,7 @@ const render = {
       out.push(h('div.group', row('Battery level', h('div.en-batt', h('div.en-batt-bar', h('i', { style: { width: b.percent + '%', background: b.percent < 20 ? '#ff3b30' : '#34c759' } })), h('b', b.percent + '%')),
         b.charging ? 'Charging' : b.status || 'On battery')));
     }
-    // battery health, charge limit, Low Power Mode (main/battery.js)
+    // battery health, charge limit, Low Power Mode (main/hardware/battery.js)
     const bs = laptop && api.battery ? await api.battery.status().catch(() => null) : null;
     if (bs?.health) {
       const hl = bs.health;
@@ -679,7 +679,7 @@ const render = {
     return [
       hero('notifications', 'Notifications', 'Banners appear in the top-right corner and collect in Notification Center (click the clock).'),
       h('div.group', row('Do Not Disturb', toggle('dnd'), 'Silence banners. They still collect in Notification Center.'),
-        row('Send a test notification', h('button.btn', { onclick: () => import('../shell.js').then(({ shell }) => shell.notify({ app: 'settings', title: 'Hello from LiquidDesktop', body: 'Notifications look like this. Click to dismiss.' })) }, 'Send'))),
+        row('Send a test notification', h('button.btn', { onclick: () => import('../../shell/shell.js').then(({ shell }) => shell.notify({ app: 'settings', title: 'Hello from LiquidDesktop', body: 'Notifications look like this. Click to dismiss.' })) }, 'Send'))),
     ];
   },
   focus() {
@@ -689,10 +689,10 @@ const render = {
     const out = [
       hero('lock', 'Lock Screen', 'Lock with ⌃⌘Q / Ctrl+Alt+Q, from the system menu, or a hot corner.'),
       h('div.group', row('Require password to unlock', toggle('requirePassword'), isNative ? 'Checked against your Linux account password.' : 'Unavailable in the browser preview.'),
-        row('Lock now', h('button.btn', { onclick: () => import('../shell.js').then(({ shell }) => shell.lock()) }, 'Lock Screen'))),
+        row('Lock now', h('button.btn', { onclick: () => import('../../shell/shell.js').then(({ shell }) => shell.lock()) }, 'Lock Screen'))),
       // display sleep, auto-lock, idle sleep, lid; fingerprint unlock
-      ...(await import('./settings-lockextra.js').then((m) => m.powerGroups(paneCtx())).catch(() => [])),
-      ...(await import('./settings-lockextra.js').then((m) => m.fingerprintGroups?.(paneCtx()) || []).catch(() => [])),
+      ...(await import('./lockextra.js').then((m) => m.powerGroups(paneCtx())).catch(() => [])),
+      ...(await import('./lockextra.js').then((m) => m.fingerprintGroups?.(paneCtx()) || []).catch(() => [])),
     ];
     if (!api.sddm?.status) return out;
     // ---- the login screen (display manager / SDDM theme)
@@ -801,7 +801,7 @@ const render = {
         store.set('cursorTheme', t.id);
         const r = await api.sys.cursorApply(t.id, store.get('cursorSize') || 48).catch(() => null);
         rerender();
-        if (r?.scope === 'session') import('../shell.js').then(({ shell }) => shell.notify({ app: 'settings', title: `Cursor: ${t.name}`, body: 'New windows use it right away; apps that were already open may need a restart.' }));
+        if (r?.scope === 'session') import('../../shell/shell.js').then(({ shell }) => shell.notify({ app: 'settings', title: `Cursor: ${t.name}`, body: 'New windows use it right away; apps that were already open may need a restart.' }));
       });
       return card;
     }));
@@ -841,7 +841,7 @@ const render = {
     ];
   },
   async keyboard() {
-    // Clipboard History (main/clipboard.js)
+    // Clipboard History (main/session/clipboard.js)
     const co = api.cliph ? await api.cliph.options().catch(() => null) : null;
     const clipGroup = co ? [h('div.group-title', 'Clipboard History'), h('div.group',
       row('Keep a history of what you copy', h('label.toggle', h('input', { type: 'checkbox', checked: co.enabled, onchange: (e) => api.cliph.options({ enabled: e.target.checked }) }), h('span')),
@@ -931,7 +931,7 @@ const render = {
     ];
   },
   async weather() {
-    const { CARDS, SCHEMES, cardOrder } = await import('./weather.js');
+    const { CARDS, SCHEMES, cardOrder } = await import('../weather.js');
     const order = cardOrder();
     const names = Object.fromEntries(CARDS);
     const saveOrder = (list) => { store.set('svCards', list); rerender(); };
@@ -1124,7 +1124,7 @@ function softwareUpdateGroup() {
 }
 /* ------------------------------------------------------------------ Menu Bar items (menubaritems.js) */
 async function menubarItemsGroup() {
-  const { ITEMS, menubarOrder, itemDef, itemName, addId, withItem } = await import('../menubaritems.js');
+  const { ITEMS, menubarOrder, itemDef, itemName, addId, withItem } = await import('../../shell/menubaritems.js');
   const shown = menubarOrder();
   const set = (list) => { store.set('menubarItems', list); rerender(); };
   const move = (id, d) => { const l = [...shown]; const i = l.indexOf(id), j = i + d; if (j < 0 || j >= l.length || itemDef(l[j]).fixed) return; [l[i], l[j]] = [l[j], l[i]]; set(l); };
@@ -1136,11 +1136,11 @@ async function menubarItemsGroup() {
       it.fixed ? h('span.muted', { style: { fontSize: '11.5px' } }, 'Always shown')
         : !on && shown.includes(id) ? h('button.btn', { onclick: () => set(withItem(shown, addId(id, shown))) }, 'Add Another')
         : h('label.toggle', h('input', { type: 'checkbox', checked: on, onchange: (e) => {
-          if (!e.target.checked && id.startsWith('temperature')) import('../temps.js').then((t) => t.setGaugeSensor(id, null));
+          if (!e.target.checked && id.startsWith('temperature')) import('../../data/temps.js').then((t) => t.setGaugeSensor(id, null));
           set(e.target.checked ? withItem(shown, id) : shown.filter((x) => x !== id));
         } }), h('span')));
   };
-  const edit = () => (isSession ? api.session.send('shell:editMenubar') : import('../menubar.js').then((m) => m.openMenubarEditor()));
+  const edit = () => (isSession ? api.session.send('shell:editMenubar') : import('../../shell/menubar.js').then((m) => m.openMenubarEditor()));
   return [h('div.group-title', 'Menu Bar Items'),
     h('div.group', ...shown.map((id) => rowFor(id, true)),
       row(h('small.muted', 'Or right-click the menu bar › Edit Menu Bar… and drag them into place.'), h('div', { style: { display: 'flex', gap: '6px' } },
@@ -1149,12 +1149,12 @@ async function menubarItemsGroup() {
     h('div.group', ...Object.keys(ITEMS).filter((id) => addId(id, shown)).map((id) => rowFor(id, false)))];
 }
 
-/* ------------------------------------------------------------------ Login Items (main/autostart.js) */
+/* ------------------------------------------------------------------ Login Items (main/session/autostart.js) */
 async function loginItemsGroup() {
   if (!api.autostart) return [];
   const items = await api.autostart.list().catch(() => null);
   if (!items) return [];
-  const { catalog } = await import('../catalog.js');
+  const { catalog } = await import('../../core/catalog.js');
   const iconFor = (it) => {
     const app = catalog.native.find((a) => a.file && a.file.endsWith('/' + it.id));
     if (app) return appIcon(app, 'li-ic');
@@ -1375,7 +1375,7 @@ function bluetoothPane(first) {
       : h('button.btn', { disabled: working, onclick: () => act(d, () => api.bt.pair(d.path)) }, 'Connect');
     // AirPods and Beats: their own page (listening modes, batteries…)
     const isPods = podsList().some((p) => p.address === d.address);
-    const podsBtn = isPods ? h('button.btn', { onclick: () => import('../shell.js').then((m) => m.shell.openSettings('airpods')) }, 'Settings…') : null;
+    const podsBtn = isPods ? h('button.btn', { onclick: () => import('../../shell/shell.js').then((m) => m.shell.openSettings('airpods')) }, 'Settings…') : null;
     const more = d.paired ? h('button.btn.icon-btn', { title: 'Options', html: sym.ellipsis, onclick: async () => {
       if (await confirmDialog(`Forget “${d.name}”?`, 'It will need to be paired again before it can connect to this computer.', 'Forget Device', { danger: true })) act(d, () => api.bt.forget(d.path));
     } }) : null;
@@ -1419,7 +1419,7 @@ const phoneSel = { id: undefined };   // undefined: the first paired device is o
 function phonePane() {
   const root = h('div.ph-pane');
   const busy = new Set();
-  const notify = (n) => import('../shell.js').then((m) => m.shell.notify(n));
+  const notify = (n) => import('../../shell/shell.js').then((m) => m.shell.notify(n));
   const run = async (d, what, arg) => { busy.add(d.id + what); draw(); await phoneAct(d, what, arg, notify); busy.delete(d.id + what); draw(); };
   const install = () => wm.open('terminal', { command: 'LIQUID_UPDATE_PAUSE=1 sh -c \'if command -v pacman >/dev/null; then sudo pacman -S --needed kdeconnect; elif command -v apt-get >/dev/null; then sudo apt-get install kdeconnect; elif command -v dnf >/dev/null; then sudo dnf install kdeconnect; elif command -v zypper >/dev/null; then sudo zypper install kdeconnect-kde; else echo "Install KDE Connect with your package manager."; fi\'' });
   const intro = 'See your phone’s battery, notifications and music here, make it ring when it’s lost, and send files and your clipboard back and forth. Install KDE Connect on the phone (Google Play, F-Droid or the App Store) and keep both on the same Wi-Fi.';

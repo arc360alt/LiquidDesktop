@@ -1,12 +1,12 @@
 // Games — every game on this computer in one place, like the Mac's Games app: Steam, Heroic (Epic, GOG), Lutris, and
-// installed apps that are games (main/games.js). Home: what you played last, big, with Play; Continue Playing; your
+// installed apps that are games (main/apps/games.js). Home: what you played last, big, with Play; Continue Playing; your
 // numbers. Library: covers, by launcher, searchable. A game's page: its art, Play, your time in it, and (Steam, with
 // public game details) your achievements and how rare each one is.
-import { h, $ } from '../util.js';
-import { registerApp } from '../wm.js';
-import { sym, appIcon } from '../icons.js';
-import { api } from '../sys.js';
-import { shell } from '../shell.js';
+import { h, $ } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { sym, appIcon } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { shell } from '../shell/shell.js';
 
 const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11.3-7.2a1 1 0 0 0 0-1.8L8.5 3.9A1 1 0 0 0 7 4.8z"/></svg>';
 const PAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 7h11a4.5 4.5 0 0 1 4.4 5.4l-1 4.6a2.6 2.6 0 0 1-4.5 1.2L14.2 16H9.8l-2.2 2.2a2.6 2.6 0 0 1-4.5-1.2l-1-4.6A4.5 4.5 0 0 1 6.5 7z"/><path d="M7.5 10v4M5.5 12h4"/><circle cx="16" cy="11" r=".9" fill="currentColor"/><circle cx="18" cy="13" r=".9" fill="currentColor"/></svg>';

@@ -3,7 +3,7 @@
 // agent in the session those requests failed silently.
 //
 // Registered with polkitd (system bus) for this login session. When polkit needs someone to authenticate, it calls
-// BeginAuthentication: we show the sheet in the shell (renderer/js/polkit.js), and pass the password to polkit's
+// BeginAuthentication: we show the sheet in the shell (renderer/js/shell/polkit.js), and pass the password to polkit's
 // own helper, which checks it with PAM and tells polkitd the result — the password never goes anywhere else.
 // The helper is reached through /run/polkit/agent-helper.socket (polkit 127+, the helper isn't setuid there) or
 // run directly (older polkit, setuid helper). Its protocol: we send the user name and the cookie, it sends lines

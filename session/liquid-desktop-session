@@ -131,8 +131,8 @@ esac
 # rendering — before, the session simply ran without a compositor, and the transparent shell layers then covered
 # every monitor in black. When it crashes later (a display change can do that) it's started again; if one
 # configuration keeps crashing, the next one is used. LiquidDesktop also cuts its layers down to what they show
-# while no compositor runs (main/wm.js), so a monitor never goes black in the meantime.
-# Its pid is kept in a file: after the monitors are rearranged LiquidDesktop resets it (SIGUSR1, main/session.js).
+# while no compositor runs (main/session/wm.js), so a monitor never goes black in the meantime.
+# Its pid is kept in a file: after the monitors are rearranged LiquidDesktop resets it (SIGUSR1, main/session/session.js).
 picom_log() {
   echo "liquid-desktop: $*" >&2
   { mkdir -p "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}" \
@@ -256,7 +256,7 @@ if [ ! -e "$PORTAL_CONF" ] || grep -q '^# written by LiquidDesktop' "$PORTAL_CON
       echo '[preferred]'
       echo "default=$PORTALS"
       [ -n "$SECRET" ] && echo "org.freedesktop.impl.portal.Secret=$SECRET"
-      # LiquidDesktop's own Open / Save dialogs (main/portal.js), when installed
+      # LiquidDesktop's own Open / Save dialogs (main/session/portal.js), when installed
       if [ -e /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal ]; then
         echo "org.freedesktop.impl.portal.FileChooser=liquiddesktop;$PORTALS"
         echo "org.freedesktop.impl.portal.AppChooser=liquiddesktop;$PORTALS"
@@ -274,7 +274,7 @@ if [ -e /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal ]; then
     [ -e "$D/libqxdgdesktopportal.so" ] && { export QT_QPA_PLATFORMTHEME=xdgdesktopportal; break; }
   done
 fi
-# Apps' menus in the menu bar (main/appmenu.js): Qt, KDE, Chromium and Electron apps do it on their own; GTK 2/3
+# Apps' menus in the menu bar (main/session/appmenu.js): Qt, KDE, Chromium and Electron apps do it on their own; GTK 2/3
 # apps need appmenu-gtk-module. Off when turned off in Settings › Menu Bar (they keep menus in their windows).
 if [ ! -e "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/global-menu-off" ]; then
   for M in /usr/lib/gtk-3.0/modules /usr/lib/x86_64-linux-gnu/gtk-3.0/modules /usr/lib64/gtk-3.0/modules; do

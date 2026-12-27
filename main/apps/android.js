@@ -3,10 +3,10 @@
 // Waydroid shows Android on a Wayland display, and the LiquidDesktop session is X11. liquid-wl-bridge
 // (bridge/main.c) is a Wayland display whose windows are ordinary X11 windows, so with Waydroid's multi-window
 // mode every Android app gets its own LiquidDesktop window (macOS title bar, Dock icon…). The other way, one
-// window with all of Android in it, runs inside cage (see getTitle/getClass in main/wm.js).
+// window with all of Android in it, runs inside cage (see getTitle/getClass in main/session/wm.js).
 //
 // Root work (installing, the container service, uninstalling) goes through sudo with the password Settings
-// asked for (main/appstore.js); progress is sent to the page as "android:progress".
+// asked for (main/apps/appstore.js); progress is sent to the page as "android:progress".
 const { ipcMain, webContents, app } = require('electron');
 const { execFile, spawn } = require('child_process');
 const fs = require('fs');
@@ -112,7 +112,7 @@ function rootJob(kind, script, steps) {
         || tail.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('::') && !/\[Downloading\]|MB\/s|details-to-stdout|See also/.test(l)).slice(-3).join('\n') || 'Something went wrong.');
       send({ done: true, ok, error, percent: ok ? 100 : undefined });
       broadcast('android:changed');
-      require('./system').listApps(true).catch(() => {});
+      require('../core/system').listApps(true).catch(() => {});
       resolve({ ok, error });
     });
   });
@@ -215,7 +215,7 @@ async function setOn(on) {
     const r = await sudoScript('systemctl enable --now waydroid-container.service');
     if (!r.ok) throw new Error(/password/i.test(r.out) ? 'Your password wasn’t accepted.' : r.out || 'Couldn’t start Android’s container.');
   }
-  require('./system').listApps(true).catch(() => {});
+  require('../core/system').listApps(true).catch(() => {});
   broadcast('android:changed');
   return status();
 }
@@ -232,7 +232,7 @@ const multiWindow = () => /persist\.waydroid\.multi_windows\s*=\s*true/i.test(cf
 
 // The bridge: built with the package (bridge/liquid-wl-bridge); from a source checkout it's built on demand
 async function bridgeBinary() {
-  const root = path.join(__dirname, '..', 'bridge');
+  const root = path.join(__dirname, '..', '..', 'bridge');
   const packaged = path.join(root, 'liquid-wl-bridge');
   if (exists(packaged)) return packaged;
   const built = path.join(root, 'build', 'liquid-wl-bridge');
@@ -425,7 +425,7 @@ async function launchApp(pkg) {
 // resource: a small overlay package (packaging/android/no-caption) sets it to 0, so the bar is gone and the app
 // gets its whole window. It has to be built into the system image (Android throws away overlays made at run
 // time when it restarts): Waydroid adds files from /var/lib/waydroid/overlay to it on every start.
-const CAPTION_APK = path.join(__dirname, '..', 'packaging', 'android', 'LiquidNoCaption.apk');
+const CAPTION_APK = path.join(__dirname, '..', '..', 'packaging', 'android', 'LiquidNoCaption.apk');
 const CAPTION_DEST = '/var/lib/waydroid/overlay/system/product/overlay/LiquidNoCaption';
 let captionOfferShown = false;
 // Android 13 has two title-bar systems: the old one is drawn by each app itself, unless this property is on;

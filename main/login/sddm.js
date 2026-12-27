@@ -6,7 +6,7 @@ const { ipcMain, nativeImage } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { sudoStatus, checkSudo, sudoScript } = require('./appstore');
+const { sudoStatus, checkSudo, sudoScript } = require('../apps/appstore');
 
 const OURS = 'liquid-desktop';
 const OUR_CONF = '/etc/sddm.conf.d/zz-liquid-desktop.conf';
@@ -97,7 +97,7 @@ async function status({ full = false } = {}) {
   const list = themes(ts.themeDir);
   // not installed yet: offer the copy that ships with LiquidDesktop
   if (!list.some((t) => t.id === OURS)) {
-    const local = themes(path.join(__dirname, '..', 'packaging', 'sddm')).find((t) => t.id === OURS);
+    const local = themes(path.join(__dirname, '..', '..', 'packaging', 'sddm')).find((t) => t.id === OURS);
     if (local) list.unshift({ ...local, notInstalled: true });
   }
   const ourInstalled = exists(path.join(ts.themeDir, OURS, 'Main.qml'));
@@ -127,7 +127,7 @@ async function apply({ theme = OURS, switchDm = false, install = false, deps = [
   const pkgs = [...new Set([...(switchDm && !st.sddmInstalled ? ['sddm'] : []), ...deps, ...(switchDm && has('pacman') ? ['qt6-svg', 'qt6-declarative'] : [])])];
   if (pkgs.length) { if (!pm) throw new Error(`Install ${pkgs.join(', ')} with your package manager first.`); lines.push(pm(pkgs)); }
   if (install || !st.ourInstalled) {
-    const src = [path.join(__dirname, '..', 'packaging', 'sddm', OURS), path.join(__dirname, '..', 'sddm-theme', OURS)].find((d) => exists(path.join(d, 'Main.qml')));
+    const src = [path.join(__dirname, '..', '..', 'packaging', 'sddm', OURS), path.join(__dirname, '..', '..', 'sddm-theme', OURS)].find((d) => exists(path.join(d, 'Main.qml')));
     if (!src) throw new Error('The theme files aren’t part of this install. Update LiquidDesktop and try again.');
     lines.push(`mkdir -p ${q(st.themeDir)}`, `rm -rf ${q(path.join(st.themeDir, OURS))}`, `cp -r ${q(src)} ${q(path.join(st.themeDir, OURS))}`, `chmod -R a+rX ${q(path.join(st.themeDir, OURS))}`);
   }
@@ -151,8 +151,8 @@ async function apply({ theme = OURS, switchDm = false, install = false, deps = [
 async function useWebGreeter(st) {
   const pm = has('pacman') ? 'pacman -S --needed --noconfirm greetd cage xorg-xinit' : has('apt-get') ? 'apt-get install -y greetd cage xinit' : has('dnf') ? 'dnf install -y greetd cage xorg-x11-xinit' : null;
   if (!pm) throw new Error('Install greetd, cage and xinit with your package manager first.');
-  const conf = path.join(__dirname, '..', 'packaging', 'greetd-config.toml');
-  const greeterBin = ['/usr/bin/liquid-desktop-greeter', '/usr/local/bin/liquid-desktop-greeter'].find(exists) || path.join(__dirname, '..', 'session', 'liquid-desktop-greeter');
+  const conf = path.join(__dirname, '..', '..', 'packaging', 'greetd-config.toml');
+  const greeterBin = ['/usr/bin/liquid-desktop-greeter', '/usr/local/bin/liquid-desktop-greeter'].find(exists) || path.join(__dirname, '..', '..', 'session', 'liquid-desktop-greeter');
   if (!exists(conf)) throw new Error('The login screen files aren’t part of this install. Update LiquidDesktop and try again.');
   const lines = ['set -e', pm,
     'mkdir -p /etc/greetd',

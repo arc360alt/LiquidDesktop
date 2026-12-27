@@ -1,7 +1,7 @@
 // Title bar for a native Linux app window (session mode). The app's own window sits inside this one.
-import { store } from './store.js';
-import { applyTheme } from './theme.js';
-import { session as S } from './layer.js';
+import { store } from '../core/store.js';
+import { applyTheme } from '../core/theme.js';
+import { session as S } from '../core/layer.js';
 
 const id = Number(new URLSearchParams(location.search).get('id'));
 const op = (name, arg) => S.send('frame:op', id, name, arg);
@@ -35,7 +35,7 @@ S.on('frame:update', (u) => {
   document.body.classList.toggle('fullscreen', !!u.fullscreen);
 });
 
-// Phone Mirroring (main/mirror.js): the phone's own buttons in the title bar — Back, Home, App Switcher, and a
+// Phone Mirroring (main/connectivity/mirror.js): the phone's own buttons in the title bar — Back, Home, App Switcher, and a
 // screenshot — like the controls that show over the Mac's iPhone Mirroring window
 const PHONE_BTNS = [
   ['back', 'Back', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>'],

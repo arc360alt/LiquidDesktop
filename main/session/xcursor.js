@@ -6,7 +6,7 @@ const path = require('path');
 const os = require('os');
 
 const DIRS = [...(process.env.XCURSOR_PATH || '').split(':').filter(Boolean).map((d) => d.replace(/^~/, os.homedir())),
-  path.join(__dirname, '..', 'session', 'cursors'), path.join(os.homedir(), '.icons'), path.join(os.homedir(), '.local/share/icons'), '/usr/share/icons', '/usr/local/share/icons'];
+  path.join(__dirname, '..', '..', 'session', 'cursors'), path.join(os.homedir(), '.icons'), path.join(os.homedir(), '.local/share/icons'), '/usr/share/icons', '/usr/local/share/icons'];
 
 function inherits(theme) {
   for (const d of DIRS) {
@@ -118,7 +118,7 @@ function toPng(img) {
 }
 
 const themeDirs = () => [...new Set([...(process.env.XCURSOR_PATH || '').split(':').filter(Boolean).map((d) => d.replace(/^~/, os.homedir())),
-  path.join(__dirname, '..', 'session', 'cursors'), path.join(os.homedir(), '.local/share/icons'), path.join(os.homedir(), '.icons'), '/usr/share/icons', '/usr/local/share/icons'])];
+  path.join(__dirname, '..', '..', 'session', 'cursors'), path.join(os.homedir(), '.local/share/icons'), path.join(os.homedir(), '.icons'), '/usr/share/icons', '/usr/local/share/icons'])];
 
 /** Find one cursor of a specific theme (with its usual alternative names). */
 function themeCursor(theme, names, size) {

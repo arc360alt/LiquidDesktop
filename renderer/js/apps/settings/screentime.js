@@ -1,12 +1,12 @@
 // Settings › Screen Time: today or the last 7 days — total, a bar chart, the apps you used most, notifications,
 // and App Limits. The numbers come from screentime.js (counted by the shell).
-import { h, bus } from '../util.js';
-import { appIcon } from '../icons.js';
-import { store } from '../store.js';
-import { alertDialog, confirmDialog } from '../menus.js';
-import { appData } from '../store.js';
-import { catalog } from '../catalog.js';
-import { loadScreenTime, fmtDur, appFor, dayKey } from '../screentime.js';
+import { h, bus } from '../../core/util.js';
+import { appIcon } from '../../core/icons.js';
+import { store } from '../../core/store.js';
+import { alertDialog, confirmDialog } from '../../shell/menus.js';
+import { appData } from '../../core/store.js';
+import { catalog } from '../../core/catalog.js';
+import { loadScreenTime, fmtDur, appFor, dayKey } from '../../data/screentime.js';
 
 let mode = 'day', dayOffset = 0;   // the day shown (0 today, 1 yesterday…), kept while Settings is open
 

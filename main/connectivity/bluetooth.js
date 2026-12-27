@@ -18,7 +18,7 @@ const call = (path, iface, member, signature = '', body = []) =>
   getBus().call(new dbus.Message({ destination: 'org.bluez', path, interface: iface, member, signature, body })).then((r) => r.body);
 const plain = (v) => (v instanceof dbus.Variant ? plain(v.value) : Array.isArray(v) ? v.map(plain) : v);
 const setProp = (path, iface, name, sig, value) => call(path, 'org.freedesktop.DBus.Properties', 'Set', 'ssv', [iface, name, new dbus.Variant(sig, value)]);
-// (the main process listens too: main/airpods.js follows AirPods connecting and going)
+// (the main process listens too: main/connectivity/airpods.js follows AirPods connecting and going)
 const listeners = new Set();
 const broadcast = (ch, ...a) => {
   for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && wc.getType() !== 'webview') wc.send(ch, ...a);

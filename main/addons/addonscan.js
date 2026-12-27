@@ -6,7 +6,7 @@
 //     network together (could send your files away)…
 // Each finding: { severity: 'high'|'medium'|'low', title, why, lines: [{ n, text }] }.
 // The same rules run on the addons server (ext-server/scanner.py), which refuses or holds back the worst.
-// Remember: this only informs. What an addon can actually do is enforced when it runs (main/addons.js): it has no
+// Remember: this only informs. What an addon can actually do is enforced when it runs (main/addons/addons.js): it has no
 // network, files or system access of its own — only the `ld` API, checked against its permissions.
 
 const MAX_BYTES = 2 * 1024 * 1024;

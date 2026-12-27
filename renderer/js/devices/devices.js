@@ -1,6 +1,6 @@
 // Shared bits for Bluetooth and sound devices: icons for kinds of devices, and one listener per event
 // from the back end (each page subscribes once; panes and panels come and go).
-import { api } from './sys.js';
+import { api } from '../core/sys.js';
 
 const svg = (d) => `<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 export const DEV_ICONS = {

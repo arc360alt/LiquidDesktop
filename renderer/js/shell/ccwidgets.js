@@ -2,17 +2,17 @@
 //   [id, name, size, build]   size: 's' (1×1 square), 'w' (2×1), 'f' (4×1 full width)
 // build(ctx) returns the control's element; ctx has the helpers (sq, close, render, …).
 // To add a control, add a line to one of the lists below.
-import { h } from './util.js';
-import { sym } from './icons.js';
-import { store } from './store.js';
-import { api } from './sys.js';
-import { status } from './status.js';
-import { appIcon } from './icons.js';
-import { catalog } from './catalog.js';
-import { getWeather, describe } from './weatherdata.js';
-import { customWidgets, deleteCustom, renderCustom, toFile, isCC } from './customwidget.js';
-import { mainPhone, PHONE_ICONS, phoneAct, sendFiles, deviceIcon } from './phone.js';
-import { HA_CONTROLS } from './hawidgets.js';
+import { h } from '../core/util.js';
+import { sym } from '../core/icons.js';
+import { store } from '../core/store.js';
+import { api } from '../core/sys.js';
+import { status } from '../core/status.js';
+import { appIcon } from '../core/icons.js';
+import { catalog } from '../core/catalog.js';
+import { getWeather, describe } from '../data/weatherdata.js';
+import { customWidgets, deleteCustom, renderCustom, toFile, isCC } from '../widgets/customwidget.js';
+import { mainPhone, PHONE_ICONS, phoneAct, sendFiles, deviceIcon } from '../devices/phone.js';
+import { HA_CONTROLS } from '../widgets/hawidgets.js';
 
 // sizes a control can be (right-click › Size on the ones with more than one)
 export const SIZE_NAMES = { s: 'Small (1×1)', w: 'Wide (2×1)', l: 'Large (2×2)' };
@@ -169,7 +169,7 @@ const vpnControl = { id: 'net-vpn', name: 'VPN', size: 's', build: (c) => {
     el.classList.add('busy');
     try {
       if (v.state === 'on' || v.state === 'connecting') await api.vpn.disconnect(v.uuid);
-      else { const { vpnConnect } = await import('./apps/settings-vpn.js'); const { prompt } = await import('./menus.js'); await vpnConnect(v, prompt); }
+      else { const { vpnConnect } = await import('../apps/settings/vpn.js'); const { prompt } = await import('./menus.js'); await vpnConnect(v, prompt); }
     } catch (e) { c.shell.notify({ app: 'settings', title: 'VPN', body: e.message }); }
     vpnCache = null; c.render();
   });

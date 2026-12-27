@@ -1,16 +1,16 @@
 // Settings › Wallpaper › Animated: the asciianimations project's scenes as wallpapers (asciiwall/), with a still of
 // each drawn by the same engine, and when they play and how they look. The list is the project's own, so new scenes
-// on the website show up here by themselves (main/asciiwall.js looks for a newer version every few hours).
-import { h } from '../util.js';
-import { store } from '../store.js';
-import { api } from '../sys.js';
+// on the website show up here by themselves (main/apps/asciiwall.js looks for a newer version every few hours).
+import { h } from '../../core/util.js';
+import { store } from '../../core/store.js';
+import { api } from '../../core/sys.js';
 
 // stills of each scene (made once per version of the project), and what the worker said about the project
 const thumbs = new Map();   // `${sha}|${id}` → object URL
 let info = null, infoSha = null;
 
 function withWorker(base, msg, onMsg) {
-  const w = new Worker(new URL('../asciiwall/worker.js', import.meta.url), { type: 'module' });
+  const w = new Worker(new URL('../../wallpaper/ascii/worker.js', import.meta.url), { type: 'module' });
   w.onmessage = (e) => onMsg(e.data, w);
   w.postMessage({ base, ...msg });
   return w;

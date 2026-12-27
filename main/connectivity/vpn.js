@@ -144,7 +144,7 @@ async function installPlugin(kind) {
   const p = PLUGINS[kind], m = pm();
   if (!p || !m) throw new Error('Install the NetworkManager plugin for this VPN with your package manager.');
   const cmd = { pacman: `pacman -S --needed --noconfirm ${p.pkg.pacman}`, apt: `DEBIAN_FRONTEND=noninteractive apt-get install -y ${p.pkg.apt}`, dnf: `dnf install -y ${p.pkg.dnf}` }[m];
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(`set -e\n${cmd}\nsystemctl reload NetworkManager 2>/dev/null || true`);
   broadcast();
   if (!r.ok) throw new Error(/incorrect password|password is required/i.test(r.out) ? 'Your password wasn’t accepted.' : r.out.split('\n').slice(-3).join('\n'));

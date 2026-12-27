@@ -1,12 +1,12 @@
 // Settings › AirPods (in the sidebar while you have some): like the Mac's page for them — their batteries, the
 // listening modes, what pressing and holding does, Conversation Awareness, Personalized Volume, ear detection, the
 // microphone — and what the desktop does for them (pause when one comes out, the card when they connect…).
-// Their own settings are stored in them (main/airpods.js sends each change), so they follow them to your phone.
-import { h } from '../util.js';
-import { store } from '../store.js';
-import { api } from '../sys.js';
-import { podsList, mainPods, onPods, podIcon, podParts, podModes, setPod, setting, isOn, podRing, MODES } from '../airpods.js';
-import { menubarOrder, withItem } from '../menubaritems.js';
+// Their own settings are stored in them (main/connectivity/airpods.js sends each change), so they follow them to your phone.
+import { h } from '../../core/util.js';
+import { store } from '../../core/store.js';
+import { api } from '../../core/sys.js';
+import { podsList, mainPods, onPods, podIcon, podParts, podModes, setPod, setting, isOn, podRing, MODES } from '../../devices/airpods.js';
+import { menubarOrder, withItem } from '../../shell/menubaritems.js';
 
 const sel = { address: null };
 
@@ -130,7 +130,7 @@ export function airpodsPane(ctx) {
     if (!p) {
       root.replaceChildren(h('div.pods-hero', h('div.pods-hero-art', { html: podIcon(null) }), h('h2', 'AirPods'),
         h('p.muted', 'Connect your AirPods or Beats in Bluetooth settings: open the case near the computer and hold the button on the back until the light flashes white.')),
-      h('div.pods-actions', h('button.btn.primary', { onclick: () => import('../shell.js').then((m) => m.shell.openSettings('bluetooth')) }, 'Bluetooth Settings…')));
+      h('div.pods-actions', h('button.btn.primary', { onclick: () => import('../../shell/shell.js').then((m) => m.shell.openSettings('bluetooth')) }, 'Bluetooth Settings…')));
       return;
     }
     sel.address = p.address;

@@ -3,7 +3,7 @@
 // add when you tick "Start on login"). A file of yours with the same name wins over the system's; Hidden=true or
 // X-GNOME-Autostart-enabled=false turns one off. OnlyShowIn / NotShowIn are read for "LiquidDesktop".
 // Some are LiquidDesktop's job already and never started from here: the compositor, KDE Connect's daemon (started
-// with logging, main/kdeconnect.js), polkit agents (main/polkit.js), notification daemons; nm-applet only when you
+// with logging, main/connectivity/kdeconnect.js), polkit agents (main/session/polkit.js), notification daemons; nm-applet only when you
 // turn it on (it would add a second Wi-Fi icon to the menu bar).
 const { ipcMain, app } = require('electron');
 const fs = require('fs');
@@ -22,7 +22,7 @@ const BUILT_IN = [
 ];
 const OPT_IN = [[/\bnm-applet\b/, 'LiquidDesktop has Wi-Fi in the menu bar; turn this on for its extra icon']];
 
-const parse = (f) => require('./system').parseDesktopFile(f);
+const parse = (f) => require('../core/system').parseDesktopFile(f);
 const list_ = (dir) => { try { return fs.readdirSync(dir).filter((n) => n.endsWith('.desktop')); } catch { return []; } };
 const off = (e) => /^true$/i.test(e.Hidden || '') || /^false$/i.test(e['X-GNOME-Autostart-enabled'] || '');
 const split = (v) => (v || '').split(';').map((s) => s.trim()).filter(Boolean);
@@ -56,7 +56,7 @@ function list() {
     const optIn = OPT_IN.find(([re]) => re.test(what));
     const userChoice = it.user && ('Hidden' in e || 'X-GNOME-Autostart-enabled' in e);
     const enabled = !builtIn && !off(e) && (!optIn || (userChoice && !off(e)));
-    out.push({ id: it.id, name: e.Name || it.id.replace(/\.desktop$/, ''), comment: e.Comment || '', exec: e.Exec || '', icon: require('./system').resolveIcon(e.Icon) || null,
+    out.push({ id: it.id, name: e.Name || it.id.replace(/\.desktop$/, ''), comment: e.Comment || '', exec: e.Exec || '', icon: require('../core/system').resolveIcon(e.Icon) || null,
       enabled, system: it.system, user: it.user, installed: tryExec(e), managed: builtIn?.[1] || null, note: optIn && !enabled ? optIn[1] : null,
       conditional: !!(e['X-GNOME-AutostartCondition'] || e['X-KDE-autostart-condition']), delay: +e['X-GNOME-Autostart-Delay'] || 0, terminal: /^true$/i.test(e.Terminal || '') });
   }
@@ -68,7 +68,7 @@ function runAll() {
   const started = [];
   for (const it of list()) {
     if (!it.enabled || !it.installed || it.conditional || !it.exec) continue;
-    const go = () => { try { require('./system').launchExec(it.exec, it.terminal); } catch (e) { console.log('[autostart]', it.id, e.message); } };
+    const go = () => { try { require('../core/system').launchExec(it.exec, it.terminal); } catch (e) { console.log('[autostart]', it.id, e.message); } };
     if (it.delay) setTimeout(go, it.delay * 1000); else go();
     started.push(it.id);
   }

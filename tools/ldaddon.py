@@ -26,7 +26,7 @@ from urllib.parse import urlparse
 MAX_BYTES = 2 * 1024 * 1024
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{2,63}$")
 VERSION_RE = re.compile(r"^\d+(\.\d+){0,3}$")
-PERMISSIONS = {  # (the same as main/addonscan.js), and the calls each one gives
+PERMISSIONS = {  # (the same as main/addons/addonscan.js), and the calls each one gives
     "system": ("battery, processor and memory use, temperatures", "ld.system.*"),
     "weather": ("weather forecasts from Open-Meteo", "ld.weather.*"),
     "notifications": ("show notifications", "ld.notify"),

@@ -1,16 +1,16 @@
 // Widgets — used on the desktop and in Notification Center.
-import { h, bus } from './util.js';
-import { appData, store } from './store.js';
-import { api } from './sys.js';
-import { getWeather, describe } from './weatherdata.js';
+import { h, bus } from '../core/util.js';
+import { appData, store } from '../core/store.js';
+import { api } from '../core/sys.js';
+import { getWeather, describe } from '../data/weatherdata.js';
 import { customWidgets, renderCustom } from './customwidget.js';
-import { sym, folderIcon, docIcon, IMAGE_EXT } from './icons.js';
-import { fileUrl } from './util.js';
-import { wm } from './wm.js';
-import { readTemps, fmtTemp, level, COLOR, SHORT, mainParts, gaugeSvg, describePart, THERMO, unitItems } from './temps.js';
-import { mainPhone, onPhone, phoneReady, phoneState, deviceIcon, signalBars, batteryRing, PHONE_ICONS, phoneAct, has, phoneFor, canText, phoneContacts, contactFor, displayName, avatar, shortTime, isUnread } from './phone.js';
+import { sym, folderIcon, docIcon, IMAGE_EXT } from '../core/icons.js';
+import { fileUrl } from '../core/util.js';
+import { wm } from '../wm/wm.js';
+import { readTemps, fmtTemp, level, COLOR, SHORT, mainParts, gaugeSvg, describePart, THERMO, unitItems } from '../data/temps.js';
+import { mainPhone, onPhone, phoneReady, phoneState, deviceIcon, signalBars, batteryRing, PHONE_ICONS, phoneAct, has, phoneFor, canText, phoneContacts, contactFor, displayName, avatar, shortTime, isUnread } from '../devices/phone.js';
 import { HA_WIDGETS, HA_SIZE_GROUPS } from './hawidgets.js';
-import { mainPods, onPods, podIcon, podParts, podRing, podLevel, MODES, POD_ICONS } from './airpods.js';
+import { mainPods, onPods, podIcon, podParts, podRing, podLevel, MODES, POD_ICONS } from '../devices/airpods.js';
 
 const timers = new WeakMap();
 const every = (el, ms, fn) => { fn(); const t = setInterval(() => { if (!el.isConnected) return clearInterval(t); fn(); }, ms); };
@@ -104,7 +104,7 @@ export const WIDGETS = {
     el.addEventListener('dblclick', () => wm.activate('calendar'));
     // the next three things: events (Calendar) and reminders with a date, over the next two weeks
     const draw = async () => {
-      const C = await import('./calendardata.js'), R = await import('./reminders.js');
+      const C = await import('../data/calendardata.js'), R = await import('../data/reminders.js');
       const d = new Date(), now = d.getTime(), today = C.dayKey(d), cal = C.loadCalendar();
       const hide = new Set(store.get('calHidden') || []);
       const list = C.occurrences(today, C.addDays(today, 14), cal).filter((o) => !hide.has(o.ev.cal) && o.end.getTime() > now)
@@ -208,7 +208,7 @@ Object.assign(WIDGETS, {
     let last = '';
     // a phone's battery changes come from KDE Connect: look again then (only when the phone's numbers changed)
     onPhone(el, (st) => { const k = JSON.stringify(st.devices.map((d) => d.battery)); if (k !== last) { last = k; refresh(); } });
-    // AirPods' batteries come from main/airpods.js: look again when they change
+    // AirPods' batteries come from main/connectivity/airpods.js: look again when they change
     let lastPods = '';
     onPods(el, (l) => { const k = JSON.stringify(l.map((p) => [p.connected, p.battery])); if (k !== lastPods) { lastPods = k; refresh(); } });
     const refresh = () => load();
@@ -429,7 +429,7 @@ function remindersWidget(el, size) {
   el.addEventListener('dblclick', () => wm.activate('reminders', { view: 'today' }));
   const max = size === 's' ? 3 : size === 'm' ? 4 : 10;
   const draw = async () => {
-    const R = await import('./reminders.js');
+    const R = await import('../data/reminders.js');
     const d = R.loadReminders();
     let items = R.sortItems(d.items.filter(R.SMART.today.test)), title = 'Today', color = R.SMART.today.color;
     // nothing due: what's coming up, else everything open
@@ -453,10 +453,10 @@ function screenTimeWidget(el, size) {
   el.classList.add('w-st');
   const pad = h('div.w-pad');
   el.append(pad);
-  el.addEventListener('dblclick', () => import('./shell.js').then(({ shell }) => shell.openSettings('screentime')));
+  el.addEventListener('dblclick', () => import('../shell/shell.js').then(({ shell }) => shell.openSettings('screentime')));
   every(el, 60_000, async () => {
-    const ST = await import('./screentime.js');
-    const { appIcon } = await import('./icons.js');
+    const ST = await import('../data/screentime.js');
+    const { appIcon } = await import('../core/icons.js');
     const st = ST.loadScreenTime(), rec = st.days[ST.dayKey()] || { apps: {}, hours: Array(24).fill(0) };
     const ranked = Object.entries(rec.apps).sort((a, b) => b[1] - a[1]);
     const total = ranked.reduce((a, [, s]) => a + s, 0);
@@ -541,7 +541,7 @@ WIDGETS.phonenotifsl = { ...WIDGETS.phonenotifs, size: 'l', hidden: true };
 function podsWidget(el, size) {
   const pad = h('div.w-pad.w-pods.w-pods-' + size);
   el.append(pad);
-  el.addEventListener('dblclick', () => import('./shell.js').then((m) => m.shell.openSettings('airpods')));
+  el.addEventListener('dblclick', () => import('../shell/shell.js').then((m) => m.shell.openSettings('airpods')));
   let key = '';
   const draw = () => {
     const p = mainPods(), parts = podParts(p);

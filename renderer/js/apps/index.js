@@ -3,13 +3,13 @@
 // known there only by their details (name, size…), which the shell hands the main process (appManifest below), so
 // a Calculator window doesn't carry Settings, Weather, Music and the rest in its memory.
 // A new app: add its file here, in the order it should be listed.
-import { registry, registerApp } from '../wm.js';
+import { registry, registerApp } from '../wm/wm.js';
 
 export const APP_MODULES = {
   files: './files.js', filepicker: './filepicker.js', appchooser: './appchooser.js', widgetcreator: './widgetcreator.js',
   terminal: './terminal.js', addons: './addons.js', browser: './browser.js', notes: './notes.js', texteditor: './texteditor.js',
   calculator: './calculator.js', preview: './preview.js', calendar: './calendar.js', weather: './weather.js', monitor: './monitor.js',
-  settings: './settings.js', appsettings: './settings.js', about: './about.js', appstore: './appstore.js', lighting: './lighting.js',
+  settings: './settings/index.js', appsettings: './settings/index.js', about: './about.js', appstore: './appstore.js', lighting: './lighting.js',
   messages: './messages.js', contacts: './contacts.js', phone: './phonehub.js', reminders: './reminders.js', mirroring: './mirroring.js',
   games: './games.js', journal: './journal.js', archive: './archive.js', fileinfo: './fileinfo.js', clock: './clock.js',
   console: './console.js', photos: './photos.js', music: './music.js', timemachine: './timemachine.js',

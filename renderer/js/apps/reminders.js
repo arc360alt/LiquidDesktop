@@ -1,14 +1,14 @@
 // Reminders — lists of things to do, like the Mac's: smart lists (Today, Scheduled, All, Flagged, Completed) and your
 // own colored lists. Type "Call Sam tomorrow at 5pm" and the date is set for you. Reminders with a date show in
 // Calendar and alert you at their time (reminders.js runs the alerts, so they come even with this app closed).
-import { h, $, $$ } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { bus } from '../util.js';
-import { contextMenu, confirmDialog } from '../menus.js';
-import { loadReminders, editReminders, uid, SMART, sortItems, dueText, isOverdue, parseQuick, COLORS, toggleDone, todayKey } from '../reminders.js';
-import { loadCalendar, occurrences, calOf } from '../calendardata.js';
-import { store } from '../store.js';
+import { h, $, $$ } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { bus } from '../core/util.js';
+import { contextMenu, confirmDialog } from '../shell/menus.js';
+import { loadReminders, editReminders, uid, SMART, sortItems, dueText, isOverdue, parseQuick, COLORS, toggleDone, todayKey } from '../data/reminders.js';
+import { loadCalendar, occurrences, calOf } from '../data/calendardata.js';
+import { store } from '../core/store.js';
 
 const SMART_ICONS = {
   today: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="4.5" width="18" height="16" rx="3"/><text x="12" y="17.6" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" font-family="Inter Variable, sans-serif">' + new Date().getDate() + '</text></svg>',

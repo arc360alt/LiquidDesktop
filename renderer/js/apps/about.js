@@ -1,8 +1,8 @@
 // About This Computer.
-import { h, fmtSize } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { logoBadge } from '../icons.js';
-import { api } from '../sys.js';
+import { h, fmtSize } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { logoBadge } from '../core/icons.js';
+import { api } from '../core/sys.js';
 
 registerApp({
   id: 'about', name: 'About This Computer', size: [420, 580], minSize: [420, 560], resizable: false, singleton: true, overlayContent: false, hideTitle: true, className: 'about-win',

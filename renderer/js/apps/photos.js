@@ -1,14 +1,14 @@
 // Photos — your pictures and videos (Pictures and Videos folders) by when they were taken: Years, Months and All
 // Photos, like the Mac's, with Favorites, Videos, Screenshots and albums of your own. Double-click opens a photo
 // big; arrows step through. The files stay where they are — albums and favorites are just lists.
-import { h, $, $$, fileUrl, basename, dirname, fmtSize } from '../util.js';
-import { playableMedia } from '../playable.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { appData } from '../store.js';
-import { contextMenu, prompt, confirmDialog, alertDialog } from '../menus.js';
-import { sendToPhoneItem } from '../phone.js';
+import { h, $, $$, fileUrl, basename, dirname, fmtSize } from '../core/util.js';
+import { playableMedia } from '../data/playable.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { appData } from '../core/store.js';
+import { contextMenu, prompt, confirmDialog, alertDialog } from '../shell/menus.js';
+import { sendToPhoneItem } from '../devices/phone.js';
 
 const HEART = '<svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>';
 const I = {
@@ -187,8 +187,8 @@ registerApp({
         { label: 'Add to Album', submenu: [...m.albums.map((a) => ({ label: a.name, action: () => addToAlbum(a.id, paths) })), m.albums.length ? '-' : null, { label: 'New Album…', action: () => newAlbum(paths) }].filter(Boolean) },
         view.startsWith('album:') ? { label: 'Remove from Album', action: () => { editMeta((x) => { const a = x.albums.find((y) => y.id === view.slice(6)); if (a) a.paths = a.paths.filter((p) => !paths.includes(p)); }); drawSide(); draw(); } } : null, '-',
         { label: 'Show in Files', action: () => wm.open('files', { path: dirname(paths[0]), select: paths[0] }) },
-        { label: 'Set as Wallpaper', disabled: byPath(paths[0])?.video, action: () => import('../store.js').then(({ store }) => store.set('customWallpaper', fileUrl(paths[0]))) },
-        sendToPhoneItem(paths, () => false, (n) => import('../notifications.js').then((m2) => m2.notify(n))),
+        { label: 'Set as Wallpaper', disabled: byPath(paths[0])?.video, action: () => import('../core/store.js').then(({ store }) => store.set('customWallpaper', fileUrl(paths[0]))) },
+        sendToPhoneItem(paths, () => false, (n) => import('../shell/notifications.js').then((m2) => m2.notify(n))),
         { label: 'Get Info', action: () => info(paths[0]) }, '-',
         { label: paths.length > 1 ? `Move ${paths.length} Items to Trash` : 'Move to Trash', danger: true, action: () => trash(paths) },
       ].filter(Boolean));

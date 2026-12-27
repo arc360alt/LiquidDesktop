@@ -1,7 +1,7 @@
-// The password sheet for apps asking for administrator rights (polkit, main/polkit.js): "<App> wants to make
+// The password sheet for apps asking for administrator rights (polkit, main/session/polkit.js): "<App> wants to make
 // changes. Enter your password to allow this." — like the Mac's. One at a time; a wrong password shakes the sheet.
-import { h, $ } from './util.js';
-import { session as S } from './layer.js';
+import { h, $ } from '../core/util.js';
+import { session as S } from '../core/layer.js';
 
 const LOCK = '<svg viewBox="0 0 64 64"><defs><linearGradient id="pkg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7d774"/><stop offset="1" stop-color="#d9a425"/></linearGradient></defs><path d="M20 28v-7a12 12 0 0 1 24 0v7" fill="none" stroke="#a8a8ad" stroke-width="5"/><rect x="12" y="27" width="40" height="29" rx="6" fill="url(#pkg)"/><circle cx="32" cy="39" r="4" fill="#8a6510"/><rect x="30.5" y="40" width="3" height="8" rx="1.5" fill="#8a6510"/></svg>';
 const queue = [];

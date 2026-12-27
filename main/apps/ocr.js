@@ -5,7 +5,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
-const { which, run, pkgManager, installPackages, handler } = require('./common');
+const { which, run, pkgManager, installPackages, handler } = require('../core/common');
 
 const cache = new Map();   // path|mtime → result (a few, the pictures you're flipping through)
 

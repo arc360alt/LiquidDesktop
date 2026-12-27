@@ -3,7 +3,7 @@
 // stripped (Node's own stripTypeScriptTypes — no build tools), and the scene and engine modules are kept in the cache
 // for the wallpaper's worker to import. A newer version of the project (new scenes, changes) is picked up by itself.
 //   ~/.cache/LiquidDesktop/ascii-wallpapers/<commit>/engine/*.js, scenes/*.js, defaults.js, manifest.json
-// The scenes run in a Web Worker on the desktop (renderer/js/asciiwall/), which has no access to your files or to
+// The scenes run in a Web Worker on the desktop (renderer/js/wallpaper/ascii/), which has no access to your files or to
 // LiquidDesktop's system functions — only to drawing.
 const { ipcMain } = require('electron');
 const fs = require('fs');
@@ -11,7 +11,7 @@ const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
 const { pathToFileURL } = require('url');
-const { run, broadcast, handler, cacheDir } = require('./common');
+const { run, broadcast, handler, cacheDir } = require('../core/common');
 
 const REPO = 'arc360alt/asciianimations', BRANCH = 'main';
 const ROOT = () => cacheDir('ascii-wallpapers');

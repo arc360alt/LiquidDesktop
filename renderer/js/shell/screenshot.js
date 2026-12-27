@@ -2,11 +2,11 @@
 // screen. The picture is saved to a folder and/or copied to the clipboard (Settings › General › Screenshots).
 // Its Record mode (Super+Shift+R) records that area instead, with the microphone and/or the computer's sound:
 // the menu bar shows how long it's been recording, and clicking that stops it (recording.js).
-import { h, $ } from './util.js';
-import { api } from './sys.js';
-import { store } from './store.js';
-import { wm } from './wm.js';
-import { isSession } from './layer.js';
+import { h, $ } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { wm } from '../wm/wm.js';
+import { isSession } from '../core/layer.js';
 import { showMenu, closeMenu } from './menus.js';
 
 const ICONS = {

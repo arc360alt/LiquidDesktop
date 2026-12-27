@@ -3,7 +3,7 @@
 // The shell is a see-through window over everything else, and picom blurs what's under its glass. Refraction needs
 // more than picom can give: its custom shaders only ever see the window they draw, never what's behind it. So the
 // pixels behind each glass surface are put together here — the desktop, then every window on it, bottom to top —
-// and handed to the shell, which bends them through the glass's edge itself (renderer/js/glassrim.js). The middle
+// and handed to the shell, which bends them through the glass's edge itself (renderer/js/wm/glassrim.js). The middle
 // of the glass stays picom's live blur; only the refracting rim uses these pictures, so they don't have to be live:
 // they're taken again whenever a window moves or a glass surface appears, and once a second while there's glass —
 // and only sent on when they changed.

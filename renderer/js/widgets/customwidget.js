@@ -20,11 +20,11 @@
 // Text can use {{placeholders}}: time, time24, date, weekday, day, month, year, battery, cpu, mem,
 // weather.temp / .condition / .high / .low / .city, and data from sources ({{btc.data.price}}, {{list[0].name}}).
 // Filters: |round, |fixed:N, |upper, |lower, |default:text.
-import { h } from './util.js';
-import { store } from './store.js';
-import { api } from './sys.js';
-import { sym } from './icons.js';
-import { getWeather, describe } from './weatherdata.js';
+import { h } from '../core/util.js';
+import { store } from '../core/store.js';
+import { api } from '../core/sys.js';
+import { sym } from '../core/icons.js';
+import { getWeather, describe } from '../data/weatherdata.js';
 
 export const FORMAT = 'liquiddesktop-widget';
 // desktop sizes, and Control Center ones ("c…": 1×1, 2×1, 2×2 of its grid)

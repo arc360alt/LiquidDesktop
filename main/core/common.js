@@ -44,7 +44,7 @@ async function installPackages(spec, what = 'It') {
   const pkgs = pm && (spec[pm.name] || (pm.name === 'zypper' ? spec.dnf : null));
   if (!pkgs?.length) throw new Error(`${what} can’t be installed automatically here. Install it with your package manager, then come back.`);
   if (!pkgs.every((p) => /^[\w.+-]+$/.test(p))) throw new Error('Bad package name');
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(`set -e\n${pm.install(pkgs)}`);
   if (!r.ok) throw new Error(/incorrect password|password is required/i.test(r.out) ? 'Your password wasn’t accepted.' : r.out.split('\n').slice(-3).join('\n') || `${what} couldn’t be installed.`);
   return true;

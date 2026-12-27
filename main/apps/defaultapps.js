@@ -26,7 +26,7 @@ const MARK = '# written by LiquidDesktop (Settings › Default Apps) — delete 
 const CONF = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
 const DATA = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local/share');
 const MIMEAPPS = path.join(CONF, 'liquiddesktop-mimeapps.list');
-const OPENER = path.join(__dirname, '..', 'session', 'liquid-desktop-open');
+const OPENER = path.join(__dirname, '..', '..', 'session', 'liquid-desktop-open');
 const choicesFile = () => path.join(app.getPath('userData'), 'default-apps.json');
 
 function load() { try { return JSON.parse(fs.readFileSync(choicesFile(), 'utf8')) || {}; } catch { return {}; } }
@@ -34,7 +34,7 @@ const builtinDesktop = (id) => `liquiddesktop-${id}.desktop`;
 
 // installed apps that say they can open this kind of file
 async function candidates() {
-  const { listApps } = require('./system');
+  const { listApps } = require('../core/system');
   const apps = await listApps();
   const out = {};
   for (const [cat, c] of Object.entries(CATEGORIES)) {
@@ -85,7 +85,7 @@ function apply(choices) {
 const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 const toUri = (p) => (/^[a-z][a-z0-9+.-]*:/i.test(p) ? p : 'file://' + p.split('/').map(encodeURIComponent).join('/'));
 async function openWith(id, targets) {
-  const { listApps, launchEnv } = require('./system');
+  const { listApps, launchEnv } = require('../core/system');
   const a = (await listApps()).find((x) => x.id === id) || (await listApps(true)).find((x) => x.id === id);
   if (!a) throw new Error('That app isn’t installed any more.');
   const files = targets.map((t) => (t.startsWith('file://') ? decodeURIComponent(t.slice(7)) : t));

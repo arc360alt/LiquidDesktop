@@ -1,5 +1,5 @@
 // The addon host (renderer/addonhost.html, a hidden sandboxed window): runs each addon in its own Web Worker and
-// passes its `ld` calls to main/addons.js (window.hostBridge), which checks them. The worker gets no network (the
+// passes its `ld` calls to main/addons/addons.js (window.hostBridge), which checks them. The worker gets no network (the
 // page's CSP blocks it, and fetch / WebSocket / XMLHttpRequest / importScripts are removed before its code runs).
 // A watchdog stops any addon that stops answering for 6 seconds (an endless loop), or that floods messages.
 'use strict';

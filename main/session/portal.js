@@ -219,9 +219,9 @@ async function fixDialogs({ stopOther = false } = {}) {
   const log = [];
   // system files (needs the administrator password, asked for in Settings)
   if (!/AppChooser/.test(read(PORTAL_FILE)) || !fs.existsSync(FILES_DESKTOP)) {
-    const { sudoScript } = require('./appstore');
-    const src = path.join(__dirname, '..', 'packaging');
-    const opener = ['/usr/bin/liquid-desktop-open', '/usr/local/bin/liquid-desktop-open'].find((f) => fs.existsSync(f)) || path.join(__dirname, '..', 'session', 'liquid-desktop-open');
+    const { sudoScript } = require('../apps/appstore');
+    const src = path.join(__dirname, '..', '..', 'packaging');
+    const opener = ['/usr/bin/liquid-desktop-open', '/usr/local/bin/liquid-desktop-open'].find((f) => fs.existsSync(f)) || path.join(__dirname, '..', '..', 'session', 'liquid-desktop-open');
     const r = await sudoScript([
       'set -e',
       `install -Dm644 '${path.join(src, 'liquiddesktop.portal')}' ${PORTAL_FILE}`,
@@ -241,7 +241,7 @@ async function fixDialogs({ stopOther = false } = {}) {
     fs.writeFileSync(PORTAL_CONF, ['# written by LiquidDesktop at login (delete this line to keep your own edits)', '[preferred]', `default=${others};`,
       secret ? `org.freedesktop.impl.portal.Secret=${secret};` : null, `org.freedesktop.impl.portal.FileChooser=liquiddesktop;${others};`, `org.freedesktop.impl.portal.AppChooser=liquiddesktop;${others};`].filter(Boolean).join('\n') + '\n');
   }
-  if (mine(MIMEAPPS)) require('./defaultapps').refresh();   // folders → Files, plus the other Default Apps choices
+  if (mine(MIMEAPPS)) require('../apps/defaultapps').refresh();   // folders → Files, plus the other Default Apps choices
   // apps opened from LiquidDesktop from now on ask the portal for their dialogs
   process.env.GTK_USE_PORTAL = '1';
   if (!/portals/.test(process.env.GDK_DEBUG || '')) process.env.GDK_DEBUG = [process.env.GDK_DEBUG, 'portals'].filter(Boolean).join(',');

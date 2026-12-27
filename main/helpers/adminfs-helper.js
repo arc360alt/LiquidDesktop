@@ -1,10 +1,10 @@
-// Files › Open as Admin: this runs as root (started by main/adminfs.js through pkexec, after the password) and does
+// Files › Open as Admin: this runs as root (started by main/apps/adminfs.js through pkexec, after the password) and does
 // file operations for that one Files window. It listens only to its own stdin — a pipe that only LiquidDesktop's
 // main process holds — one JSON request per line, and answers on stdout. It ends when that pipe closes.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const ops = require('./fsops');
+const ops = require('../core/fsops');
 
 // never these themselves, even as root (their contents are fine: that's what admin mode is for)
 const PROTECTED = new Set(['/', '/bin', '/boot', '/dev', '/etc', '/home', '/lib', '/lib64', '/opt', '/proc', '/root', '/run', '/sbin', '/srv', '/sys', '/tmp', '/usr', '/var', '/mnt', '/media']);

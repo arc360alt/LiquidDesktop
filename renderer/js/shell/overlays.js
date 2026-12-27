@@ -1,11 +1,11 @@
 // Spotlight, Apps (Launchpad), app switcher, and the volume/brightness HUD.
-import { h, $, $$, bus, debounce, basename, dirname, clamp } from './util.js';
-import { appIcon, sym, folderIcon, docIcon } from './icons.js';
-import { catalog } from './catalog.js';
-import { wm } from './wm.js';
-import { api } from './sys.js';
-import { store } from './store.js';
-import { attachLens } from './theme.js';
+import { h, $, $$, bus, debounce, basename, dirname, clamp } from '../core/util.js';
+import { appIcon, sym, folderIcon, docIcon } from '../core/icons.js';
+import { catalog } from '../core/catalog.js';
+import { wm } from '../wm/wm.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { attachLens } from '../core/theme.js';
 import { shell } from './shell.js';
 
 /* ================================================================== Spotlight */
@@ -175,7 +175,7 @@ export function launchpad() {
     import('./menus.js').then(({ showMenu }) => showMenu([
       { label: 'Open System Settings', action: () => { closeLaunchpad(); wm.open('settings'); } },
       { label: 'Reload App List', action: async () => { await catalog.load(); draw(); } },
-      { label: 'Clear Recently Used', action: () => { import('./store.js').then(({ appData }) => { appData.set('recentApps', []); draw(); }); } },
+      { label: 'Clear Recently Used', action: () => { import('../core/store.js').then(({ appData }) => { appData.set('recentApps', []); draw(); }); } },
     ], r.left, r.bottom + 6));
   });
   const tile = (a, i) => {

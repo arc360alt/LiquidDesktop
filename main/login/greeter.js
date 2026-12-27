@@ -173,7 +173,7 @@ function run() {
   lastPath = path.join(dataDir, 'last.json');
 
   app.whenReady().then(() => {
-    // fingerprint login is on when the login manager's PAM file has LiquidDesktop's lines (main/fingerprint.js)
+    // fingerprint login is on when the login manager's PAM file has LiquidDesktop's lines (main/login/fingerprint.js)
     const fingerprint = () => ['/etc/pam.d/greetd'].some((f) => { try { return fs.readFileSync(f, 'utf8').includes('# LiquidDesktop: fingerprint login'); } catch { return false; } });
     ipcMain.handle('greeter:info', () => ({ users: users(), sessions: sessions(), last: saved(), host: os.hostname(), test: TEST, fingerprint: fingerprint() }));
     ipcMain.handle('greeter:login', (_e, u, p, s) => login(String(u), String(p), String(s)));
@@ -186,9 +186,9 @@ function run() {
     });
     const win = new BrowserWindow({
       width: 1280, height: 800, fullscreen: !TEST, frame: TEST, backgroundColor: '#0b1220', show: false, title: 'LiquidDesktop Login',
-      webPreferences: { preload: path.join(__dirname, 'greeter-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+      webPreferences: { preload: path.join(__dirname, '..', 'preload', 'greeter-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
-    win.loadFile(path.join(__dirname, '..', 'renderer', 'greeter.html'), { query: TEST ? { test: '1' } : {} });
+    win.loadFile(path.join(__dirname, '..', '..', 'renderer', 'greeter.html'), { query: TEST ? { test: '1' } : {} });
     // test mode opens in the background, so it never catches typing meant for other windows
     win.once('ready-to-show', () => { if (TEST) win.showInactive(); else { win.show(); win.focus(); } });
   });

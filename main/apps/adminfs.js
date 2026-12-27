@@ -1,5 +1,5 @@
-// Files › Open as Admin: a Files window that works as root. Each one starts its own helper (main/adminfs-helper.js)
-// through pkexec — which asks for the password (LiquidDesktop's own password sheet in the session: main/polkit.js) —
+// Files › Open as Admin: a Files window that works as root. Each one starts its own helper (main/helpers/adminfs-helper.js)
+// through pkexec — which asks for the password (LiquidDesktop's own password sheet in the session: main/session/polkit.js) —
 // and talks to it over a pipe. The window gets a token; only calls with it reach the helper, and the helper ends
 // when that window (or the session) closes. Get Info windows opened from it get the same token.
 const { ipcMain, webContents } = require('electron');
@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 const path = require('path');
 
-const HELPER = path.join(__dirname, 'adminfs-helper.js');
+const HELPER = path.join(__dirname, '..', 'helpers', 'adminfs-helper.js');
 const sessions = new Map();   // token → { proc, owner (webContents id), waiting: Map, seq, buf }
 
 function end(token) {

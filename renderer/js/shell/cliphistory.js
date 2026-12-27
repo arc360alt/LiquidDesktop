@@ -1,10 +1,10 @@
 // Clipboard History (Super+V, or Edit › Clipboard History): what you copied lately, newest first — pick one and
 // it's pasted into the app you were in. Search, pin the ones you keep using, ⌃1…⌃9 for the first nine,
-// ⇧Enter pastes without formatting. The history itself is kept by the main process (main/clipboard.js).
-import { h, $, $$, fileUrl, timeAgo } from './util.js';
-import { api } from './sys.js';
-import { registry } from './wm.js';
-import { isSession, session as S } from './layer.js';
+// ⇧Enter pastes without formatting. The history itself is kept by the main process (main/session/clipboard.js).
+import { h, $, $$, fileUrl, timeAgo } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { registry } from '../wm/wm.js';
+import { isSession, session as S } from '../core/layer.js';
 import { contextMenu } from './menus.js';
 
 let layerEl = null, target = null, saved = null;

@@ -1,9 +1,9 @@
 // Accessibility: the screen reader (Orca), the keyboard's AccessX controls (Sticky, Slow and Bounce Keys — set by
-// the window manager, main/wm.js), and what the Zoom lens needs (where the pointer is, which screen to magnify).
+// the window manager, main/session/wm.js), and what the Zoom lens needs (where the pointer is, which screen to magnify).
 // Reduce motion, Increase contrast and the pointer size are applied by the web side and the cursor code.
 const { ipcMain, app, screen, desktopCapturer } = require('electron');
 const { spawn } = require('child_process');
-const { which, run, installPackages, handler, pkgManager } = require('./common');
+const { which, run, installPackages, handler, pkgManager } = require('../core/common');
 
 let orca = null;
 let wmRef = null;

@@ -9,7 +9,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
-const { which, run, broadcast, handler, HOME, cacheDir } = require('./common');
+const { which, run, broadcast, handler, HOME, cacheDir } = require('../core/common');
 
 const IMG = /\.(jpe?g|png|gif|webp|avif|bmp|heic|heif|tiff?)$/i;
 const VID = /\.(mp4|m4v|mov|webm|mkv|avi|3gp|wmv|flv|mpe?g|m2ts|mts)$/i;

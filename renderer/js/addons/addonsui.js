@@ -1,13 +1,13 @@
-// Addons in the desktop's own pages (main/addons.js runs them): the menu bar item and desktop widget each one can
+// Addons in the desktop's own pages (main/addons/addons.js runs them): the menu bar item and desktop widget each one can
 // show, their clicks sent back to it, its notifications — and, in the main shell page, the settings it may read or
-// change. Everything an addon shows is plain text and numbers (main/addons.js cleans it): never markup here.
-import { h, bus } from './util.js';
-import { store, defaults } from './store.js';
-import { api } from './sys.js';
-import { layer, params } from './layer.js';
-import { showMenu } from './menus.js';
-import { ITEMS, menubarOrder, withItem } from './menubaritems.js';
-import { WIDGETS } from './widgets.js';
+// change. Everything an addon shows is plain text and numbers (main/addons/addons.js cleans it): never markup here.
+import { h, bus } from '../core/util.js';
+import { store, defaults } from '../core/store.js';
+import { api } from '../core/sys.js';
+import { layer, params } from '../core/layer.js';
+import { showMenu } from '../shell/menus.js';
+import { ITEMS, menubarOrder, withItem } from '../shell/menubaritems.js';
+import { WIDGETS } from '../widgets/widgets.js';
 
 const ui = new Map();   // addon id → { name, menubar, widget }
 const PUZZLE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M10 4.5a2 2 0 1 1 4 0V6h4a1 1 0 0 1 1 1v4h-1.5a2 2 0 1 0 0 4H19v4a1 1 0 0 1-1 1h-4v-1.5a2 2 0 1 0-4 0V20H6a1 1 0 0 1-1-1v-4h1.5a2 2 0 1 0 0-4H5V7a1 1 0 0 1 1-1h4z"/></svg>';
@@ -128,7 +128,7 @@ export async function initAddonsUi() {
   if (isMain()) {
     api.addons.hello();
     api.addons.onReq((req) => { let r; try { r = { value: answer(req) }; } catch (e) { r = { error: e.message }; } api.addons.reply(req.id, r); });
-    api.addons.onNotify(async (n) => { const { shell } = await import('./shell.js'); shell.notify({ app: 'addons', title: n.title, body: n.body ? `${n.body}\n— ${n.app}` : n.app }); });
+    api.addons.onNotify(async (n) => { const { shell } = await import('../shell/shell.js'); shell.notify({ app: 'addons', title: n.title, body: n.body ? `${n.body}\n— ${n.app}` : n.app }); });
   }
   try { const all = await api.addons.ui(); for (const [id, state] of Object.entries(all || {})) apply(id, state); } catch { /* none yet */ }
 }

@@ -2,10 +2,10 @@
 // total on request), where it is, its dates, who owns it, and its permissions, which you can change: read / write /
 // run for its owner, group and everyone, or just "allow running it as a program". From an administrator Files window
 // (Open as Admin) it works as root, and can change the owner too.
-import { h, basename, dirname, fmtSize } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { api } from '../sys.js';
-import { folderIcon, docIcon } from '../icons.js';
+import { h, basename, dirname, fmtSize } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { api } from '../core/sys.js';
+import { folderIcon, docIcon } from '../core/icons.js';
 
 const when = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: 'long', timeStyle: 'medium' }) : '—');
 const bytes = (n) => (n < 1000 ? `${n} byte${n === 1 ? '' : 's'}` : `${fmtSize(n)} (${Number(n).toLocaleString()} bytes)`);

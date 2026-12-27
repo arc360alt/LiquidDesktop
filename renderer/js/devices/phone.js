@@ -1,10 +1,10 @@
-// Your phone (KDE Connect, main/kdeconnect.js): one copy of its state per page, kept current by the back end,
+// Your phone (KDE Connect, main/connectivity/kdeconnect.js): one copy of its state per page, kept current by the back end,
 // plus the bits the Settings pane, Control Center and widgets share (icons, the signal bars, actions).
-import { h, bus } from './util.js';
-import { api } from './sys.js';
-import { sym } from './icons.js';
-import { registry } from './wm.js';
-import { appData } from './store.js';
+import { h, bus } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { sym } from '../core/icons.js';
+import { registry } from '../wm/wm.js';
+import { appData } from '../core/store.js';
 
 let state = { available: false, installed: false, devices: [], requests: [] }, hooked = false, loaded = null;
 export const phoneState = () => state;
@@ -106,7 +106,7 @@ export async function browsePhone(d, notify, openFiles) {
 export const pairText = (d) => (d.requestedByPeer ? 'Wants to pair' : d.requested ? 'Waiting for the phone…' : d.reachable ? (d.paired ? 'Connected' : 'Available') : 'Not connected');
 
 /* ------------------------------------------------------------------ the phone's contacts */
-// Read from the vCards KDE Connect keeps (main/kdeconnect.js); numbers are matched on their last 9 digits, so
+// Read from the vCards KDE Connect keeps (main/connectivity/kdeconnect.js); numbers are matched on their last 9 digits, so
 // "+1 555 0101", "(555) 0101" and "5550101" are the same person.
 const contactCache = new Map();   // device id → [contacts]
 export const digits = (n) => String(n || '').replace(/\D/g, '');
@@ -200,8 +200,8 @@ export function initPhoneNotices() {
   const fileUrl = (p) => 'file://' + p.split('/').map(encodeURIComponent).join('/');
   const show = async () => {
     const files = batch; batch = [];
-    const { notify, closeRemote } = await import('./notifications.js');
-    const { wm } = await import('./wm.js');
+    const { notify, closeRemote } = await import('../shell/notifications.js');
+    const { wm } = await import('../wm/wm.js');
     for (const f of files) closeRemote('phone-file:' + f.name);
     const from = files[0].deviceName || mainPhone()?.name || 'your phone';
     const dir = files[0].path.replace(/\/[^/]+$/, '');
@@ -218,7 +218,7 @@ export function initPhoneNotices() {
     }
   };
   api.kdc.onFile(async (f) => {
-    const { notify } = await import('./notifications.js');
+    const { notify } = await import('../shell/notifications.js');
     if (f.event === 'receiving') {
       // a big file takes a while: say it's coming (replaced by "Received" when it's done)
       if (f.size > 2e6) notify({ rid: 'phone-file:' + f.name, app: 'phone', title: `Receiving from ${mainPhone()?.name || 'your phone'}…`, body: `${f.name} · ${fmtSize(f.size)}`, timeout: 0 });
@@ -228,7 +228,7 @@ export function initPhoneNotices() {
       batchTimer = setTimeout(show, 1200);
     } else if (f.event === 'failed') {
       notify({ app: 'phone', title: 'A file from your phone didn’t arrive', body: `${f.reason || 'The transfer stopped.'} Try sending it again; the phone and this computer need to be on the same network.`, timeout: 12000,
-        actions: [{ key: 'log', label: 'Show Details' }], onAction: () => import('./wm.js').then(({ wm }) => f.log && wm.open('texteditor', { path: f.log })) });
+        actions: [{ key: 'log', label: 'Show Details' }], onAction: () => import('../wm/wm.js').then(({ wm }) => f.log && wm.open('texteditor', { path: f.log })) });
     }
   });
 }

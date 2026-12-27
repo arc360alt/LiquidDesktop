@@ -1,11 +1,11 @@
 // Preview: pictures (with zoom), videos and audio, plus plain-text files.
-import { h, basename, fileUrl, extOf, dirname, fmtSize } from '../util.js';
-import { playableMedia } from '../playable.js';
-import { registerApp, wm } from '../wm.js';
-import { sym, docIcon, IMAGE_EXT, VIDEO_EXT, AUDIO_EXT, TEXT_EXT } from '../icons.js';
-import { api } from '../sys.js';
-import { store } from '../store.js';
-import { showMenu, alertDialog } from '../menus.js';
+import { h, basename, fileUrl, extOf, dirname, fmtSize } from '../core/util.js';
+import { playableMedia } from '../data/playable.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym, docIcon, IMAGE_EXT, VIDEO_EXT, AUDIO_EXT, TEXT_EXT } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { showMenu, alertDialog } from '../shell/menus.js';
 
 // Live Text's button: text in a box with selection handles
 const LIVETEXT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8 9h8M8 12.5h8M8 16h5"/></svg>';
@@ -34,10 +34,10 @@ registerApp({
       if (st?.ready) { await alertDialog({ title: 'Live Text is on', message: `Text in pictures can be selected and copied — drag across it, or use the button in the corner. Languages: ${st.langs.join(', ')}.` }, win.el); return; }
       const r = await alertDialog({ title: 'Turn on Live Text?', message: 'Selecting text in pictures and screenshots needs the tesseract text reader (about 15 MB). It works on this computer — nothing is sent anywhere.', buttons: [{ label: 'Not Now', value: 'no' }, { label: 'Install', value: 'ok', primary: true }] }, win.el);
       if (r.button !== 'ok') return;
-      const { withAdmin } = await import('../admin.js');
+      const { withAdmin } = await import('../core/admin.js');
       if (await withAdmin('Installing Live Text needs your password.', () => api.ocr.install(), win.el)) { if (path) show(path); }
     };
-    win.state = { setupLiveText, print: () => printable() && import('../print.js').then(({ printDialog }) => printDialog({ title: basename(path), file: path }, win.el)), get printable() { return printable(); } };
+    win.state = { setupLiveText, print: () => printable() && import('../shell/print.js').then(({ printDialog }) => printDialog({ title: basename(path), file: path }, win.el)), get printable() { return printable(); } };
     win.el.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'p') { e.preventDefault(); win.state.print(); } });
     // what this file can't be shown as: its icon, and a way to open it elsewhere
     const cantShow = (p, why) => box.append(h('div.pv-none', h('div.pv-none-ic', { html: docIcon(extOf(p)) }), h('b', basename(p)), h('small.muted', why),

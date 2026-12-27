@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# A pipe between main/airpods.js and a pair of AirPods (or Beats): Apple's accessory protocol (AAP) runs over an
+# A pipe between main/connectivity/airpods.js and a pair of AirPods (or Beats): Apple's accessory protocol (AAP) runs over an
 # L2CAP channel (PSM 0x1001), which Node can't open, but Python's socket module can. This only carries packets:
 #   stdin   one packet per line, as hex          → sent to the AirPods
 #   stdout  "open" once connected, "rx <hex>" for each packet the AirPods send, "error <text>", "closed"
-# All the understanding of what the packets mean is in main/airpods.js.
+# All the understanding of what the packets mean is in main/connectivity/airpods.js.
 #   python3 -I aap-bridge.py AA:BB:CC:DD:EE:FF
 import os
 import select

@@ -1,13 +1,13 @@
 // Phone — everything your phone shares through KDE Connect, in one window: its status, Find My Phone, files and
 // links both ways, its notifications (with replies), what it's playing, recent calls, and typing on it with this
-// computer's keyboard. Only listed while Phone is on and a device is paired (renderer/js/phone.js).
-import { h, bus } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { shell } from '../shell.js';
+// computer's keyboard. Only listed while Phone is on and a device is paired (renderer/js/devices/phone.js).
+import { h, bus } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { shell } from '../shell/shell.js';
 import { phoneState, phoneFor, PHONE_ICONS, deviceIcon, signalBars, batteryRing, phoneAct, sendFiles, browsePhone, has, phoneContacts, displayName,
-  contactFor, avatar, shortTime, phoneApp, onPhone, canText } from '../phone.js';
+  contactFor, avatar, shortTime, phoneApp, onPhone, canText } from '../devices/phone.js';
 
 const PANES = [
   ['overview', 'Overview', PHONE_ICONS.phone], ['notifications', 'Notifications', sym.bell], ['media', 'Now Playing', sym.music],

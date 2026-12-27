@@ -240,7 +240,7 @@ async function listApps(force) {
         if (e.Type !== 'Application' || e.NoDisplay === 'true' || e.Hidden === 'true' || !e.Exec) { seen.set(f, null); continue; }
         if (e.OnlyShowIn && !e.OnlyShowIn.split(';').some((d) => desktopEnv.includes(d))) { seen.set(f, null); continue; }
         // Android turned off (Settings › Android): its apps leave the launcher
-        if (/^waydroid\b/.test(e.Exec) && require('./android').isOff()) { seen.set(f, null); continue; }
+        if (/^waydroid\b/.test(e.Exec) && require('../apps/android').isOff()) { seen.set(f, null); continue; }
         seen.set(f, {
           id: 'desktop:' + f, file: path.join(dir, f), name: e.Name || f, comment: e.Comment || e.GenericName || '',
           exec: e.Exec, terminal: e.Terminal === 'true', icon: resolveIcon(e.Icon), iconName: e.Icon || '',
@@ -278,9 +278,9 @@ async function listApps(force) {
 }
 
 function launchExec(exec, terminal) {
-  // Android apps (and Waydroid itself) open in LiquidDesktop's Android window (main/android.js)
+  // Android apps (and Waydroid itself) open in LiquidDesktop's Android window (main/apps/android.js)
   const wd = exec.match(/^\s*waydroid\s+(?:app\s+launch\s+(\S+)|first-launch|show-full-ui|session\s+start)/);
-  if (wd) { require('./android').launchApp(wd[1] || null).catch((e) => { for (const wc of require('electron').webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('android:error', e.message); }); return true; }
+  if (wd) { require('../apps/android').launchApp(wd[1] || null).catch((e) => { for (const wc of require('electron').webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('android:error', e.message); }); return true; }
   let cmd = exec.replace(/%[fFuUdDnNickvm]/g, '').replace(/%%/g, '%').trim();
   if (terminal) {
     for (const t of ['kitty', 'alacritty', 'foot', 'xfce4-terminal', 'gnome-terminal', 'konsole', 'xterm']) {
@@ -320,15 +320,15 @@ function battery() {
 
 // every battery: the computer's and its devices' (wireless mice and keyboards, controllers, Bluetooth headsets…).
 // UPower knows all of them (Bluetooth ones too); without it, the kernel's list (USB / 2.4 GHz devices).
-// Then phones and tablets connected through KDE Connect (main/kdeconnect.js).
+// Then phones and tablets connected through KDE Connect (main/connectivity/kdeconnect.js).
 async function batteries() {
   const list = await localBatteries();
   let phones = [];
-  try { phones = require('./kdeconnect').batteries(); } catch { /* no KDE Connect */ }
-  // AirPods: each AirPod and the case (main/airpods.js) instead of the one number UPower has for them
+  try { phones = require('../connectivity/kdeconnect').batteries(); } catch { /* no KDE Connect */ }
+  // AirPods: each AirPod and the case (main/connectivity/airpods.js) instead of the one number UPower has for them
   let pods = [];
-  try { pods = require('./airpods').batteries(); } catch { /* none */ }
-  const podNames = new Set(pods.length ? [...require('./airpods').names()] : []);
+  try { pods = require('../connectivity/airpods').batteries(); } catch { /* none */ }
+  const podNames = new Set(pods.length ? [...require('../connectivity/airpods').names()] : []);
   return [...list.filter((b) => !podNames.has(b.name)), ...pods, ...phones];
 }
 async function localBatteries() {
@@ -429,8 +429,8 @@ async function wifiList() {
 }
 
 async function bluetooth() {
-  // BlueZ over D-Bus (main/bluetooth.js); bluetoothctl only if that isn't reachable
-  const st = await require('./bluetooth').state().catch(() => null);
+  // BlueZ over D-Bus (main/connectivity/bluetooth.js); bluetoothctl only if that isn't reachable
+  const st = await require('../connectivity/bluetooth').state().catch(() => null);
   if (st?.available) return { powered: st.powered, connected: st.devices.filter((d) => d.connected).map((d) => d.name) };
   if (!which('bluetoothctl')) return null;
   const r = await run('bluetoothctl', ['show'], { timeout: 2500 });
@@ -440,7 +440,7 @@ async function bluetooth() {
 
 async function media() {
   // straight over D-Bus (no playerctl needed); playerctl only if the bus isn't reachable
-  const mpris = require('./media');
+  const mpris = require('../apps/media');
   if (mpris.available()) return mpris.current();
   if (!which('playerctl')) return null;
   const r = await run('playerctl', ['metadata', '--format', '{{status}}\t{{title}}\t{{artist}}\t{{mpris:artUrl}}\t{{playerName}}']);
@@ -569,7 +569,7 @@ let ptySeq = 1;
 
 function createPty(sender, { cols = 80, rows = 24, cwd, shell, login, env: extraEnv } = {}) {
   const id = ptySeq++;
-  const script = path.join(__dirname, 'ptybridge.py');
+  const script = path.join(__dirname, '..', 'helpers', 'ptybridge.py');
   const env = { ...launchEnv(), ...(extraEnv || {}) };
   if (shell && fs.existsSync(shell)) env.SHELL = shell;
   if (login) env.LIQUID_LOGIN_SHELL = '1';
@@ -780,7 +780,7 @@ function register({ getWindow, mode }) {
   });
 
   h('sys:info', async () => ({
-    mode, version: require('../package.json').version, user: os.userInfo().username, fullName: (await run('getent', ['passwd', os.userInfo().username])).out.split(':')[4]?.split(',')[0] || os.userInfo().username,
+    mode, version: require('../../package.json').version, user: os.userInfo().username, fullName: (await run('getent', ['passwd', os.userInfo().username])).out.split(':')[4]?.split(',')[0] || os.userInfo().username,
     host: os.hostname(), home: HOME, os: osName(), kernel: os.release(), arch: os.arch(),
     cpu: os.cpus()[0]?.model || 'CPU', cores: os.cpus().length, memory: os.totalmem(), uptime: os.uptime(),
     electron: process.versions.electron, chrome: process.versions.chrome, rendering: rendering(), live: liveSession(),
@@ -796,7 +796,7 @@ function register({ getWindow, mode }) {
   h('sys:uiScale', () => uiScale());
   h('sys:batteries', () => batteries());
   h('sys:setUiScale', (v) => setUiScale(v));
-  h('sys:mediaCmd', (cmd) => (require('./media').available() ? require('./media').command(cmd) : which('playerctl') && run('playerctl', [cmd])));
+  h('sys:mediaCmd', (cmd) => (require('../apps/media').available() ? require('../apps/media').command(cmd) : which('playerctl') && run('playerctl', [cmd])));
   h('sys:setVolume', async (v) => {
     v = Math.max(0, Math.min(100, Math.round(v)));
     if (which('wpctl')) return run('wpctl', ['set-volume', '@DEFAULT_AUDIO_SINK@', `${v}%`]);
@@ -810,7 +810,7 @@ function register({ getWindow, mode }) {
   h('sys:wifiConnect', (ssid, password) => which('nmcli') &&
     run('nmcli', password ? ['device', 'wifi', 'connect', ssid, 'password', password] : ['device', 'wifi', 'connect', ssid], { timeout: 30000 }));
   h('sys:airplane', (on) => which('nmcli') && run('nmcli', ['radio', 'all', on ? 'off' : 'on']));
-  h('sys:bluetoothPower', async (on) => (await require('./bluetooth').power(on).catch(() => false)) || (which('bluetoothctl') && run('bluetoothctl', ['power', on ? 'on' : 'off'])));
+  h('sys:bluetoothPower', async (on) => (await require('../connectivity/bluetooth').power(on).catch(() => false)) || (which('bluetoothctl') && run('bluetoothctl', ['power', on ? 'on' : 'off'])));
   h('sys:stats', async () => procStats());
   h('sys:account', accountInfo);
   h('sys:setRealName', setRealName);
@@ -929,7 +929,7 @@ function register({ getWindow, mode }) {
   h('fs:home', () => HOME);
   h('fs:list', listDir);
   h('fs:stat', async (p) => { const st = await fsp.stat(p); return { size: st.size, mtime: st.mtimeMs, ctime: st.ctimeMs, isDir: st.isDirectory(), mode: st.mode }; });
-  // Get Info: everything about a file, a folder's total size, and its permissions (main/fsops.js)
+  // Get Info: everything about a file, a folder's total size, and its permissions (main/core/fsops.js)
   h('fs:info', (p) => require('./fsops').info(String(p)));
   h('fs:dirSize', (p) => require('./fsops').dirSize(String(p)));
   h('fs:chmod', (p, mode) => require('./fsops').chmod(String(p), mode));
@@ -937,9 +937,9 @@ function register({ getWindow, mode }) {
   h('fs:write', (p, data) => fsp.writeFile(p, data, 'utf8').then(() => true));
   h('fs:mkdir', async (dir, name) => { const p = await uniquePath(dir, name || 'untitled folder'); await fsp.mkdir(p); return p; });
   h('fs:newFile', async (dir, name) => { const p = await uniquePath(dir, name || 'untitled.txt'); await fsp.writeFile(p, ''); return p; });
-  // (tags in Files go along with a renamed or moved file: main/finder.js)
-  h('fs:rename', async (p, name) => { const dest = path.join(path.dirname(p), name); if (fs.existsSync(dest)) throw new Error('Name already in use'); await fsp.rename(p, dest); require('./finder').moved(p, dest); return dest; });
-  h('fs:move', async (p, dir) => { const dest = await uniquePath(dir, path.basename(p)); await fsp.rename(p, dest); require('./finder').moved(p, dest); return dest; });
+  // (tags in Files go along with a renamed or moved file: main/apps/finder.js)
+  h('fs:rename', async (p, name) => { const dest = path.join(path.dirname(p), name); if (fs.existsSync(dest)) throw new Error('Name already in use'); await fsp.rename(p, dest); require('../apps/finder').moved(p, dest); return dest; });
+  h('fs:move', async (p, dir) => { const dest = await uniquePath(dir, path.basename(p)); await fsp.rename(p, dest); require('../apps/finder').moved(p, dest); return dest; });
   h('fs:copy', async (p, dir) => { const dest = await uniquePath(dir, path.basename(p)); await fsp.cp(p, dest, { recursive: true }); return dest; });
   h('fs:trash', trash);
   h('fs:remove', async (p) => { if (!p || p === '/' || p === HOME) throw new Error('Refusing to delete ' + p); await fsp.rm(p, { recursive: true, force: true }); return true; });
@@ -1067,8 +1067,8 @@ function register({ getWindow, mode }) {
   // the terminal's output goes back to the window that asked for it (in a session every app is its own window)
   ipcMain.handle('pty:create', (e, opts) => { try { return createPty(e.sender, opts); } catch (err) { return { __error: String(err.message || err) }; } });
   // Settings › Mouse: pointing devices and cursor themes
-  const input = require('./input');
-  const xcursor = require('./xcursor');
+  const input = require('../hardware/input');
+  const xcursor = require('../session/xcursor');
   h('sys:inputDevices', () => input.devices());
   h('sys:inputApply', (cfg) => input.applyConfig(cfg));
   h('sys:cursorThemes', () => xcursor.listThemes());
@@ -1081,11 +1081,11 @@ function register({ getWindow, mode }) {
     fs.writeFileSync(path.join(app.getPath('userData'), 'cursor-theme'), `${theme} ${size}\n`);
     if (mode !== 'session') return { scope: 'window' };
     if (which('xrdb')) { const c = spawn('xrdb', ['-merge']); c.stdin.end(`Xcursor.theme: ${theme}\nXcursor.size: ${size}\n`); }
-    require('./appthemes').writeXsettings();   // cursor + GTK theme for GTK apps
+    require('../session/appthemes').writeXsettings();   // cursor + GTK theme for GTK apps
     app.emit('liquid-cursor-changed', theme, size);
     return { scope: 'session' };
   });
-  const displays = require('./displays');
+  const displays = require('../hardware/displays');
   h('sys:displays', () => displays.list());
   h('sys:setDisplay', (name, cfg) => displays.apply(name, cfg));
   h('sys:setDisplays', (list) => displays.applyAll(list));
@@ -1093,7 +1093,7 @@ function register({ getWindow, mode }) {
   // Software Update: which commit is installed, and is GitHub ahead of it?
   h('sys:updateCheck', async () => {
     const { net } = require('electron');
-    const appDir = path.join(__dirname, '..');
+    const appDir = path.join(__dirname, '..', '..');
     const REPO = 'arc360alt/LiquidDesktop';
     let current = null, how = 'unknown';
     if (appDir.startsWith('/usr/lib/liquid-desktop')) {

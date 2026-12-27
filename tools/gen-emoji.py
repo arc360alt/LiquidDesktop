@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds renderer/js/emojidata.js for the Emoji & Symbols picker (renderer/js/emoji.js).
+"""Builds renderer/js/data/emojidata.js for the Emoji & Symbols picker (renderer/js/shell/emoji.js).
   python3 tools/gen-emoji.py [emoji-test.txt] [cldr-annotations-en.xml]
 Without arguments it downloads both from unicode.org / the CLDR repository.
 Emoji newer than MAX_VERSION are left out (the emoji font in most distributions doesn't draw them yet)."""

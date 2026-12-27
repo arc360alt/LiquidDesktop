@@ -151,7 +151,7 @@ async function lutrisGames() {
 /* ------------------------------------------------------------------ installed apps that are games */
 const LAUNCHER_IDS = /^(steam|com\.valvesoftware\.steam|heroic|com\.heroicgameslauncher\.hgl|net\.lutris\.lutris|lutris|com\.usebottles\.bottles|io\.itch\.itch|itch|org\.libretro\.retroarch|retroarch|net\.davidotek\.pupgui2|com\.vysp3r\.protonplus)$/i;
 async function appGames() {
-  const { listApps } = require('./system');
+  const { listApps } = require('../core/system');
   let apps = [];
   try { apps = await listApps(); } catch { return { games: [], launchers: [] }; }
   const games = [], launchers = [];
@@ -192,7 +192,7 @@ async function library(force) {
 async function launch(id) {
   const g = (await library()).games.find((x) => x.id === id);
   if (!g) throw new Error('That game isn’t installed any more.');
-  const { launchEnv, launchExec } = require('./system');
+  const { launchEnv, launchExec } = require('../core/system');
   const L = g.launch;
   if (L.kind === 'exec') return launchExec(L.exec, L.terminal);
   // a launcher's link: through the launcher's Flatpak when it's one, else whatever handles the link

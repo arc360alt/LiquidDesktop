@@ -9,7 +9,7 @@ const { ipcMain } = require('electron');
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const { which, run, broadcast, handler, HOME, dataDir } = require('./common');
+const { which, run, broadcast, handler, HOME, dataDir } = require('../core/common');
 
 /* ------------------------------------------------ tags */
 const TAG_FILE = dataDir('tags.json');

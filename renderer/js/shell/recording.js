@@ -1,7 +1,7 @@
 // The menu bar's recording indicator: a red dot and how long the screen has been recording. Click it to stop;
-// the recording is saved (main/recorder.js) and a notification opens it.
-import { h } from './util.js';
-import { api } from './sys.js';
+// the recording is saved (main/session/recorder.js) and a notification opens it.
+import { h } from '../core/util.js';
+import { api } from '../core/sys.js';
 
 const fmt = (s) => { const m = Math.floor(s / 60), x = s % 60; return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 

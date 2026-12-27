@@ -2,7 +2,7 @@
 // Cancellation, Transparency, Adaptive, Off) and their other settings, like on a Mac.
 //
 // How: Apple's headphones speak Apple's accessory protocol (AAP) over a Bluetooth L2CAP channel (PSM 0x1001) once
-// they're connected. main/aap-bridge.py opens that channel (Node can't) and passes packets back and forth; this file
+// they're connected. main/helpers/aap-bridge.py opens that channel (Node can't) and passes packets back and forth; this file
 // knows what they mean. The protocol was worked out by the community (written independently from public notes:
 // LibrePods' AAP definitions and control-command list, and LinuxPods' / pods-control's model tables). Every packet
 // starts 04 00 04 00, then a 16-bit little-endian opcode:
@@ -162,7 +162,7 @@ function parse(p, hex) {
 }
 
 /* ------------------------------------------------------------------ the channel */
-const BRIDGE = path.join(__dirname, 'aap-bridge.py');
+const BRIDGE = path.join(__dirname, '..', 'helpers', 'aap-bridge.py');
 function open(p) {
   if (p.bridge || fake) return;
   p.link = 'connecting'; changed();
@@ -259,7 +259,7 @@ async function set(address, key, value) {
   return true;
 }
 
-/** Their batteries for the Batteries widget (main/system.js). */
+/** Their batteries for the Batteries widget (main/core/system.js). */
 function batteries() {
   const out = [];
   for (const p of pods.values()) {

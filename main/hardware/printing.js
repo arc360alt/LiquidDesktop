@@ -1,7 +1,7 @@
 // Printers & Scanners and the Print dialog, through CUPS (lpstat, lp, lpadmin, lpoptions, ippfind).
 // - Settings › Printers & Scanners: the printers, their queues, default printer, add (driverless IPP Everywhere /
 //   AirPrint first, a matching driver otherwise), remove, pause, test page. Installs CUPS if it's missing.
-// - The Print dialog (renderer/js/print.js): LiquidDesktop's apps hand it a document (HTML, a file, or PDF bytes);
+// - The Print dialog (renderer/js/shell/print.js): LiquidDesktop's apps hand it a document (HTML, a file, or PDF bytes);
 //   it's turned into a PDF here (an offscreen window's printToPDF) and sent to `lp` with the chosen options.
 // Adding, removing and pausing printers need an administrator (CUPS asks for @SYSTEM): run with sudo (askSudo in
 // the pane first). Printing, cancelling your own jobs and your default printer don't.
@@ -93,7 +93,7 @@ async function install() {
     'systemctl enable --now cups.socket cups.service || systemctl enable --now cups.service',
     'systemctl enable --now avahi-daemon.service || true',
     'systemctl enable --now ipp-usb.service 2>/dev/null || true'];
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(lines.join('\n'));
   broadcast('print:changed');
   if (!r.ok) throw new Error(/incorrect password|password is required/i.test(r.out) ? 'Your password wasn’t accepted.' : r.out.split('\n').slice(-3).join('\n') || 'CUPS couldn’t be installed.');
@@ -101,7 +101,7 @@ async function install() {
 }
 /** CUPS is installed but not running: start it. */
 async function start() {
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript('systemctl enable --now cups.socket cups.service || systemctl enable --now cups.service');
   broadcast('print:changed');
   if (!r.ok) throw new Error(r.out.split('\n').slice(-2).join('\n') || 'CUPS didn’t start.');
@@ -136,7 +136,7 @@ async function discover() {
     }
   }
   if (has('lpinfo')) {
-    const { sudoScript } = require('./appstore');
+    const { sudoScript } = require('../apps/appstore');
     const r = await sudoScript('LC_ALL=C lpinfo -l -v --timeout 6 2>/dev/null');
     let cur = null;
     for (const line of r.out.split('\n')) {
@@ -160,7 +160,7 @@ const safeName = (n) => String(n || 'Printer').replace(/[^A-Za-z0-9_.-]+/g, '_')
 /** Set up a printer: driverless (IPP Everywhere) when it can, else the best-matching installed driver. */
 async function addPrinter({ uri, name, location = '', makeModel = '' }) {
   if (!/^[a-z][\w+.-]*:/i.test(uri || '')) throw new Error('That isn’t a printer address.');
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const id = safeName(name);
   const base = `lpadmin -p ${q(id)} -E -v ${q(uri)} -D ${q(name || id)}${location ? ` -L ${q(location)}` : ''} -o printer-error-policy=retry-job`;
   let r = await sudoScript(`LC_ALL=C ${base} -m everywhere`);
@@ -177,7 +177,7 @@ async function addPrinter({ uri, name, location = '', makeModel = '' }) {
   return { ok: true, name: id };
 }
 async function admin(cmd) {
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(`LC_ALL=C ${cmd}`);
   broadcast('print:changed');
   if (!r.ok) throw new Error(r.out.split('\n').slice(-2).join(' ') || 'It didn’t work.');

@@ -1,7 +1,7 @@
 // Time Machine's copier: one backup of a folder (your home) into a new dated folder on the backup drive, the way the
 // Mac's Time Machine does it on a plain disk — a file that hasn't changed since the last backup isn't copied again but
 // hard-linked to the copy already there, so every backup looks complete while only the changes take space.
-// Runs as its own process (ELECTRON_RUN_AS_NODE), started by main/backups.js:
+// Runs as its own process (ELECTRON_RUN_AS_NODE), started by main/apps/backups.js:
 //   argv[2] = JSON { src, root, stamp, prev, excludes }   — root: the folder backups go in; prev: the last backup
 // Progress and the result are JSON lines on stdout. The backup is made as "<stamp>.inprogress" and only renamed to
 // "<stamp>" when it's complete, so a stopped or failed backup never looks like a good one.

@@ -36,7 +36,7 @@ export const defaults = {
   showSeconds: false,
   showBatteryPct: true,
   showBattery: true,
-  // AirPods (renderer/js/airpods.js): pause the music when one comes out (and play again when it's back), lower the
+  // AirPods (renderer/js/devices/airpods.js): pause the music when one comes out (and play again when it's back), lower the
   // volume while you talk (Conversation Awareness), the card when they connect, low-battery alerts
   podsPauseOnRemove: true, podsResume: true, podsDuck: true, podsHud: true, podsLowBattery: true,
   podsMenubarPct: true,     // the battery next to the AirPods in the menu bar
@@ -83,7 +83,7 @@ export const defaults = {
 };
 
 // The defaults a user starts from: the built-in ones above, with the system's on top where there are any
-// (/etc/xdg/liquid-desktop/defaults.json, read by main/preload.js — a distribution's or an administrator's). The
+// (/etc/xdg/liquid-desktop/defaults.json, read by main/preload/preload.js — a distribution's or an administrator's). The
 // user's own saved settings go over these, so whatever they've set keeps winning; "Reset all settings" comes back
 // here. Only settings LiquidDesktop knows, of the same kind as the built-in default (a typo or an old key, or a
 // number where a font name goes, is left out). No file — or no window.sys: the login screen, the browser preview —

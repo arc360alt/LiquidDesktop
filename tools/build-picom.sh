@@ -4,7 +4,7 @@
 # goes back to it if this one doesn't start).
 #
 # What the patch does: picom's dual_kawase blur ends with an upsample pass drawn straight onto the screen. For
-# LiquidDesktop's glass blur windows ("LiquidBlur r<radius> glass", main/wm.js) that pass bends the backdrop through
+# LiquidDesktop's glass blur windows ("LiquidBlur r<radius> glass", main/session/wm.js) that pass bends the backdrop through
 # a rounded glass edge (Snell's law, a little apart per colour), lets it through clearer at the edge, and lights
 # the rim. It's part of the frame picom draws anyway: live, at the screen's refresh rate.
 #

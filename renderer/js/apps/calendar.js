@@ -1,14 +1,14 @@
 // Calendar: Day, Week and Month views of your events, with your reminders (Reminders) and Journal pages on their days.
 // Events have their own settings (start and end, all-day, repeat, alert, location, calendar, notes, URL, a Journal
 // page) in a popover, like the Mac's; reminders open in one too. Data: calendardata.js (events), reminders.js.
-import { h, bus, $, $$ } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { store } from '../store.js';
-import { prompt, contextMenu, showMenu, confirmDialog } from '../menus.js';
-import { api } from '../sys.js';
-import { loadReminders, editReminders, toggleDone, uid as rmUid, fmtTime, parseQuick } from '../reminders.js';
-import { loadCalendar, editCalendar, occurrences, newEvent, calOf, dayKey, parseDay, addDays, daysBetween, at, hm, REPEATS, ALERTS, CAL_COLORS, journalPageFor, unlinkJournal, linkJournalPage, whenText, uid } from '../calendardata.js';
+import { h, bus, $, $$ } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { store } from '../core/store.js';
+import { prompt, contextMenu, showMenu, confirmDialog } from '../shell/menus.js';
+import { api } from '../core/sys.js';
+import { loadReminders, editReminders, toggleDone, uid as rmUid, fmtTime, parseQuick } from '../data/reminders.js';
+import { loadCalendar, editCalendar, occurrences, newEvent, calOf, dayKey, parseDay, addDays, daysBetween, at, hm, REPEATS, ALERTS, CAL_COLORS, journalPageFor, unlinkJournal, linkJournalPage, whenText, uid } from '../data/calendardata.js';
 
 const HOUR = 48;   // px per hour in Day and Week
 const showRm = () => store.get('calShowReminders') !== false;

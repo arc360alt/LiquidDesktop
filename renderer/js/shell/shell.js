@@ -1,17 +1,17 @@
 // Shell services shared by every component: lock screen, power, screenshots, opening files, shortcuts.
-import { h, $, bus, sleep, isCmd, extOf } from './util.js';
-import { sym, logo, appIcon, appIconSVG, IMAGE_EXT, VIDEO_EXT, AUDIO_EXT, TEXT_EXT, isArchive } from './icons.js';
-import { api, isNative } from './sys.js';
-import { store } from './store.js';
-import { wm } from './wm.js';
+import { h, $, bus, sleep, isCmd, extOf } from '../core/util.js';
+import { sym, logo, appIcon, appIconSVG, IMAGE_EXT, VIDEO_EXT, AUDIO_EXT, TEXT_EXT, isArchive } from '../core/icons.js';
+import { api, isNative } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { wm } from '../wm/wm.js';
 import { alertDialog, confirmDialog, closeMenu, menuIsOpen } from './menus.js';
 import { notify, toggleNotificationCenter } from './notifications.js';
 import { toggleControlCenter, closeControlCenter } from './controlcenter.js';
 import { spotlight, closeSpotlight, launchpad, closeLaunchpad, switcherStep, switcherCommit, switcherCancel, switcherOpen, showHud } from './overlays.js';
 import { editWidgets } from './desktop.js';
-import { wallpaperFor, attachLens } from './theme.js';
-import { status } from './status.js';
-import { layer, isSession, session as S } from './layer.js';
+import { wallpaperFor, attachLens } from '../core/theme.js';
+import { status } from '../core/status.js';
+import { layer, isSession, session as S } from '../core/layer.js';
 
 // app windows and the desktop layer hand notifications to the shell, which shows them
 const routedNotify = (n) => {
@@ -151,7 +151,7 @@ export const shell = {
       bus.emit('lock', false);
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); e.stopPropagation(); });
-    // fingerprint unlock (main/fingerprint.js): the sensor is armed while the lock screen shows
+    // fingerprint unlock (main/login/fingerprint.js): the sensor is armed while the lock screen shows
     if (needPw && api.fp?.verifyStart && store.get('fpUnlock') !== false) {
       const FP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6.5 6.6A7.5 7.5 0 0 1 19.4 11M4.6 10a7.6 7.6 0 0 1 .9-2M5 15.5c.6-1.3.9-2.7.9-4.2A6.1 6.1 0 0 1 12 5.3M18.6 15.2c.3-1.3.5-2.6.5-4M8.3 19a12 12 0 0 0 1.5-6.9 2.3 2.3 0 0 1 4.5-.2M15.7 13.3a17 17 0 0 1-2 7M11.9 13.1c.1 2.7-.5 5.2-1.9 7.5"/></svg>';
       const fp = h('div.l-fp', { html: FP, title: 'Touch the fingerprint sensor' });
@@ -220,7 +220,7 @@ function onKey(e) {
     case 'm': if (win) { take(); win.minimize(); } break;
     case 'h': if (win) { take(); wm.appWindows(win.app.id).forEach((w) => w.minimize()); } break;
     case 'n': take(); wm.open(win ? win.app.id : 'files'); break;
-    case ',': take(); if (win?.app?.settings) import('./apps/settings.js').then((m) => m.openAppSettings(win.app.settings)); else wm.open('settings'); break;
+    case ',': take(); if (win?.app?.settings) import('../apps/settings/index.js').then((m) => m.openAppSettings(win.app.settings)); else wm.open('settings'); break;
     case '`': if (win) { take(); const ws = wm.appWindows(win.app.id).filter((w) => !w.minimized); if (ws.length > 1) ws[(ws.indexOf(win) + 1) % ws.length].focus(); } break;
   }
 }

@@ -1,7 +1,7 @@
 // Glass menus (dropdowns + context menus) and alert dialogs.
-import { h, svg } from './util.js';
-import { sym } from './icons.js';
-import { attachLens } from './theme.js';
+import { h, svg } from '../core/util.js';
+import { sym } from '../core/icons.js';
+import { attachLens } from '../core/theme.js';
 
 let openMenu = null;
 

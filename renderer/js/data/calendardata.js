@@ -6,9 +6,9 @@
 //       repeatUntil: 'YYYY-MM-DD'|null, skip: ['YYYY-MM-DD'…] (occurrences deleted from a repeating event),
 //       alert: minutes before|null, journal: Journal page id|null, created }] }
 // (The first Calendar kept { 'YYYY-MM-DD': [{ title, time }] } in appData 'calendar': moved over once.)
-import { appData } from './store.js';
-import { bus } from './util.js';
-import { api } from './sys.js';
+import { appData } from '../core/store.js';
+import { bus } from '../core/util.js';
+import { api } from '../core/sys.js';
 
 const KEY = 'calendarData';
 export const CAL_COLORS = ['#0a84ff', '#ff9500', '#34c759', '#ff3b30', '#af52de', '#ff2d55', '#5ac8fa', '#ffcc00', '#a2845e', '#8e8e93'];
@@ -133,7 +133,7 @@ export function initCalendarAlerts(notify) {
       if (now - when > 3 * 3600e3) continue;   // long past (the computer was off)
       const time = o.ev.allDay ? 'All day' : o.start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       notify({ app: 'calendar', title: o.ev.title || 'Event', body: [o.ev.alert ? `${time} · in ${o.ev.alert >= 1440 ? o.ev.alert / 1440 + ' day' + (o.ev.alert > 1440 ? 's' : '') : o.ev.alert >= 60 ? o.ev.alert / 60 + ' hour' + (o.ev.alert > 60 ? 's' : '') : o.ev.alert + ' minutes'}` : time, o.ev.location].filter(Boolean).join(' — '),
-        timeout: 0, action: () => import('./wm.js').then(({ wm }) => wm.activate('calendar', { event: o.ev.id, day: o.key })) });
+        timeout: 0, action: () => import('../wm/wm.js').then(({ wm }) => wm.activate('calendar', { event: o.ev.id, day: o.key })) });
     }
     // forget alerts more than a week old
     for (const [k, v] of Object.entries(fired)) if (now - v > 7 * 864e5) { delete fired[k]; changed = true; }

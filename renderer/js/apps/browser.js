@@ -1,13 +1,13 @@
 // Browser — tabs, favorites, history, saved passwords, Chrome extensions, downloads and settings,
-// built on Chromium <webview>s in the "persist:browser" session (back end: main/browser.js).
-import { h, $, $$, esc, debounce, timeAgo, fmtSize, clamp } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api, isNative } from '../sys.js';
-import { wallpaperFor } from '../theme.js';
-import { store, appData } from '../store.js';
-import { showMenu, closeMenu, prompt, alertDialog, confirmDialog } from '../menus.js';
-import { shell } from '../shell.js';
+// built on Chromium <webview>s in the "persist:browser" session (back end: main/apps/browser.js).
+import { h, $, $$, esc, debounce, timeAgo, fmtSize, clamp } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api, isNative } from '../core/sys.js';
+import { wallpaperFor } from '../core/theme.js';
+import { store, appData } from '../core/store.js';
+import { showMenu, closeMenu, prompt, alertDialog, confirmDialog } from '../shell/menus.js';
+import { shell } from '../shell/shell.js';
 
 const B = api.browser;
 const PARTITION = 'persist:browser';
@@ -358,7 +358,7 @@ class BrowserView {
     const t = this.cur();
     if (!t?.wv || t.page) return;
     const title = (() => { try { return t.wv.getTitle() || 'Web Page'; } catch { return 'Web Page'; } })();
-    import('../print.js').then(({ printDialog }) => printDialog({ title, pdf: (o) => t.wv.printToPDF({ landscape: !!o.landscape, pageSize: o.pageSize === 'A4' ? 'A4' : o.pageSize === 'Legal' ? 'Legal' : o.pageSize === 'A5' ? 'A5' : 'Letter', printBackground: true }) }, this.win.el));
+    import('../shell/print.js').then(({ printDialog }) => printDialog({ title, pdf: (o) => t.wv.printToPDF({ landscape: !!o.landscape, pageSize: o.pageSize === 'A4' ? 'A4' : o.pageSize === 'Legal' ? 'Legal' : o.pageSize === 'A5' ? 'A5' : 'Letter', printBackground: true }) }, this.win.el));
   }
   zoom(d) { const w = this.cur()?.wv; if (!w || !this.cur().ready) return; w.setZoomLevel(d === 0 ? 0 : clamp(w.getZoomLevel() + d, -5, 7)); }
 

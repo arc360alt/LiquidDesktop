@@ -1,10 +1,10 @@
-// "Open With": pick the app that opens a file or link, asked for by the desktop portal (main/portal.js)
+// "Open With": pick the app that opens a file or link, asked for by the desktop portal (main/session/portal.js)
 // when a browser opens a download, a Flatpak app opens a file, and so on.
-import { h, $$ } from '../util.js';
-import { registerApp } from '../wm.js';
-import { appIcon, docIcon, sym } from '../icons.js';
-import { api } from '../sys.js';
-import { catalog } from '../catalog.js';
+import { h, $$ } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { appIcon, docIcon, sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { catalog } from '../core/catalog.js';
 
 const idOf = (app) => app.id.replace(/^desktop:/, '').replace(/\.desktop$/, '');
 

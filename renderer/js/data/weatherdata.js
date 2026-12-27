@@ -1,6 +1,6 @@
 // Weather data from Open-Meteo (no API key). The default city comes from the system time zone.
-import { store } from './store.js';
-import { wx } from './icons.js';
+import { store } from '../core/store.js';
+import { wx } from '../core/icons.js';
 
 const WMO = {
   0: ['Clear', 'sun'], 1: ['Mostly Clear', 'partly'], 2: ['Partly Cloudy', 'partly'], 3: ['Cloudy', 'cloud'],

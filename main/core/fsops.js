@@ -1,4 +1,4 @@
-// File operations shared by the desktop (main/system.js) and the administrator helper (main/adminfs-helper.js, run
+// File operations shared by the desktop (main/core/system.js) and the administrator helper (main/helpers/adminfs-helper.js, run
 // as root by pkexec for Files › Open as Admin). Node's built-ins only: the helper runs without Electron.
 const fs = require('fs');
 const fsp = fs.promises;

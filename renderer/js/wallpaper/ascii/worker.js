@@ -1,4 +1,4 @@
-// The animated wallpaper's worker: runs the asciianimations project's scenes (downloaded by main/asciiwall.js) and
+// The animated wallpaper's worker: runs the asciianimations project's scenes (downloaded by main/apps/asciiwall.js) and
 // draws them — off the desktop's main thread, and away from LiquidDesktop's system functions (a worker has none).
 // Messages in:  { type: 'init', base, canvas?, sceneId, look, display, w, h, dpr, playing }
 //               { type: 'scene', sceneId, look } | { type: 'look', look } | { type: 'display', display }

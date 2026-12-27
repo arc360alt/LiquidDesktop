@@ -15,7 +15,7 @@ It has no dependencies.
    ```
    Data (the SQLite database) is kept in `ext-server/data/`. Back it up.
 3. In LiquidDesktop: **Addons › Settings › Addons store** → `https://addons.yourdomain.com`. To make it the default
-   for everyone, set `DEFAULT_SERVER` in `main/addons.js`.
+   for everyone, set `DEFAULT_SERVER` in `main/addons/addons.js`.
 
 The container runs with a read-only filesystem, no Linux capabilities, a 256 MB memory limit, and no open ports:
 only the tunnel reaches it.

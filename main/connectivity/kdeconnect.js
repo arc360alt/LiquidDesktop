@@ -538,13 +538,13 @@ async function start() {
   setInterval(() => { if (state.running) refreshSoon(0); }, 60_000);
 }
 
-// stored next to the other main-process settings (main/system.js reads the same folder)
+// stored next to the other main-process settings (main/core/system.js reads the same folder)
 const cfgFile = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'), 'phone.json');
 function settings() { try { return JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { return {}; } }
 function saveSettings(s) { fs.mkdirSync(path.dirname(cfgFile()), { recursive: true }); fs.writeFileSync(cfgFile(), JSON.stringify(s, null, 1)); }
 
 /* ------------------------------------------------------------------ for other modules */
-/** Batteries of connected phones and tablets, for the Batteries widget (main/system.js). */
+/** Batteries of connected phones and tablets, for the Batteries widget (main/core/system.js). */
 function batteries() {
   return state.devices.filter((d) => d.paired && d.reachable && d.battery).map((d) => ({
     name: d.name, kind: d.type === 'tablet' ? 'tablet' : 'phone', percent: d.battery.percent, charging: d.battery.charging, phone: true, id: d.id }));

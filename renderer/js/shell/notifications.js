@@ -1,13 +1,13 @@
 // Notifications: banners + Notification Center (history and widgets).
-import { h, $, bus, timeAgo } from './util.js';
-import { appIcon, sym } from './icons.js';
-import { api } from './sys.js';
-import { store } from './store.js';
-import { buildWidget, WIDGETS, SIZE_GROUPS, sizeItems, isOtherSize, widgetItems } from './widgets.js';
+import { h, $, bus, timeAgo } from '../core/util.js';
+import { appIcon, sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { buildWidget, WIDGETS, SIZE_GROUPS, sizeItems, isOtherSize, widgetItems } from '../widgets/widgets.js';
 import { showMenu } from './menus.js';
-import { customWidgets } from './customwidget.js';
-import { catalog } from './catalog.js';
-import { attachLens } from './theme.js';
+import { customWidgets } from '../widgets/customwidget.js';
+import { catalog } from '../core/catalog.js';
+import { attachLens } from '../core/theme.js';
 
 const history = [];
 
@@ -23,7 +23,7 @@ function card(n, cls, onClose) {
   return el;
 }
 
-/** A notification from a Linux app (org.freedesktop.Notifications, see main/notifications.js). */
+/** A notification from a Linux app (org.freedesktop.Notifications, see main/session/notifications.js). */
 const remoteToasts = new Map();   // remote id → dismiss()
 export function notifyRemote(r) {
   if (r.replaces) { const i = history.findIndex((x) => x.rid === r.rid); if (i >= 0) history.splice(i, 1); remoteToasts.get(r.rid)?.(true); }

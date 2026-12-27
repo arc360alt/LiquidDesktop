@@ -201,7 +201,7 @@ img { -webkit-user-drag: none; }
 
 /* ---------------------------------------------------------------- controls */
 /* A knob being held (a toggle's, a slider's) swells into a clear drop of glass, as in macOS 26: you see the track
-   through it, bent at its edge (the #lg-knob-* lenses, renderer/js/theme.js, when refraction is on), lit along
+   through it, bent at its edge (the #lg-knob-* lenses, renderer/js/core/theme.js, when refraction is on), lit along
    its rim. It goes back to a white knob when let go. */
 :root {
   --knob-glass: rgba(255, 255, 255, 0.1);

@@ -1,10 +1,10 @@
 // Activity Monitor — CPU, Memory, Disk and Network tabs like macOS: a live, sortable process list (or the
 // network interfaces), totals and a history graph for the selected tab, and Quit / Force Quit.
-import { h, fmtSize } from '../util.js';
-import { registerApp } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { alertDialog } from '../menus.js';
+import { h, fmtSize } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { alertDialog } from '../shell/menus.js';
 
 const rate = (b) => (b < 1 ? '0 B/s' : fmtSize(b).replace('bytes', 'B') + '/s');
 const dur = (t) => { const s = Math.floor(t), hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60; return hh ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}.${String(Math.floor((t % 1) * 100)).padStart(2, '0')}`; };

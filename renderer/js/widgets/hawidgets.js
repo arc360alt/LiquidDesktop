@@ -3,12 +3,12 @@
 // chosen for it (right-click › Choose Devices…), kept by its own key in store 'haConfig':
 //   { [key]: { ids: [entity ids] } }   key: 'desk:<widget id>', 'nc:<n>', a Control Center control id, a menu bar id
 // With none chosen yet, the controls show your lights (and switches), the gauges your temperature/humidity sensors.
-// The connection itself is Settings › Home Assistant (main/homeassistant.js).
-import { h } from './util.js';
-import { store } from './store.js';
-import { showMenu } from './menus.js';
+// The connection itself is Settings › Home Assistant (main/connectivity/homeassistant.js).
+import { h } from '../core/util.js';
+import { store } from '../core/store.js';
+import { showMenu } from '../shell/menus.js';
 import { haWatch, haStart, haStatus, haConnected, haEntity, haAll, nameOf, domainOf, controllable, numeric, isOn, haTap, brightness, setBrightness,
-  fmtState, haGauge, gaugeColor, iconOf, HA_ICONS, pickEntities, unavailable, deviceControls, deviceSummary } from './homeassistant.js';
+  fmtState, haGauge, gaugeColor, iconOf, HA_ICONS, pickEntities, unavailable, deviceControls, deviceSummary } from '../devices/homeassistant.js';
 
 export const HA_ICON = HA_ICONS.ha;
 const conf = (key) => (key && (store.get('haConfig') || {})[key]) || {};

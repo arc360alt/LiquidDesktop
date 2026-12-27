@@ -1,9 +1,9 @@
-// Temperatures, shared by the Temperature widgets and the menu bar's Temperature item: the readings (main/sensors.js),
+// Temperatures, shared by the Temperature widgets and the menu bar's Temperature item: the readings (main/hardware/sensors.js),
 // shown in °C or °F the way Weather shows them, and how worried to be (green, orange when it's getting warm, red when
 // it's close to too hot).
-import { api } from './sys.js';
+import { api } from '../core/sys.js';
 import { useF as weatherF } from './weatherdata.js';
-import { store } from './store.js';
+import { store } from '../core/store.js';
 
 export const THERMO = '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14.5 13.9V5a2.5 2.5 0 0 0-5 0v8.9a4.5 4.5 0 1 0 5 0z"/><path d="M12 9v7.2"/><circle cx="12" cy="17.6" r="1.6" fill="currentColor" stroke="none"/></svg>';
 

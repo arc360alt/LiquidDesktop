@@ -1,22 +1,22 @@
 // LiquidDesktop — Electron entry point.
 //   electron . --windowed   the whole desktop inside one normal window (for testing)
-//   electron . --session    the real desktop on an X11 display (see main/session.js)
-//   electron . --greeter    the login screen, run by greetd (see main/greeter.js)
+//   electron . --session    the real desktop on an X11 display (see main/session/session.js)
+//   electron . --greeter    the login screen, run by greetd (see main/login/greeter.js)
 const { app, BrowserWindow, screen, session } = require('electron');
 // before anything starts a program: they mustn't inherit Electron's own connections (see the file)
-require('./cleanspawn').install();
+require('./core/cleanspawn').install();
 // LIQUID_PROFILE=<dir>: settings, widgets and caches in that folder instead of ~/.config/LiquidDesktop — a test
 // copy of the desktop running next to your own (tools/nested-x11.sh), which mustn't share (and fight over) yours
 if (process.env.LIQUID_PROFILE) app.setPath('userData', require('path').resolve(process.env.LIQUID_PROFILE));
 const path = require('path');
-const system = require('./system');
+const system = require('./core/system');
 
 const argv = process.argv.slice(1);
 // the login screen (run by greetd) is its own small program: nothing below applies to it
-if (argv.includes('--greeter')) { require('./greeter').run(); return; }
+if (argv.includes('--greeter')) { require('./login/greeter').run(); return; }
 const mode = argv.includes('--session') ? 'session' : 'windowed';
 const sizeArg = (argv.find((a) => a.startsWith('--size=')) || '').slice(7);
-const preload = path.join(__dirname, 'preload.js');
+const preload = path.join(__dirname, 'preload', 'preload.js');
 
 // Software rendering (no usable GPU: llvmpipe, VMs without virgl, distros that set it up that way): Chromium's
 // GPU path on llvmpipe can leave transparent windows empty, so everything is drawn by Chromium's software
@@ -57,7 +57,7 @@ if (mode === 'session') {
       require('fs').appendFileSync(path.join(dir, 'crashes.log'), line + '\n');
     } catch { /* not writable */ }
   });
-  // Settings › Displays › Interface size (main/system.js): everything LiquidDesktop draws, scaled crisply.
+  // Settings › Displays › Interface size (main/core/system.js): everything LiquidDesktop draws, scaled crisply.
   // The window manager works in screen pixels and converts with the display's scaleFactor.
   try {
     const cfg = path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'), 'ui-scale');
@@ -88,7 +88,7 @@ function createWindowed() {
 // every web page in the Browser app gets a small helper script (password saving/filling)
 app.on('web-contents-created', (_e, wc) => {
   wc.on('will-attach-webview', (_ev, prefs) => {
-    prefs.preload = path.join(__dirname, 'webview-preload.js');
+    prefs.preload = path.join(__dirname, 'preload', 'webview-preload.js');
     prefs.contextIsolation = true;
     prefs.nodeIntegration = false;
     prefs.sandbox = true;
@@ -97,7 +97,7 @@ app.on('web-contents-created', (_e, wc) => {
 
 app.whenReady().then(async () => {
   // tools/nested-dual.sh: one nested X screen treated as several monitors (does nothing unless it's set)
-  if (process.env.LIQUID_FAKE_MONITORS) require('./fakescreens').install();
+  if (process.env.LIQUID_FAKE_MONITORS) require('./session/fakescreens').install();
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
     // Accessibility › Zoom: the shell (or the whole desktop in a window) plays a picture of the screen to magnify it.
     // Only LiquidDesktop's own page, only video — app windows, websites and microphones still get no.
@@ -108,16 +108,16 @@ app.whenReady().then(async () => {
     }
     cb(['clipboard-sanitized-write', 'fullscreen', 'notifications'].includes(perm));
   });
-  require('./browser').register();
-  require('./appstore').register();
-  require('./sddm').register();
-  require('./notifications').register({ resolveIcon: require('./system').resolveIcon });
-  require('./tray').register({ resolveIcon: require('./system').resolveIcon });
-  require('./bluetooth').register();
-  require('./airpods').register();   // AirPods & Beats: batteries, listening modes, settings
-  require('./kdeconnect').register();
-  require('./audio').register(require('electron').ipcMain);
-  // a page saved settings (renderer/js/store.js saveSoon): write every page's localStorage to disk now, so a
+  require('./apps/browser').register();
+  require('./apps/appstore').register();
+  require('./login/sddm').register();
+  require('./session/notifications').register({ resolveIcon: require('./core/system').resolveIcon });
+  require('./session/tray').register({ resolveIcon: require('./core/system').resolveIcon });
+  require('./connectivity/bluetooth').register();
+  require('./connectivity/airpods').register();   // AirPods & Beats: batteries, listening modes, settings
+  require('./connectivity/kdeconnect').register();
+  require('./hardware/audio').register(require('electron').ipcMain);
+  // a page saved settings (renderer/js/core/store.js saveSoon): write every page's localStorage to disk now, so a
   // desktop that ends abruptly (a crash; a nested session's window closed) doesn't lose them. At most a few times a
   // second, however many windows ask.
   let flushing = null;
@@ -125,40 +125,40 @@ app.whenReady().then(async () => {
     if (flushing) return;
     flushing = setTimeout(() => { flushing = null; try { session.defaultSession.flushStorageData(); } catch { /* shutting down */ } }, 150);
   });
-  require('./defaultapps').register({ mode });
-  require('./android').register();
-  require('./drives').register();
-  require('./power').register();
-  require('./battery').register();   // battery health, charge limit, Low Power Mode
-  require('./fingerprint').register();   // fingerprint unlock (fprintd)
-  require('./games').register();   // the Games app's library (Steam, Heroic, Lutris, installed games)
-  require('./journal').register();   // Journal's pages and pictures
-  require('./openrgb').register();
-  require('./recorder').register({ mode });
-  require('./appthemes').register({ mode });   // before any app starts: Qt apps need QT_STYLE_OVERRIDE
-  require('./printing').register();   // Printers & Scanners, the Print dialog (CUPS)
-  require('./vpn').register();        // VPN (NetworkManager)
-  require('./archive').register();    // Archive Utility (bsdtar)
-  require('./ocr').register();        // Live Text (tesseract)
-  require('./console').register();    // Console (journalctl, coredumpctl, bug reports)
-  require('./medialib').register();   // the Photos and Music libraries
-  require('./finder').register();     // Files' tags, Smart Folders and searching inside files
-  require('./backups').register({ mode });   // Time Machine
-  require('./sensors').register();    // temperatures (the Temperature widgets and menu bar item)
-  require('./asciiwall').register();  // animated ASCII wallpapers (from the asciianimations project)
-  require('./homeassistant').register();   // Home Assistant: lights, switches and sensors in the menu bar, Control Center, widgets
-  require('./addons').register();   // Addons: sandboxed JavaScript extensions (see docs/ADDONS.md)
-  require('./adminfs').register();   // Files › Open as Admin: file operations as root, after the password (pkexec)
-  require('./mirror').register();     // iPhone-Mirroring-style phone mirroring (scrcpy)
-  require('./idle').registerIpc();    // Settings › Lock Screen's power options (the timers run in a session)
-  require('./autostart').register({ session: mode === 'session' });   // Login Items (started at login in a session)
+  require('./apps/defaultapps').register({ mode });
+  require('./apps/android').register();
+  require('./hardware/drives').register();
+  require('./hardware/power').register();
+  require('./hardware/battery').register();   // battery health, charge limit, Low Power Mode
+  require('./login/fingerprint').register();   // fingerprint unlock (fprintd)
+  require('./apps/games').register();   // the Games app's library (Steam, Heroic, Lutris, installed games)
+  require('./apps/journal').register();   // Journal's pages and pictures
+  require('./hardware/openrgb').register();
+  require('./session/recorder').register({ mode });
+  require('./session/appthemes').register({ mode });   // before any app starts: Qt apps need QT_STYLE_OVERRIDE
+  require('./hardware/printing').register();   // Printers & Scanners, the Print dialog (CUPS)
+  require('./connectivity/vpn').register();        // VPN (NetworkManager)
+  require('./apps/archive').register();    // Archive Utility (bsdtar)
+  require('./apps/ocr').register();        // Live Text (tesseract)
+  require('./apps/console').register();    // Console (journalctl, coredumpctl, bug reports)
+  require('./apps/medialib').register();   // the Photos and Music libraries
+  require('./apps/finder').register();     // Files' tags, Smart Folders and searching inside files
+  require('./apps/backups').register({ mode });   // Time Machine
+  require('./hardware/sensors').register();    // temperatures (the Temperature widgets and menu bar item)
+  require('./apps/asciiwall').register();  // animated ASCII wallpapers (from the asciianimations project)
+  require('./connectivity/homeassistant').register();   // Home Assistant: lights, switches and sensors in the menu bar, Control Center, widgets
+  require('./addons/addons').register();   // Addons: sandboxed JavaScript extensions (see docs/ADDONS.md)
+  require('./apps/adminfs').register();   // Files › Open as Admin: file operations as root, after the password (pkexec)
+  require('./connectivity/mirror').register();     // iPhone-Mirroring-style phone mirroring (scrcpy)
+  require('./session/idle').registerIpc();    // Settings › Lock Screen's power options (the timers run in a session)
+  require('./session/autostart').register({ session: mode === 'session' });   // Login Items (started at login in a session)
   if (mode === 'session') {
     try {
-      const { startSession } = require('./session');
+      const { startSession } = require('./session/session');
       const s = await startSession({ preload });
       win = s.shell;
       system.register({ getWindow: () => s.shell, mode });
-      require('./portal').register({ openApp: s.openApp });   // file dialogs + file manager for all apps
+      require('./session/portal').register({ openApp: s.openApp });   // file dialogs + file manager for all apps
     } catch (err) {
       console.error('[LiquidDesktop] could not start the session:', err.message);
       console.error('Is another window manager running? Use `npm start` to run LiquidDesktop in a window instead.');
@@ -166,10 +166,10 @@ app.whenReady().then(async () => {
     }
   } else {
     system.register({ getWindow: () => win, mode });
-    require('./portal').register({});   // Open / Save dialogs for LiquidDesktop's own apps
-    require('./appmenu').register({});   // (only the setting: no app menus in a window)
-    require('./clipboard').register({});
-    require('./a11y').register({});
+    require('./session/portal').register({});   // Open / Save dialogs for LiquidDesktop's own apps
+    require('./session/appmenu').register({});   // (only the setting: no app menus in a window)
+    require('./session/clipboard').register({});
+    require('./session/a11y').register({});
     createWindowed();
   }
 });

@@ -7,7 +7,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const { which, run, broadcast, handler } = require('./common');
+const { which, run, broadcast, handler } = require('../core/common');
 
 const RAW = { gz: 'gzip', xz: 'xz', bz2: 'bzip2', zst: 'zstd', lz4: 'lz4', lzma: 'xz', z: 'gzip' };   // single compressed files
 const TAR_LIKE = /\.(tar\.(gz|xz|bz2|zst|lz4|lzma|z)|tgz|txz|tbz2?|tzst)$/i;

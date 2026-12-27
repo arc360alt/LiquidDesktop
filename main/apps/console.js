@@ -7,7 +7,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
-const { which, run, broadcast, handler, HOME, dataDir, cacheDir } = require('./common');
+const { which, run, broadcast, handler, HOME, dataDir, cacheDir } = require('../core/common');
 
 const PRI = ['emerg', 'alert', 'crit', 'err', 'warning', 'notice', 'info', 'debug'];
 const follows = new Map();   // id → journalctl -f process

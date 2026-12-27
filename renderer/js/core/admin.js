@@ -2,7 +2,7 @@
 // on local snapshots…), shared by the newer apps and Settings panes. The password is checked by the main process
 // (sudo) and kept there for the next sudo command; it never comes back here.
 import { api } from './sys.js';
-import { prompt, alertDialog } from './menus.js';
+import { prompt, alertDialog } from '../shell/menus.js';
 
 export async function askSudo(why, anchor) {
   if (!(await api.sddm.sudoStatus().catch(() => ({ needed: true }))).needed) return true;

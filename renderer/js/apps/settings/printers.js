@@ -1,8 +1,8 @@
-// Settings › Printers & Scanners (main/printing.js, CUPS): your printers and their queues, add one from the network
+// Settings › Printers & Scanners (main/hardware/printing.js, CUPS): your printers and their queues, add one from the network
 // or USB, set the default, pause, test page, remove. Offers to install CUPS when it isn't.
-import { h, fmtSize } from '../util.js';
-import { api } from '../sys.js';
-import { store } from '../store.js';
+import { h, fmtSize } from '../../core/util.js';
+import { api } from '../../core/sys.js';
+import { store } from '../../core/store.js';
 
 let selected = null, hooked = false;
 const STATE = { idle: 'Idle', printing: 'Printing…', paused: 'Paused' };
@@ -94,6 +94,6 @@ export async function printersPane({ row, hero, rerender, askSudo, alertDialog, 
     ...detail,
     h('div.group-title', 'Printing'),
     h('div.group', row('Default paper size', paper, 'Used when a printer doesn’t say which paper it has.'),
-      row('Printing service', h('span.muted', 'CUPS · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); import('../wm.js').then(({ wm }) => wm.open('browser', { url: 'http://localhost:631/' })); } }, 'Advanced settings')))),
+      row('Printing service', h('span.muted', 'CUPS · ', h('a', { href: '#', onclick: (e) => { e.preventDefault(); import('../../wm/wm.js').then(({ wm }) => wm.open('browser', { url: 'http://localhost:631/' })); } }, 'Advanced settings')))),
   ];
 }

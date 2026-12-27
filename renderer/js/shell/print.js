@@ -1,12 +1,12 @@
 // The Print dialog (File › Print…, ⌘P in Text Editor, Notes, Preview and Browser): a sheet like the Mac's — a
 // preview on the left; printer, copies, pages, paper, orientation, color and two-sided on the right; the PDF
-// button saves instead. The document is one of { html } (laid out at paper size by main/printing.js),
+// button saves instead. The document is one of { html } (laid out at paper size by main/hardware/printing.js),
 // { file } (a PDF or picture on disk) or { pdf: async () => bytes } (the Browser's page), plus a title.
-import { h, $, fileUrl } from './util.js';
-import { api } from './sys.js';
-import { store } from './store.js';
+import { h, $, fileUrl } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
 import { alertDialog } from './menus.js';
-import { IMAGE_EXT } from './icons.js';
+import { IMAGE_EXT } from '../core/icons.js';
 
 const ORIENT = {
   portrait: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M9 8h6M9 11h6M9 14h4"/></svg>',

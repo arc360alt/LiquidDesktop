@@ -1,10 +1,10 @@
 // Window manager: windows, focus, drag/resize, snapping & tiling, minimize/zoom, Spaces, Mission Control.
-import { h, $, $$, clamp, Emitter, bus, sleep } from './util.js';
-import { sym, appIcon } from './icons.js';
-import { store, dockReserve } from './store.js';
-import { showMenu } from './menus.js';
-import { wallpaperFor } from './theme.js';
-import { layer, session as S } from './layer.js';
+import { h, $, $$, clamp, Emitter, bus, sleep } from '../core/util.js';
+import { sym, appIcon } from '../core/icons.js';
+import { store, dockReserve } from '../core/store.js';
+import { showMenu } from '../shell/menus.js';
+import { wallpaperFor } from '../core/theme.js';
+import { layer, session as S } from '../core/layer.js';
 import { tileMenuItems, ARRANGE, zoneAt } from './tiling.js';
 
 // In session mode each built-in app is its own real window; the X11 WM moves/resizes it.

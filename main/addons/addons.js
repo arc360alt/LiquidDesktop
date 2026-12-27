@@ -10,7 +10,7 @@
 //    here, whatever the code says. There is no shell, no writing files, no access to other addons.
 //  • An addon that stops responding (an endless loop) is stopped by the host's watchdog; one that keeps hanging or
 //    crashing is turned off. Settings an addon changed are put back when it's removed.
-//  • Before installing, the code is scanned (main/addonscan.js) and the user is shown what it reaches and anything
+//  • Before installing, the code is scanned (main/addons/addonscan.js) and the user is shown what it reaches and anything
 //    suspicious (renderer/js/apps/addons.js).
 // Installed addons: <userData>/addons/<id>/addon.json (the addon, as checked) + data.json (its own storage).
 const { app, ipcMain, BrowserWindow, session, webContents, net, clipboard, shell } = require('electron');
@@ -25,7 +25,7 @@ const DIR = () => path.join(app.getPath('userData'), 'addons');
 const CONFIG = () => path.join(app.getPath('userData'), 'addons.json');
 // The Addons store (ext-server). Anyone can pick another one in Addons › Settings.
 const DEFAULT_SERVER = 'https://addons.neokit.org';
-const HOST_PAGE = path.join(__dirname, '..', 'renderer', 'addonhost.html');
+const HOST_PAGE = path.join(__dirname, '..', '..', 'renderer', 'addonhost.html');
 const PARTITION = 'addons-host';          // in-memory: nothing an addon does is kept by Chromium
 
 const addons = new Map();   // id → { addon (manifest + code), meta: { enabled, installed, source, hash }, status, log: [], ui: {} }
@@ -118,7 +118,7 @@ function ensureHost() {
   hostReady = false;
   const ses = session.fromPartition(PARTITION);
   // nothing leaves this session: only the host page and its own scripts load (addons' network goes through ld.net)
-  const allowed = new Set([HOST_PAGE, path.join(__dirname, '..', 'renderer', 'js', 'addonhost.js')].map((p) => 'file://' + p));
+  const allowed = new Set([HOST_PAGE, path.join(__dirname, '..', '..', 'renderer', 'js', 'addons', 'addonhost.js')].map((p) => 'file://' + p));
   ses.webRequest.onBeforeRequest((d, cb) => {
     const u = d.url.split('?')[0];
     cb({ cancel: !(allowed.has(decodeURI(u)) || u.startsWith('blob:') || u.startsWith('data:')) });
@@ -126,7 +126,7 @@ function ensureHost() {
   ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
   host = new BrowserWindow({ show: false, width: 200, height: 200, skipTaskbar: true, focusable: false,
-    webPreferences: { partition: PARTITION, preload: path.join(__dirname, 'addon-host-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false,
+    webPreferences: { partition: PARTITION, preload: path.join(__dirname, '..', 'preload', 'addon-host-preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false,
       webSecurity: true, backgroundThrottling: false, spellcheck: false, devTools: !app.isPackaged } });
   host.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   host.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -216,8 +216,8 @@ const API = {
     const l = os.loadavg();
     return { load: l, cpuPercent: Math.min(100, Math.round((l[0] / os.cpus().length) * 100)), memUsed: os.totalmem() - os.freemem(), memTotal: os.totalmem() };
   },
-  'system.battery': (x) => { need(x, 'system'); try { return require('./battery').status(); } catch { return null; } },
-  'system.sensors': async (x) => { need(x, 'system'); const r = await require('./sensors').readSensors(); return r && { cpu: r.cpu?.temp ?? null, gpu: r.gpu?.temp ?? null, devices: r.devices.map((d) => ({ kind: d.kind, name: d.name, temp: d.temp })), fans: r.fans }; },
+  'system.battery': (x) => { need(x, 'system'); try { return require('../hardware/battery').status(); } catch { return null; } },
+  'system.sensors': async (x) => { need(x, 'system'); const r = await require('../hardware/sensors').readSensors(); return r && { cpu: r.cpu?.temp ?? null, gpu: r.gpu?.temp ?? null, devices: r.devices.map((d) => ({ kind: d.kind, name: d.name, temp: d.temp })), fans: r.fans }; },
   // weather (Open-Meteo, fetched here: the addon gets the data, not the network)
   'weather.forecast': async (x, [lat, lon]) => {
     need(x, 'weather');

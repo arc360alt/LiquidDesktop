@@ -1,8 +1,8 @@
 // Settings › Time Machine: the backup disk (and its status), how often, local snapshots, and what's left out.
-import { h, fmtSize } from '../util.js';
-import { api } from '../sys.js';
-import { wm } from '../wm.js';
-import { when, inTime, INTERVALS, chooseDisk } from '../tmshared.js';
+import { h, fmtSize } from '../../core/util.js';
+import { api } from '../../core/sys.js';
+import { wm } from '../../wm/wm.js';
+import { when, inTime, INTERVALS, chooseDisk } from '../../data/tmshared.js';
 
 export async function timeMachinePane({ row, hero, rerender, askSudo, confirmDialog, alertDialog }) {
   const st = await api.tm?.status?.().catch(() => null);

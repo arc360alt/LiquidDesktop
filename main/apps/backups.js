@@ -1,7 +1,7 @@
 // Time Machine: backups of your home folder, kept by the hour, the day and the week — like the Mac's.
 //  • A backup drive (an external disk formatted for Linux: ext4, Btrfs, XFS…): every hour while it's connected, a
 //    complete-looking copy of your home in "LiquidDesktop Backups/<computer> - <you>/<date>", with unchanged files
-//    hard-linked to the previous backup (main/backup-worker.js). Old backups are thinned out: hourly ones for a day,
+//    hard-linked to the previous backup (main/helpers/backup-worker.js). Old backups are thinned out: hourly ones for a day,
 //    daily ones for a month, weekly ones after that — and the oldest go first when the drive gets full.
 //  • Local snapshots: on Btrfs, snapper takes a snapshot of /home every hour (instant, no drive needed). Turning it on
 //    needs your password once (a snapper configuration that lets you read and make your own snapshots).
@@ -14,7 +14,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
 const path = require('path');
-const { which, run, broadcast, handler, HOME, dataDir, installPackages } = require('./common');
+const { which, run, broadcast, handler, HOME, dataDir, installPackages } = require('../core/common');
 
 const CFG = dataDir('timemachine.json');
 const USER = os.userInfo().username;
@@ -149,7 +149,7 @@ async function backupNow({ auto = false } = {}) {
   const prev = list[list.length - 1]?.path || null;
   const stamp = stampOf();
   const excludes = [...c.excludes, d.mount].filter(Boolean);   // (a backup drive mounted inside your home isn't backed up onto itself)
-  const proc = spawn(process.execPath, [path.join(__dirname, 'backup-worker.js'), JSON.stringify({ src: HOME, root, stamp, prev, excludes })], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = spawn(process.execPath, [path.join(__dirname, '..', 'helpers', 'backup-worker.js'), JSON.stringify({ src: HOME, root, stamp, prev, excludes })], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   job = { proc, progress: null, started: Date.now(), drive: d.label };
   changed();
   let buf = '', result = null;

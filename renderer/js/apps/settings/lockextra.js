@@ -1,8 +1,8 @@
 // Settings › Lock Screen, the parts beyond the password: when the display turns off, when the screen locks, when the
-// computer sleeps, what closing the lid does (main/idle.js) — and Touch ID-style fingerprint unlock (main/fingerprint.js).
-import { h } from '../util.js';
-import { api } from '../sys.js';
-import { status } from '../status.js';
+// computer sleeps, what closing the lid does (main/session/idle.js) — and Touch ID-style fingerprint unlock (main/login/fingerprint.js).
+import { h } from '../../core/util.js';
+import { api } from '../../core/sys.js';
+import { status } from '../../core/status.js';
 
 const MIN = [[1, '1 minute'], [2, '2 minutes'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [180, '3 hours'], [0, 'Never']];
 const LOCK = [[0, 'Immediately'], [5, 'After 5 seconds'], [60, 'After 1 minute'], [300, 'After 5 minutes'], [900, 'After 15 minutes'], [3600, 'After 1 hour'], [-1, 'Never']];
@@ -28,7 +28,7 @@ export async function powerGroups({ row }) {
   return out;
 }
 
-/* ------------------------------------------------------------------ Fingerprints (main/fingerprint.js) */
+/* ------------------------------------------------------------------ Fingerprints (main/login/fingerprint.js) */
 const FINGERS = [['right-index-finger', 'Right index finger'], ['right-thumb', 'Right thumb'], ['right-middle-finger', 'Right middle finger'], ['right-ring-finger', 'Right ring finger'], ['right-little-finger', 'Right little finger'],
   ['left-index-finger', 'Left index finger'], ['left-thumb', 'Left thumb'], ['left-middle-finger', 'Left middle finger'], ['left-ring-finger', 'Left ring finger'], ['left-little-finger', 'Left little finger']];
 const fingerName = (f) => (FINGERS.find(([id]) => id === f) || [f, f.replace(/-/g, ' ')])[1];
@@ -38,7 +38,7 @@ export async function fingerprintGroups({ row, rerender, askSudo, alertDialog, c
   if (!api.fp?.status) return [];
   const st = await api.fp.status().catch(() => null);
   if (!st) return [];
-  const { store } = await import('../store.js');
+  const { store } = await import('../../core/store.js');
   const fail = (e) => alertDialog({ title: 'Fingerprints', message: e.message });
   const title = h('div.group-title', 'Fingerprints');
   if (!st.installed) {

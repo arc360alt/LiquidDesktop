@@ -22,7 +22,7 @@ const ATOM_NAMES = ['WM_PROTOCOLS', 'WM_DELETE_WINDOW', 'WM_TAKE_FOCUS', 'WM_STA
   '_NET_WM_WINDOW_OPACITY', '_LIQUID_GLASS', '_LIQUID_GLASS_RECTS'];
 
 const ANY_MODIFIER = 0x8000, ANY_BUTTON = 0;
-// Alt-dragging a window: where it tiles, from the pointer's place on the monitor (same as renderer/js/tiling.js)
+// Alt-dragging a window: where it tiles, from the pointer's place on the monitor (same as renderer/js/wm/tiling.js)
 function zoneAt(x, y) {
   if (x < 1 / 3) return y < 0.25 ? 'tl' : y > 0.75 ? 'bl' : 'left';
   if (x > 2 / 3) return y < 0.25 ? 'tr' : y > 0.75 ? 'br' : 'right';
@@ -97,7 +97,7 @@ class WindowManager extends EventEmitter {
     this.seq = 0;
     this.locked = false;
     this.showingDesktop = false;
-    // Monitors, in screen pixels (set from Electron's display list by main/session.js). The primary one holds the
+    // Monitors, in screen pixels (set from Electron's display list by main/session/session.js). The primary one holds the
     // Dock and the main menu bar; every monitor gets its own desktop (wallpaper) and menu bar window.
     this.mons = [];
     this.shells = new Map();       // shell window xid → { ox, oy, w, h, work: {top, bottom}, blurPool, primary }
@@ -250,7 +250,7 @@ class WindowManager extends EventEmitter {
     return o && o.data ? o.data.toString('latin1') : '';
   }
   // Android (Waydroid) runs inside cage, a small Wayland compositor whose window is just "wlroots - X11-1":
-  // it's shown as Android, with Waydroid's icon (see main/android.js)
+  // it's shown as Android, with Waydroid's icon (see main/apps/android.js)
   async getTitle(wid) {
     const t = await this.rawTitle(wid);
     return /^wlroots - X11-\d+$/.test(t) ? 'Android' : t;
@@ -393,7 +393,7 @@ class WindowManager extends EventEmitter {
       }
       return;
     }
-    // which app it is can be set after the window appears (the Android bridge does: main/android.js)
+    // which app it is can be set after the window appears (the Android bridge does: main/apps/android.js)
     if (ev.atom === this.A.WM_CLASS) {
       const cls = await this.getClass(w.client);
       if (cls.join('\0') !== (w.wmClass || []).join('\0')) { w.wmClass = cls; this.changed(w); }
@@ -721,7 +721,7 @@ class WindowManager extends EventEmitter {
     const wk = this.workFor(m);
     return { x: m.x, y: m.y + wk.top, w: m.w, h: m.h - wk.top - wk.bottom };
   }
-  /** main/session.js: the monitors (screen pixels) and the size of the whole screen changed. */
+  /** main/session/session.js: the monitors (screen pixels) and the size of the whole screen changed. */
   setMonitors(mons, rw, rh) {
     // which monitor (by id) each window is on now, so it can go along when that monitor moves or changes size
     const home = new Map();
@@ -976,7 +976,7 @@ class WindowManager extends EventEmitter {
   minimize(id) {
     const w = this.windows.get(id);
     if (!w || w.minimized || w.minimizing) return;
-    // the Genie / Scale animation (main/session.js draws it in the shell): the window is taken away once its
+    // the Genie / Scale animation (main/session/session.js draws it in the shell): the window is taken away once its
     // picture is on screen in its place; no compositor, no animation (the shell can't draw over the apps then)
     if (this.animateMinimize && this.composited !== false && !w.hidden && w.space === this.space) {
       w.minimizing = true;

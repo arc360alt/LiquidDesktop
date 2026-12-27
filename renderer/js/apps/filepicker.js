@@ -1,10 +1,10 @@
-// The Open / Save dialog that every app in the session gets (through the desktop portal, see main/portal.js):
+// The Open / Save dialog that every app in the session gets (through the desktop portal, see main/session/portal.js):
 // a compact, macOS Tahoe-style file browser with Favorites, a path bar, filters, "Save As" and New Folder.
-import { h, $$, fmtSize, fmtDate } from '../util.js';
-import { registerApp } from '../wm.js';
-import { sym, folderIcon, docIcon } from '../icons.js';
-import { api } from '../sys.js';
-import { confirmDialog, prompt } from '../menus.js';
+import { h, $$, fmtSize, fmtDate } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { sym, folderIcon, docIcon } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { confirmDialog, prompt } from '../shell/menus.js';
 
 const globToRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.').replace(/\[!/g, '[^') + '$', 'i');
 // a few common MIME types, for filters that only give those

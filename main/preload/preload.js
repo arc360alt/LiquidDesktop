@@ -32,8 +32,8 @@ for (const n of names) {
   const [ns, fn] = n.split(':');
   (api[ns] ||= {})[fn] = call(n);
 }
-// Home Assistant (main/homeassistant.js): the connection's status, entities that changed, and all of them again
-// Addons (main/addons.js): what they show, notifications, settings requests from them (answered by the main shell)
+// Home Assistant (main/connectivity/homeassistant.js): the connection's status, entities that changed, and all of them again
+// Addons (main/addons/addons.js): what they show, notifications, settings requests from them (answered by the main shell)
 api.addons.onUi = (fn) => ipcRenderer.on('addons:ui', (_e, id, state) => fn(id, state));
 api.addons.onChanged = (fn) => ipcRenderer.on('addons:changed', () => fn());
 api.addons.onNotify = (fn) => ipcRenderer.on('addons:notify', (_e, n) => fn(n));
@@ -93,35 +93,35 @@ api.android.onChanged = (fn) => ipcRenderer.on('android:changed', () => fn());
 api.android.onError = (fn) => ipcRenderer.on('android:error', (_e, m) => fn(m));
 api.android.onCaptions = (fn) => ipcRenderer.on('android:captions', () => fn());
 api.shell.onOpenUrl = (fn) => ipcRenderer.on('shell:openUrl', (_e, url) => fn(url));
-// session mode: talk to the window manager (main/session.js)
+// session mode: talk to the window manager (main/session/session.js)
 const OK = /^(wm|shell|appwin|frame):/;
 api.session = {
   send: (ch, ...a) => { if (OK.test(ch)) ipcRenderer.send(ch, ...a); },
   invoke: (ch, ...a) => (OK.test(ch) ? ipcRenderer.invoke(ch, ...a) : Promise.reject(new Error('blocked channel'))),
   on: (ch, fn) => { if (/^(session|appwin|frame):/.test(ch)) ipcRenderer.on(ch, (_e, ...a) => fn(...a)); },
 };
-// the App Store's back end (main/appstore.js)
+// the App Store's back end (main/apps/appstore.js)
 api.store = {
   invoke: async (ch, ...a) => { if (!/^store:/.test(ch)) throw new Error('blocked'); const r = await ipcRenderer.invoke(ch, ...a); if (r && typeof r === 'object' && '__error' in r) throw new Error(r.__error); return r; },
   onProgress: (fn) => ipcRenderer.on('store:progress', (_e, m) => fn(m)),
 };
-// the Browser app's back end (main/browser.js)
+// the Browser app's back end (main/apps/browser.js)
 api.browser = {
   invoke: async (ch, ...a) => { if (!/^browser:/.test(ch)) throw new Error('blocked'); const r = await ipcRenderer.invoke(ch, ...a); if (r && typeof r === 'object' && '__error' in r) throw new Error(r.__error); return r; },
   on: (ch, fn) => { if (/^browser:/.test(ch)) ipcRenderer.on(ch, (_e, ...a) => fn(...a)); },
 };
 api.native = true;
-// settings were just saved: have them written to disk now, not whenever Chromium gets to it (renderer/js/store.js)
+// settings were just saved: have them written to disk now, not whenever Chromium gets to it (renderer/js/core/store.js)
 api.flushStorage = () => ipcRenderer.send('storage:flush');
 // the path of a file dropped on a page (File.path is gone from Electron)
 api.pathOf = (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } };
 // drawn without a GPU (main/main.js): the web UI uses solid glass instead of blurred see-through glass
 api.softwareRendering = process.env.LIQUID_SOFTWARE_RENDERING === '1';
-api.jsGlassRim = process.env.LIQUID_JS_GLASSRIM === '1';   // the old snapshot refraction (renderer/js/glassrim.js)
+api.jsGlassRim = process.env.LIQUID_JS_GLASSRIM === '1';   // the old snapshot refraction (renderer/js/wm/glassrim.js)
 // Default settings from the system (a distribution or an administrator): liquid-desktop/defaults.json in the
 // $XDG_CONFIG_DIRS folders (normally just /etc/xdg), e.g. { "terminalFont": "0xProto Nerd Font" }. The first folder
 // with a usable file wins, as XDG lists them most important first; a file that's missing, unreadable, not JSON or not
-// a JSON object counts as no file — silently. Only read, never written. renderer/js/store.js puts the user's own
+// a JSON object counts as no file — silently. Only read, never written. renderer/js/core/store.js puts the user's own
 // settings over it, and keeps only settings it knows. (One small read per window, as its page starts.)
 api.systemDefaults = (() => {
   const fs = require('fs'), path = require('path');

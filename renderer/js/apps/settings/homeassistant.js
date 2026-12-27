@@ -1,10 +1,10 @@
 // Settings › Home Assistant: connect to your Home Assistant (its address and a long-lived access token), see what
-// it has, and put its controls where you want them. The connection lives in main/homeassistant.js; the widgets,
+// it has, and put its controls where you want them. The connection lives in main/connectivity/homeassistant.js; the widgets,
 // Control Center controls and menu bar items are hawidgets.js.
-import { h } from '../util.js';
-import { api } from '../sys.js';
-import { store } from '../store.js';
-import { haWatch, haStart, haStatus, haAll, domainOf, controllable, numeric } from '../homeassistant.js';
+import { h } from '../../core/util.js';
+import { api } from '../../core/sys.js';
+import { store } from '../../core/store.js';
+import { haWatch, haStart, haStatus, haAll, domainOf, controllable, numeric } from '../../devices/homeassistant.js';
 
 let watching = false;
 
@@ -61,7 +61,7 @@ export async function homeAssistantPane({ row, hero, rerender, confirmDialog }) 
   out.push(h('div.group-title', 'Show Home Assistant'),
     h('div.group',
       row('Menu bar', inBar ? h('span.muted', 'Added') : h('button.btn', { onclick: async () => {
-        const { menubarOrder, withItem } = await import('../menubaritems.js');
+        const { menubarOrder, withItem } = await import('../../shell/menubaritems.js');
         store.set('menubarItems', withItem(menubarOrder(), 'homeassistant')); rerender();
       } }, 'Add to Menu Bar'), 'Its menu switches your devices. Add Home Sensor items (Edit Menu Bar) to show readings in the bar.'),
       row('Control Center', h('span.muted', 'Edit Controls › Add'), 'Home Device (a switch or light; wide for a brightness slider) and Home Sensor (a gauge).'),

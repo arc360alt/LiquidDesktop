@@ -3,7 +3,7 @@
 // _LIQUID_GLASS_RECTS, which the window manager sets from this). The panels are see-through, so the blurred desktop
 // behind the window shows bent at their edges, as in macOS 26.
 // Rectangles are in the window's pixels: x, y, width, height, corner radius each; at most 4.
-import { session as S } from './layer.js';
+import { session as S } from '../core/layer.js';
 
 const PANELS = '.win .sidebar, .win .glass-pane';
 const MAX = 4;

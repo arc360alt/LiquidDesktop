@@ -3,11 +3,11 @@
 // away (no keyboard or mouse for 5 minutes, unless a window is full screen — a film) or the screen is locked.
 // Kept in appData 'screentime' (35 days): { days: { 'YYYY-MM-DD': { apps: { id: s }, hours: [24 × s], notifs: { id: n } } },
 //   names: { id: { name, icon } } } — names so apps you've since removed still show in the history.
-import { appData, store } from './store.js';
-import { api } from './sys.js';
-import { bus } from './util.js';
-import { wm, registry } from './wm.js';
-import { catalog } from './catalog.js';
+import { appData, store } from '../core/store.js';
+import { api } from '../core/sys.js';
+import { bus } from '../core/util.js';
+import { wm, registry } from '../wm/wm.js';
+import { catalog } from '../core/catalog.js';
 
 const KEY = 'screentime', STEP = 5, AWAY = 300, KEEP_DAYS = 35;
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -63,7 +63,7 @@ export function initScreenTime() {
   };
   setInterval(async () => {
     if (!stEnabled()) return;
-    const { shell } = await import('./shell.js');
+    const { shell } = await import('../shell/shell.js');
     if (shell.locked) return;
     const w = wm.focused;
     if (!w?.app?.id || w.minimized) return;
@@ -102,7 +102,7 @@ function checkLimit(w, id) {
   const name = w.app.name || id;
   if (used >= lim * 60 - 300 && used < lim * 60 && warned[id] !== k + ':5') {
     warned[id] = k + ':5';
-    import('./notifications.js').then(({ notify }) => notify({ app: 'screentime', appName: 'Screen Time', title: 'Time Limit', body: `5 minutes left on ${name} today.` }));
+    import('../shell/notifications.js').then(({ notify }) => notify({ app: 'screentime', appName: 'Screen Time', title: 'Time Limit', body: `5 minutes left on ${name} today.` }));
   }
   if (used < lim * 60) return;
   const first = warned[id] !== k;
@@ -110,7 +110,7 @@ function checkLimit(w, id) {
   const block = store.get('screenLimitBlock') !== false;
   if (block && Date.now() - lastBlock > 4000) { lastBlock = Date.now(); for (const x of wm.windows.filter((y) => y.app?.id === id && !y.minimized)) x.minimize?.(); }
   if (first || block) {
-    import('./notifications.js').then(({ notify }) => notify({ app: 'screentime', appName: 'Screen Time', title: 'Time Limit', body: `You’ve reached your ${fmtDur(lim * 60)} limit on ${name} today.`, timeout: block ? 9000 : 0,
+    import('../shell/notifications.js').then(({ notify }) => notify({ app: 'screentime', appName: 'Screen Time', title: 'Time Limit', body: `You’ve reached your ${fmtDur(lim * 60)} limit on ${name} today.`, timeout: block ? 9000 : 0,
       actions: [{ key: '15', label: 'Ignore for 15 Minutes' }, { key: 'day', label: 'Ignore for Today' }],
       onAction: (key) => { ignored[id] = key === 'day' ? dayKey() : Date.now() + 15 * 60_000; } }));
   }

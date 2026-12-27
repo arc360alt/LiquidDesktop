@@ -1,13 +1,13 @@
 // Journal — freeform pages (like the Mac's Freeform): an endless canvas to type on, draw on, and pin things to —
 // text, sticky notes, to-do lists, Kanban boards, pictures, shapes and arrows — and a pen, highlighter and eraser.
-// Pages are kept in ~/.local/share/LiquidDesktop/journal (main/journal.js); everything saves as you go.
+// Pages are kept in ~/.local/share/LiquidDesktop/journal (main/apps/journal.js); everything saves as you go.
 //   Pan: scroll, or drag with the hand tool / middle button / Space held. Zoom: Ctrl+scroll, or the buttons.
 //   Pictures: the Picture tool, drag them in, or paste. Delete removes what's selected; Ctrl+Z / Ctrl+Shift+Z.
-import { h, $, $$, fileUrl, bus } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { contextMenu, confirmDialog } from '../menus.js';
+import { h, $, $$, fileUrl, bus } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { contextMenu, confirmDialog } from '../shell/menus.js';
 
 const I = (p, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"${extra}>${p}</svg>`;
 const ICON = {
@@ -110,7 +110,7 @@ registerApp({
     }
     async function drawEvent() {
       const entry = ix.pages.find((p) => p.id === pageId);
-      const C = await import('../calendardata.js');
+      const C = await import('../data/calendardata.js');
       const ev = entry?.event ? C.loadCalendar().events.find((x) => x.id === entry.event) : null;
       evChip.hidden = !ev;
       if (!ev) return;
@@ -124,7 +124,7 @@ registerApp({
       const p = ix.pages.find((x) => x.id === id);
       if (!p) return;
       if (p.event) return wm.activate('calendar', { event: p.event, day: p.eventDay });
-      const C = await import('../calendardata.js');
+      const C = await import('../data/calendardata.js');
       wm.activate('calendar', { create: { title: p.title || 'Journal', start: C.dayKey(new Date(p.created || p.updated || Date.now())), allDay: true, journal: id } });
     }
     async function newPage() {
@@ -214,7 +214,7 @@ registerApp({
       if (t === 'image') return pickImage();
       if (t === 'shape') {
         const r = btn.getBoundingClientRect();
-        import('../menus.js').then(({ showMenu }) => showMenu([['rect', 'Rectangle'], ['round', 'Rounded Rectangle'], ['ellipse', 'Circle'], ['arrow', 'Arrow'], ['line', 'Line']].map(([k, l]) => ({ label: l, action: () => addItem('shape', { kind: k }) })), r.left, r.top - 200));
+        import('../shell/menus.js').then(({ showMenu }) => showMenu([['rect', 'Rectangle'], ['round', 'Rounded Rectangle'], ['ellipse', 'Circle'], ['arrow', 'Arrow'], ['line', 'Line']].map(([k, l]) => ({ label: l, action: () => addItem('shape', { kind: k }) })), r.left, r.top - 200));
         return;
       }
       tool = t; sel = null; render(); drawTools();
@@ -266,7 +266,7 @@ registerApp({
         const k = Math.min(1, 420 / (img.naturalWidth || 420), 420 / (img.naturalHeight || 320));
         const w = Math.round((img.naturalWidth || 320) * k), hh = Math.round((img.naturalHeight || 240) * k);
         addItem('image', { src, w, h: hh }, at ? { x: at.x - w / 2, y: at.y - hh / 2 } : undefined);
-      } catch (e) { import('../shell.js').then(({ shell }) => shell.notify({ app: 'journal', title: 'Journal', body: e.message })); }
+      } catch (e) { import('../shell/shell.js').then(({ shell }) => shell.notify({ app: 'journal', title: 'Journal', body: e.message })); }
     }
 
     /* -------------------------------------------- rich text: the format bar and Markdown */

@@ -1,15 +1,15 @@
-// Session bridge: in session mode the real windows live in the X11 window manager (main/wm.js).
+// Session bridge: in session mode the real windows live in the X11 window manager (main/session/wm.js).
 // This swaps the in-page window manager for proxies, so the Dock, menu bar, App Switcher and Mission Control
 // work exactly as in the testing window — just on real windows, native Linux apps included.
 import { wm, registry } from './wm.js';
-import { h, $, $$, bus } from './util.js';
-import { api } from './sys.js';
-import { session as S, layer } from './layer.js';
-import { catalog } from './catalog.js';
-import { store, dockReserve } from './store.js';
-import { appIcon, sym } from './icons.js';
-import { showMenu } from './menus.js';
-import { wallpaperFor } from './theme.js';
+import { h, $, $$, bus } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { session as S, layer } from '../core/layer.js';
+import { catalog } from '../core/catalog.js';
+import { store, dockReserve } from '../core/store.js';
+import { appIcon, sym } from '../core/icons.js';
+import { showMenu } from '../shell/menus.js';
+import { wallpaperFor } from '../core/theme.js';
 import { tileMenuItems, ARRANGE } from './tiling.js';
 
 /* ------------------------------------------------------------------ app identity of a native window */
@@ -17,7 +17,7 @@ const synth = new Map();
 function nativeApp(info) {
   const [inst = '', cls = ''] = info.wmClass || [];
   const keys = [cls, inst].filter(Boolean).map((s) => s.toLowerCase());
-  // the phone's screen from Phone Mirroring (scrcpy, main/mirror.js) is part of that app
+  // the phone's screen from Phone Mirroring (scrcpy, main/connectivity/mirror.js) is part of that app
   if (keys.includes('liquid-mirroring') && registry.get('mirroring')) return registry.get('mirroring');
   const found = catalog.native.find((a) => {
     const base = a.id.replace(/^desktop:/, '').replace(/\.desktop$/, '').toLowerCase();
@@ -158,7 +158,7 @@ export function windowMenu(id, x, y, kind) {
       { label: 'Move & Resize', submenu: tiles.filter((t) => t !== '-') }, { label: 'Move to Desktop', submenu: spaces }, '-', { label: 'Close', action: () => w.close() }], x, y);
 }
 
-// A menu of an app window (main/session.js routes it to the menu-bar layer of the monitor it's on): drawn here, the
+// A menu of an app window (main/session/session.js routes it to the menu-bar layer of the monitor it's on): drawn here, the
 // window's own code runs the item that's picked
 let appMenuOpen = null;   // { id, token, close }
 export function appMenu(id, token, items, x, y, opts = {}) {

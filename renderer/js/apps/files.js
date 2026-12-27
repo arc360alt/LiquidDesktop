@@ -1,17 +1,17 @@
 // Files — a Finder-style file manager for the real filesystem.
-import { h, $, $$, bus, basename, dirname, fmtSize, fmtDate, fileUrl, isCmd } from '../util.js';
-import { playableMedia } from '../playable.js';
-import { sym, folderIcon, docIcon, IMAGE_EXT, VIDEO_EXT, AUDIO_EXT, TEXT_EXT, appIconSVG, isArchive } from '../icons.js';
-import { registerApp, wm } from '../wm.js';
-import { api } from '../sys.js';
-import { contextMenu, prompt, confirmDialog, showMenu, alertDialog, enhanceSelects as enhance } from '../menus.js';
-import { shell } from '../shell.js';
-import { store } from '../store.js';
-import { sendToPhoneItem } from '../phone.js';
+import { h, $, $$, bus, basename, dirname, fmtSize, fmtDate, fileUrl, isCmd } from '../core/util.js';
+import { playableMedia } from '../data/playable.js';
+import { sym, folderIcon, docIcon, IMAGE_EXT, VIDEO_EXT, AUDIO_EXT, TEXT_EXT, appIconSVG, isArchive } from '../core/icons.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { api } from '../core/sys.js';
+import { contextMenu, prompt, confirmDialog, showMenu, alertDialog, enhanceSelects as enhance } from '../shell/menus.js';
+import { shell } from '../shell/shell.js';
+import { store } from '../core/store.js';
+import { sendToPhoneItem } from '../devices/phone.js';
 
 let clipboard = null; // { op: 'copy'|'cut', paths }
 
-// Tags (colored dots on files) and Smart Folders (saved searches) — kept by main/finder.js and the store.
+// Tags (colored dots on files) and Smart Folders (saved searches) — kept by main/apps/finder.js and the store.
 // Virtual places in a window's history: "tag:Red", "smart:<id>".
 const SMART_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M13 11.3l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z" fill="currentColor" stroke="none"/></svg>';
 const TAB_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>';

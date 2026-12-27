@@ -5,7 +5,7 @@
 #          tools/nested-dual.sh 1440x900 1024x768 below
 # The nested X server can only have one real output, so this opens one window holding both monitors (any part of
 # it outside both, when they're different sizes, stays black, like the gap between real monitors) and tells
-# LiquidDesktop to treat it as two (main/fakescreens.js). Each gets its own desktop, menu bar and windows.
+# LiquidDesktop to treat it as two (main/session/fakescreens.js). Each gets its own desktop, menu bar and windows.
 #
 # While it runs, from another terminal:
 #   tools/nested-dual.sh unplug     unplug the second monitor (its windows move to the main one)

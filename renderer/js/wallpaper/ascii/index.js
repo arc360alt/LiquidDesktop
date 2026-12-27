@@ -1,4 +1,4 @@
-// Animated ASCII wallpapers on the desktop (the scenes of the asciianimations project — main/asciiwall.js downloads
+// Animated ASCII wallpapers on the desktop (the scenes of the asciianimations project — main/apps/asciiwall.js downloads
 // them, ./worker.js draws them). Settings (Settings › Wallpaper › Animated):
 //   asciiWallpaper  the scene shown ('' = a still wallpaper)
 //   asciiLooks      your changes to each scene's look, by scene: { [id]: { palette, charset, word, message, shape… } }
@@ -10,11 +10,11 @@
 //   asciiVignette, asciiScanlines   the website's two overlays
 // Everything that isn't needed stops: no window covering the desktop being redrawn, nothing while the screen is
 // locked, and the worker itself is gone when you choose a still wallpaper.
-import { store } from '../store.js';
-import { bus } from '../util.js';
-import { api } from '../sys.js';
-import { wm } from '../wm.js';
-import { layer, isSession, session as S } from '../layer.js';
+import { store } from '../../core/store.js';
+import { bus } from '../../core/util.js';
+import { api } from '../../core/sys.js';
+import { wm } from '../../wm/wm.js';
+import { layer, isSession, session as S } from '../../core/layer.js';
 
 let worker = null, canvas = null, base = null, shown = null, locked = false, onBattery = false, battTimer = 0, observer = null;
 let wantPlaying = null;

@@ -1,7 +1,7 @@
 // Appearance: light/dark, accent, glass material, refraction lenses, wallpaper, Night Shift.
 import { store } from './store.js';
 import { rgb, bus, $ } from './util.js';
-import { wallpaperUrl } from './wallpapers.js';
+import { wallpaperUrl } from '../wallpaper/wallpapers.js';
 import { layer } from './layer.js';
 
 const root = document.documentElement;
@@ -25,7 +25,7 @@ export function applyTheme() {
   const dark = computeDark();
   const changed = dark !== theme.dark;
   theme.dark = dark;
-  // Linux apps' "Automatic" GTK/Qt theme follows light/dark (main/appthemes.js); one layer reports it
+  // Linux apps' "Automatic" GTK/Qt theme follows light/dark (main/session/appthemes.js); one layer reports it
   if (layer === 'shell' && sentDark !== dark && window.sys?.apptheme?.dark) { sentDark = dark; window.sys.apptheme.dark(dark); }
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.glass = store.get('glass');
@@ -250,7 +250,7 @@ export function initTheme() {
   flickToggles();
   applyTheme();
   // animated ASCII wallpapers (asciiwall/): drawn on the desktop; the menu bar follows how bright they are
-  if (layer === 'desktop' || layer === 'full') import('./asciiwall/index.js').then((m) => m.initAscii());
+  if (layer === 'desktop' || layer === 'full') import('../wallpaper/ascii/index.js').then((m) => m.initAscii());
   store.on('change', (k) => { if ((k === 'asciiLuma' || k === 'asciiWallpaper') && store.get('asciiWallpaper')) bus.emit('wallpaper-luma', store.get('asciiLuma') ?? 0.1); });
   store.on('change', (k) => {
     if (['theme', 'accent', 'glass', 'refraction', 'reduceTransparency', 'reduceMotion', 'increaseContrast', 'iconStyle', 'nightShift', 'wallpaper', 'customWallpaper', 'dynamicWallpaper', 'asciiWallpaper'].includes(k)) applyTheme();

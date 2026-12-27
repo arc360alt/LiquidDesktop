@@ -1,8 +1,8 @@
 // Clock's data (world clocks, alarms, timers, the stopwatch) and the part that rings: initClockAlerts runs in the
 // shell, so alarms and timers go off with the Clock app closed. Everything is kept in appData ('clock'), which all
 // windows share, so the app and the shell see each other's changes.
-import { appData } from './store.js';
-import { bus } from './util.js';
+import { appData } from '../core/store.js';
+import { bus } from '../core/util.js';
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
 const BLANK = () => ({ cities: [], alarms: [], timers: [], stopwatch: { startedAt: null, acc: 0, laps: [] } });
@@ -130,7 +130,7 @@ export function initClockAlerts(notify) {
         actions: [{ key: 'stop', label: 'Stop' }, { key: 'repeat', label: 'Repeat' }],
         onAction: (k) => { stopRing(key); if (k === 'repeat') editClock((x) => { const y = x.timers.find((z) => z.id === t.id); if (y) { y.endsAt = Date.now() + y.total; y.remaining = null; } }); },
         onDismiss: () => stopRing(key),
-        action: () => { stopRing(key); import('./wm.js').then(({ wm }) => wm.activate('clock', { tab: 'timers' })); } });
+        action: () => { stopRing(key); import('../wm/wm.js').then(({ wm }) => wm.activate('clock', { tab: 'timers' })); } });
     }
     // alarms: once a minute, at :00
     const minute = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()} ${now.getHours()}:${now.getMinutes()}`;
@@ -151,7 +151,7 @@ export function initClockAlerts(notify) {
           actions: [{ key: 'stop', label: 'Stop' }, ...(a.snooze !== false ? [{ key: 'snooze', label: 'Snooze (9 min)' }] : [])],
           onAction: (k) => { stopRing(key); if (k === 'snooze') editClock((x) => { const y = x.alarms.find((z) => z.id === a.id); if (y) y.snoozeUntil = Date.now() + 9 * 60000 - (Date.now() % 60000); }); },
           onDismiss: () => stopRing(key),
-          action: () => { stopRing(key); import('./wm.js').then(({ wm }) => wm.activate('clock', { tab: 'alarms' })); } });
+          action: () => { stopRing(key); import('../wm/wm.js').then(({ wm }) => wm.activate('clock', { tab: 'alarms' })); } });
       }
     }
   };

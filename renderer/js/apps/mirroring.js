@@ -1,13 +1,13 @@
 // Phone Mirroring — your Android phone's screen in a window, to use with the mouse and keyboard (like the Mac's
-// iPhone Mirroring). main/mirror.js runs scrcpy; this window sets it up: installing it, connecting the phone (USB
+// iPhone Mirroring). main/connectivity/mirror.js runs scrcpy; this window sets it up: installing it, connecting the phone (USB
 // cable, or Wireless debugging paired once with a code), and the options. Once the phone shows, this window steps
 // aside; the phone's window has Back, Home, App Switcher and Screenshot in its title bar.
-import { h } from '../util.js';
-import { registerApp } from '../wm.js';
-import { api } from '../sys.js';
-import { store } from '../store.js';
-import { alertDialog, prompt } from '../menus.js';
-import { shell } from '../shell.js';
+import { h } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { alertDialog, prompt } from '../shell/menus.js';
+import { shell } from '../shell/shell.js';
 
 const PHONE = '<svg viewBox="0 0 60 100"><defs><linearGradient id="mrb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#64d2ff"/><stop offset="1" stop-color="#5e5ce6"/></linearGradient></defs><rect x="2" y="2" width="56" height="96" rx="11" fill="#1c1c1e"/><rect x="6" y="9" width="48" height="84" rx="7" fill="url(#mrb)"/><rect x="24" y="4.5" width="12" height="2.4" rx="1.2" fill="#555"/></svg>';
 const opt = (k, d) => (store.get(k) ?? d);

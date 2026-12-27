@@ -1,11 +1,11 @@
 // Console — the Mac's log viewer: the system's messages (live while you watch), errors and faults, previous
 // startups, the kernel's messages, LiquidDesktop's own log files and crash reports. "Create Bug Report" puts
 // what a developer would ask for into one text file on your Desktop.
-import { h, $, fmtSize } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { contextMenu, alertDialog } from '../menus.js';
+import { h, $, fmtSize } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { contextMenu, alertDialog } from '../shell/menus.js';
 
 const ROW = 24;   // list row height (the list draws only the rows in view)
 const PRI = ['Emergency', 'Alert', 'Critical', 'Error', 'Warning', 'Notice', 'Info', 'Debug'];

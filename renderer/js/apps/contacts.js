@@ -1,12 +1,12 @@
 // Contacts — the people in your phone, through KDE Connect (it copies the phone's contacts to this computer).
 // Read-only: changes are made on the phone and arrive here. From a contact you can text them (Messages) or copy
 // a number. Only listed while Phone is on and a phone that shares contacts is paired.
-import { h, bus } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { shell } from '../shell.js';
-import { phoneState, phoneFor, phoneContacts, avatar, phoneApp, onPhone, canText } from '../phone.js';
+import { h, bus } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { shell } from '../shell/shell.js';
+import { phoneState, phoneFor, phoneContacts, avatar, phoneApp, onPhone, canText } from '../devices/phone.js';
 
 const shares = (d) => d.supported.includes('contacts') || d.plugins.includes('contacts');
 const MSG = '<svg class="sym" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.5C6.8 3.5 2.8 6.9 2.8 11.1c0 2.4 1.3 4.5 3.3 5.9-.2 1.4-1 2.7-2 3.6 1.9-.1 3.6-.9 4.9-2 1 .3 2 .4 3 .4 5.2 0 9.2-3.4 9.2-7.9S17.2 3.5 12 3.5z"/></svg>';

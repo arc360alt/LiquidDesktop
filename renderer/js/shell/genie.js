@@ -1,11 +1,11 @@
 // Minimizing into the Dock, like a Mac: the Genie effect (the window pours into its Dock tile through a
 // narrowing curve) or the Scale effect (it shrinks straight into it). Settings › Desktop & Dock picks one.
-// Session mode only: the window manager hands the shell a picture of the window (main/session.js), the shell
+// Session mode only: the window manager hands the shell a picture of the window (main/session/session.js), the shell
 // draws it on a canvas over everything, and the real window disappears (or comes back) underneath.
-import { $, bus } from './util.js';
-import { store } from './store.js';
-import { session as S } from './layer.js';
-import { wm } from './wm.js';
+import { $, bus } from '../core/util.js';
+import { store } from '../core/store.js';
+import { session as S } from '../core/layer.js';
+import { wm } from '../wm/wm.js';
 
 const pictures = new Map();   // window id → { canvas, thumb } kept while it's minimized (restore, Dock thumbnail)
 let cv = null, ctx = null, running = 0;

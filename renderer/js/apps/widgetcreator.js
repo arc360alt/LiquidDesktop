@@ -1,13 +1,13 @@
 // Widget Creator — design your own desktop widgets: text with live {{placeholders}}, pictures, shapes,
 // progress bars and rings, icons, a background, and data from the web. Saved to "My Widgets" in the widget
 // gallery, and exported/imported as .ldwidget files to share (see customwidget.js for the format).
-import { h, $$, clamp } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { store } from '../store.js';
-import { alertDialog } from '../menus.js';
-import { FORMAT, SIZES, ICONS, customWidgets, saveCustom, validate, toFile, renderCustom, newId, isCC } from '../customwidget.js';
+import { h, $$, clamp } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { alertDialog } from '../shell/menus.js';
+import { FORMAT, SIZES, ICONS, customWidgets, saveCustom, validate, toFile, renderCustom, newId, isCC } from '../widgets/customwidget.js';
 
 const PLACEHOLDERS = [['time', 'Time'], ['time24', 'Time (24-hour)'], ['date', 'Date'], ['weekday', 'Weekday'], ['day', 'Day of month'], ['month', 'Month'], ['year', 'Year'],
   ['battery', 'Battery %'], ['cpu', 'CPU %'], ['mem', 'Memory %'], ['weather.temp', 'Temperature'], ['weather.condition', 'Conditions'], ['weather.high', 'High'], ['weather.low', 'Low'], ['weather.city', 'City']];
@@ -313,7 +313,7 @@ registerApp({
         const list = store.get('widgets') || [];
         if (!list.some((w) => w.type === 'custom:' + spec.id)) store.set('widgets', [...list, { id: 'w' + Date.now(), type: 'custom:' + spec.id, x: 36, y: 48 }]);
       }
-      import('../notifications.js').then(({ notify }) => notify({ app: 'widgetcreator', title: `“${spec.name}” saved`, body: isCC(spec) ? (toDesktop ? 'It’s in Control Center.' : 'Add it from Control Center › Edit Controls.') : toDesktop ? 'It’s on your desktop and in My Widgets.' : 'Find it under My Widgets in the widget gallery.' }));
+      import('../shell/notifications.js').then(({ notify }) => notify({ app: 'widgetcreator', title: `“${spec.name}” saved`, body: isCC(spec) ? (toDesktop ? 'It’s in Control Center.' : 'Add it from Control Center › Edit Controls.') : toDesktop ? 'It’s on your desktop and in My Widgets.' : 'Find it under My Widgets in the widget gallery.' }));
       drawAll();
     }
     async function exportFile() {
@@ -321,7 +321,7 @@ registerApp({
       const p = await api.dialog?.save({ title: 'Export Widget', name: `${s.name.replace(/[/\\]/g, '-')}.ldwidget`, filters: [{ name: 'LiquidDesktop widget', patterns: ['*.ldwidget'] }] }).catch(() => null);
       if (!p?.[0]) return;
       await api.fs.write(p[0], toFile(s));
-      import('../notifications.js').then(({ notify }) => notify({ app: 'widgetcreator', title: 'Widget exported', body: p[0] }));
+      import('../shell/notifications.js').then(({ notify }) => notify({ app: 'widgetcreator', title: 'Widget exported', body: p[0] }));
     }
     async function importFile() {
       const files = await api.dialog?.open({ title: 'Import Widget', filters: [{ name: 'LiquidDesktop widgets', patterns: ['*.ldwidget', '*.json'] }] }).catch(() => null);

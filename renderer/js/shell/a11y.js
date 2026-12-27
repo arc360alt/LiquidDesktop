@@ -1,9 +1,9 @@
 // Accessibility, the shell's part: Zoom (a lens that follows the pointer and shows what's under it magnified —
 // Super+Alt+8 on and off, Super+Alt+= / − to zoom), the screen reader and the keyboard's AccessX settings sent again
 // at start-up (the X server forgets them), and the Settings pane's switches.
-import { store } from './store.js';
-import { api } from './sys.js';
-import { h } from './util.js';
+import { store } from '../core/store.js';
+import { api } from '../core/sys.js';
+import { h } from '../core/util.js';
 
 const LEVELS = [1.5, 2, 3, 4, 6, 8];
 let lens = null, canvas = null, ctx = null, video = null, stream = null, raf = 0, srcId = null, badgeT = 0, busy = false;

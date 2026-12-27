@@ -65,7 +65,7 @@ async function status() {
 async function install() {
   const pm = has('pacman') ? 'pacman -S --needed --noconfirm fprintd' : has('apt-get') ? 'DEBIAN_FRONTEND=noninteractive apt-get install -y fprintd libpam-fprintd' : has('dnf') ? 'dnf install -y fprintd fprintd-pam' : null;
   if (!pm) throw new Error('Install fprintd with your package manager.');
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(`set -e\n${pm}`);
   if (!r.ok) throw new Error(/incorrect password|password is required/i.test(r.out) ? 'Your password wasn’t accepted.' : r.out.split('\n').slice(-3).join('\n'));
   bus?.disconnect?.(); bus = null; matched = false;
@@ -173,7 +173,7 @@ async function setLogin(on) {
     if (on) lines.push(`awk 'BEGIN{d=0} /^auth/ && !d {print "${MARK}"; print "auth       [success=ignore default=1]  pam_exec.so quiet expose_authtok ${CHECK}"; print "auth       sufficient   pam_fprintd.so max-tries=3 timeout=20"; d=1} {print}' ${f} > ${f}.liquid && cat ${f}.liquid > ${f} && rm -f ${f}.liquid`);
   }
   if (!on) lines.push(`rm -f ${CHECK}`);
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(`set -e\n${lines.join('\n')}`);
   if (!r.ok) throw new Error(r.out.split('\n').slice(-2).join(' ') || 'The login screen couldn’t be changed.');
   return loginState();

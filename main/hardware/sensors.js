@@ -7,7 +7,7 @@ const { ipcMain } = require('electron');
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
-const { which, run, handler } = require('./common');
+const { which, run, handler } = require('../core/common');
 
 const HW = '/sys/class/hwmon', TZ = '/sys/class/thermal';
 const read = (p) => fsp.readFile(p, 'utf8').then((s) => s.trim()).catch(() => null);

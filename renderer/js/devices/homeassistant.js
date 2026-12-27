@@ -1,10 +1,10 @@
-// Home Assistant in the web UI: the entities (kept up to date from main/homeassistant.js), what each kind of
+// Home Assistant in the web UI: the entities (kept up to date from main/connectivity/homeassistant.js), what each kind of
 // device does when it's tapped, gauges for sensors, and the picker the widgets use to choose their devices.
 // Used by the desktop widgets (widgets.js), Control Center controls (ccwidgets.js) and menu bar items
 // (menubaritems.js); the connection is set up in Settings › Home Assistant.
-import { h, bus } from './util.js';
-import { api } from './sys.js';
-import { alertDialog } from './menus.js';
+import { h, bus } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { alertDialog } from '../shell/menus.js';
 
 const entities = new Map();
 let status = { configured: false, state: 'off' }, started = null;

@@ -1,6 +1,6 @@
 // The app catalog: built-in apps plus every installed Linux app (.desktop files).
 import { api } from './sys.js';
-import { registry, wm } from './wm.js';
+import { registry, wm } from '../wm/wm.js';
 import { bus } from './util.js';
 import { appData } from './store.js';
 export function recordRecent(id) { const r = appData.get('recentApps', []).filter((x) => x !== id); r.unshift(id); appData.set('recentApps', r.slice(0, 10)); }

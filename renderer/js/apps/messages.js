@@ -1,12 +1,12 @@
 // Messages — your phone's text messages (SMS/MMS) on the computer, through KDE Connect: every conversation, its
 // history, names and pictures from the phone's contacts, new messages as they arrive, and sending (from the
-// phone's number). Only listed while Phone is on and a phone that can text is paired (renderer/js/phone.js).
-import { h, $, $$, bus } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { shell } from '../shell.js';
-import { phoneState, phoneFor, canText, phoneContacts, contactFor, displayName, avatar, shortTime, phoneApp, onPhone, digits, markSeen, isUnread } from '../phone.js';
+// phone's number). Only listed while Phone is on and a phone that can text is paired (renderer/js/devices/phone.js).
+import { h, $, $$, bus } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { shell } from '../shell/shell.js';
+import { phoneState, phoneFor, canText, phoneContacts, contactFor, displayName, avatar, shortTime, phoneApp, onPhone, digits, markSeen, isUnread } from '../devices/phone.js';
 
 const SEND = '<svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="12" fill="currentColor"/><path d="M12 17V7.5M7.8 11.3 12 7.2l4.2 4.1" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PLUS = '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 6v12M6 12h12"/></svg>';

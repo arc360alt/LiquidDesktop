@@ -66,7 +66,7 @@ async function setLimit(pct) {
   const value = m.kind === 'threshold' ? String(pct ? Math.max(50, Math.min(100, Math.round(pct))) : 100)
     : m.kind === 'types' ? (pct ? 'Long_Life' : 'Standard') : (pct ? '1' : '0');
   const rule = `# Written by LiquidDesktop (Settings › Battery › Charge limit)\nw ${m.file} - - - - ${value}\n`;
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(`set -e\nprintf '%s' '${value}' > '${m.file}'\nprintf '%s' '${rule.replace(/'/g, `'\\''`)}' > /etc/tmpfiles.d/liquid-desktop-battery.conf`);
   if (!r.ok) throw new Error(/incorrect password|password is required/i.test(r.out) ? 'Your password wasn’t accepted.' : r.out.split('\n').slice(-2).join(' ') || 'The charge limit couldn’t be set.');
   broadcast();

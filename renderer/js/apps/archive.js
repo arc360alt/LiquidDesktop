@@ -1,11 +1,11 @@
 // Archive Utility — what opens when you double-click a .zip (or .tar.gz, .7z…): a small window with a progress bar
 // while it expands next to the archive, gone again when it's done. Files' "Compress" uses it too. Opened by itself,
 // it offers to expand an archive or compress some files.
-import { h, basename, dirname } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym, appIconSVG, docIcon, isArchive } from '../icons.js';
-import { api } from '../sys.js';
-import { prompt, alertDialog } from '../menus.js';
+import { h, basename, dirname } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym, appIconSVG, docIcon, isArchive } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { prompt, alertDialog } from '../shell/menus.js';
 
 let seq = 0;
 const ON = new Map();   // job id → its row's progress function (one listener for all of them)

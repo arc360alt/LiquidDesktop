@@ -105,7 +105,7 @@ It's a JSON object of setting names and values, for example:
 ```
 
 - **Where:** `liquid-desktop/defaults.json` in each folder of `$XDG_CONFIG_DIRS` (normally just `/etc/xdg`). When more than one folder has a usable file, the first one is used and the others are ignored.
-- **What:** setting names are the keys of `defaults` in [renderer/js/store.js](renderer/js/store.js). Names LiquidDesktop doesn't know, and values of the wrong kind (a number where a font name goes, say), are ignored.
+- **What:** setting names are the keys of `defaults` in [renderer/js/core/store.js](renderer/js/core/store.js). Names LiquidDesktop doesn't know, and values of the wrong kind (a number where a font name goes, say), are ignored.
 - **Precedence:** built-in defaults → this file → each user's own settings. Whatever a user changes in Settings keeps winning; *Reset all settings* goes back to the built-in defaults with this file on top.
 - **No file means normal behaviour:** if the file is missing, unreadable, not valid JSON or not a JSON object, LiquidDesktop silently uses its built-in defaults. LiquidDesktop never creates, changes or removes this file (its package and installer don't ship one).
 - A font named here that isn't installed works like a user's choice of one: the Terminal falls back to its usual fonts, and Settings › Terminal shows it as "not installed".
@@ -168,28 +168,48 @@ Alt stands in for ⌘. Super works too where your compositor passes it through.
 ## How it fits together
 
 ```
-main/            Electron main process
-  main.js        window setup (--windowed / --session)
-  system.js      backend: files, .desktop apps, nmcli, wpctl/pactl, brightnessctl, bluetoothctl, playerctl, ps, PTYs
-  preload.js     exposes it as window.sys
-  ptybridge.py   tiny PTY bridge for the Terminal (no native node modules needed)
-renderer/
-  css/           design tokens + glass material (base), shell, windows & apps
-  js/            wm.js (windows/spaces), dock, menubar, controlcenter, overlays (Spotlight, Apps, switcher),
-                 notifications, widgets, desktop, theme (glass lenses, wallpaper), apps/*
-session/         X11 session launcher + display-manager entry
-tools/           offscreen screenshot harness, browser preview server, nested Xephyr test
+main/                  Electron main process (Node)
+  main.js              entry point: window setup (--windowed / --session), registers everything below
+  core/                system.js (files, .desktop apps, Wi-Fi, sound, brightness, processes, terminals) and
+                       small shared helpers
+  preload/             the bridges each kind of page gets (preload.js exposes the system as window.sys)
+  helpers/             programs started as their own process: the Terminal's PTY bridge, the AirPods bridge,
+                       Files' admin helper, Time Machine's copier
+  session/             the X11 desktop: window manager (wm.js), session, compositor glass, idle/lock, tray,
+                       notifications, polkit, file dialogs, global menus, clipboard history, screen recording
+  login/               login screen (greetd greeter, SDDM theme), fingerprint unlock
+  hardware/            sound devices, battery & power, displays, input, sensors, drives, RGB, printers
+  connectivity/        Bluetooth, AirPods, phone (KDE Connect), Phone Mirroring, VPN, Home Assistant
+  apps/                back ends of single apps: App Store, Browser, Android, Games, Time Machine, Console…
+  addons/              running and checking addons
+renderer/              the web UI (one app, loaded as several layers: see renderer/js/core/layer.js)
+  index.html …         pages: the desktop/shell/app windows, native windows' title bars, login, addon host
+  css/                 design tokens + glass material (base), shell, windows & apps, Liquid Glass controls
+  js/
+    main.js            boot, per layer
+    core/              util, settings store, system access (sys.js), layer, status, icons, theme
+    shell/             menu bar, Dock, Control Center, notifications, Spotlight & Apps, menus, desktop, setup…
+    wm/                window manager, session bridge, tiling, glass panels, native windows' title bar
+    widgets/           desktop & Notification Center widgets, custom widgets
+    data/              data several apps share: calendar, reminders, clock, weather, Screen Time…
+    devices/           Bluetooth/sound devices, phone, AirPods, Home Assistant
+    addons/            addon host and the addons' menu bar items & widgets
+    wallpaper/         procedural and animated ASCII wallpapers
+    apps/              one file per built-in app (apps/index.js lists them); settings/ is Settings and its panes
+session/               X11 session launcher, display-manager entry, compositor config, cursors
+packaging/             Arch package, login screen themes, desktop entries, portal
+tools/                 screenshot harness, browser preview server, nested test sessions, picom build
 ```
 
 Built-in apps call `registerApp({ id, name, size, open(win, args), menus })`. Anything an app needs from the
-system goes through `api` in `renderer/js/sys.js`.
+system goes through `api` in `renderer/js/core/sys.js`.
 
 ## Running as your real desktop
 
 `npm run install-session` adds “LiquidDesktop” to your login screen (X11); try it first with `npm run nested`.
 
 In a session, the web UI is still the whole interface. Electron's main process adds a small X11 window
-manager written in JavaScript ([main/wm.js](main/wm.js)) that turns the web UI into a real desktop:
+manager written in JavaScript ([main/session/wm.js](main/session/wm.js)) that turns the web UI into a real desktop:
 
 - **Layers.** The same web app is loaded as a *desktop* layer (wallpaper, widgets, icons) at the bottom and
   a transparent *shell* layer (menu bar, Dock, popovers) on top. Only the shell's interactive parts take

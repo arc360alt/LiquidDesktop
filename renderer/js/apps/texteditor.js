@@ -1,12 +1,12 @@
 // Text Editor — plain text and code files on disk.
-import { h, basename, dirname } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { prompt, alertDialog } from '../menus.js';
-import { shell } from '../shell.js';
-import { bus } from '../util.js';
-import { store } from '../store.js';
+import { h, basename, dirname } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { prompt, alertDialog } from '../shell/menus.js';
+import { shell } from '../shell/shell.js';
+import { bus } from '../core/util.js';
+import { store } from '../core/store.js';
 
 registerApp({
   id: 'texteditor', settings: 'texteditor', name: 'Text Editor', size: [760, 520], minSize: [360, 240], overlayContent: true,
@@ -40,7 +40,7 @@ registerApp({
       pos.textContent = `Line ${before.length}, Column ${before[before.length - 1].length + 1}`;
       info.textContent = `${v.split('\n').length} lines · ${v.length} characters`;
     };
-    st.print = () => import('../print.js').then(({ printDialog, printableHtml, esc }) => { const t = st.path ? basename(st.path) : 'Untitled'; printDialog({ title: t, html: printableHtml(t, `<pre>${esc(ta.value)}</pre>`) }, win.el); });
+    st.print = () => import('../shell/print.js').then(({ printDialog, printableHtml, esc }) => { const t = st.path ? basename(st.path) : 'Untitled'; printDialog({ title: t, html: printableHtml(t, `<pre>${esc(ta.value)}</pre>`) }, win.el); });
     st.toggleWrap = () => { st.wrap = !st.wrap; ta.wrap = st.wrap ? 'soft' : 'off'; };
     st.load = async (p) => {
       try { ta.value = await api.fs.read(p); st.path = p; st.dirty = false; title(); upd(); }

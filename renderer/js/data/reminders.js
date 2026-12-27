@@ -3,8 +3,8 @@
 //   { lists: [{ id, name, color }], items: [{ id, list, title, notes, url, due: 'YYYY-MM-DD'|null, time: 'HH:MM'|null,
 //     flagged, priority: 0–3, done: ms|null, created: ms }] }
 // Alerts run in the shell (initReminderAlerts): at the reminder's time, or at 9:00 on its day when it has no time.
-import { appData, store } from './store.js';
-import { bus } from './util.js';
+import { appData, store } from '../core/store.js';
+import { bus } from '../core/util.js';
 
 export const COLORS = ['#0a84ff', '#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#5ac8fa', '#af52de', '#ff2d55', '#a2845e', '#8e8e93'];
 const KEY = 'reminders';
@@ -124,7 +124,7 @@ export function initReminderAlerts(notify) {
           if (k === 'done') toggleDone(it.id);
           if (k === 'later') editReminders((x) => { const r = x.items.find((y) => y.id === it.id); if (!r) return; const t = new Date(Date.now() + 3600e3); r.due = dayKey(t); r.time = `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; });
         },
-        action: () => import('./wm.js').then(({ wm }) => wm.activate('reminders', { item: it.id })) });
+        action: () => import('../wm/wm.js').then(({ wm }) => wm.activate('reminders', { item: it.id })) });
     }
     // forget reminders that are gone
     for (const id of Object.keys(fired)) if (!d.items.some((x) => x.id === id)) { delete fired[id]; changed = true; }

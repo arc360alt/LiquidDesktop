@@ -1,10 +1,10 @@
 // Emoji & Symbols (Ctrl+Cmd+Space, or Edit › Emoji & Symbols): the Mac's emoji picker. Search by name or keyword,
 // browse by category, pick a skin tone (right-click an emoji, or the hand at the bottom), recently used first.
 // The character goes into whatever had the keyboard: in a session the window manager types it into the app
-// (main/wm.js typeText), in the testing window it's inserted into the focused text field.
-import { h, $, $$ } from './util.js';
-import { store } from './store.js';
-import { isSession, session as S } from './layer.js';
+// (main/session/wm.js typeText), in the testing window it's inserted into the focused text field.
+import { h, $, $$ } from '../core/util.js';
+import { store } from '../core/store.js';
+import { isSession, session as S } from '../core/layer.js';
 
 let data = null, layerEl = null, target = null, lastText = null, saved = null;
 const textLike = (a) => !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|url|email|)$/.test(a.type)));
@@ -64,7 +64,7 @@ export async function openEmoji(at) {
   saved = null;
   if (target?.isContentEditable) { const sel = getSelection(); if (sel.rangeCount && target.contains(sel.anchorNode)) saved = { range: sel.getRangeAt(0).cloneRange() }; }
   else if (target && 'selectionStart' in target) saved = { start: target.selectionStart, end: target.selectionEnd };
-  if (!data) data = (await import('./emojidata.js')).EMOJI;
+  if (!data) data = (await import('../data/emojidata.js')).EMOJI;
   if (isSession && !at) {
     // near the pointer (the window manager knows where it is, in screen pixels)
     const p = await S.invoke('wm:pointer').catch(() => null);

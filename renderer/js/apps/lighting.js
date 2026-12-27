@@ -1,12 +1,12 @@
 // Lighting: RGB devices (motherboard, RAM, graphics card, keyboard, mouse, fans, LED strips…) through OpenRGB's
-// server (main/openrgb.js). Pick a device (or All Devices), an effect it supports, colors, speed, brightness.
+// server (main/hardware/openrgb.js). Pick a device (or All Devices), an effect it supports, colors, speed, brightness.
 // Changes go to the hardware as you make them.
-import { h, $$ } from '../util.js';
-import { registerApp } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { store } from '../store.js';
-import { alertDialog, prompt } from '../menus.js';
+import { h, $$ } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { alertDialog, prompt } from '../shell/menus.js';
 
 const F = { SPEED: 1, DIR_LR: 2, DIR_UD: 4, DIR_HV: 8, BRIGHTNESS: 16, PER_LED: 32, MODE_COLOR: 64, RANDOM: 128, MANUAL_SAVE: 256 };
 const S = (d) => `<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;

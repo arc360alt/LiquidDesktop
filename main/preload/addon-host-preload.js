@@ -1,4 +1,4 @@
-// The addon host's only way out (renderer/addonhost.html, sandboxed): messages to main/addons.js, which checks
+// The addon host's only way out (renderer/addonhost.html, sandboxed): messages to main/addons/addons.js, which checks
 // every one against the addon's permissions. Nothing else from Electron or Node is reachable from the host page.
 const { contextBridge, ipcRenderer } = require('electron');
 

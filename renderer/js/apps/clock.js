@@ -1,11 +1,11 @@
 // Clock — World Clock, Alarms, Stopwatch and Timers, like the Mac's. Alarms and timers ring from the shell
-// (renderer/js/clock.js), so they go off with this window closed; the stopwatch keeps running too.
-import { h, $ } from '../util.js';
-import { registerApp } from '../wm.js';
-import { sym } from '../icons.js';
-import { bus } from '../util.js';
-import { contextMenu, alertDialog } from '../menus.js';
-import { loadClock, editClock, uid, LOCAL_TZ, cityOf, regionOf, allZones, partsIn, offsetText, fmtClock, ampm, fmtDuration, repeatText, timerLeft, startTimer, nextAlarm, chimeOnce } from '../clock.js';
+// (renderer/js/data/clock.js), so they go off with this window closed; the stopwatch keeps running too.
+import { h, $ } from '../core/util.js';
+import { registerApp } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { bus } from '../core/util.js';
+import { contextMenu, alertDialog } from '../shell/menus.js';
+import { loadClock, editClock, uid, LOCAL_TZ, cityOf, regionOf, allZones, partsIn, offsetText, fmtClock, ampm, fmtDuration, repeatText, timerLeft, startTimer, nextAlarm, chimeOnce } from '../data/clock.js';
 
 const TABS = [['world', 'World Clock'], ['alarms', 'Alarms'], ['stopwatch', 'Stopwatch'], ['timers', 'Timers']];
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];

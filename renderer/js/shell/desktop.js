@@ -1,17 +1,17 @@
 // The desktop surface: icons from ~/Desktop, rubber-band selection, context menu, widgets, hot corners.
-import { h, $, $$, bus, basename } from './util.js';
-import { folderIcon, docIcon, sym, IMAGE_EXT, appIcon } from './icons.js';
-import { store } from './store.js';
-import { api } from './sys.js';
+import { h, $, $$, bus, basename } from '../core/util.js';
+import { folderIcon, docIcon, sym, IMAGE_EXT, appIcon } from '../core/icons.js';
+import { store } from '../core/store.js';
+import { api } from '../core/sys.js';
 import { contextMenu, prompt } from './menus.js';
-import { wm } from './wm.js';
-import { buildWidget, WIDGETS, widgetDef, CATEGORIES, SIZE_PX, SIZE_GROUPS, sizeItems, isOtherSize, widgetItems } from './widgets.js';
-import { customWidgets, validate, saveCustom, deleteCustom, toFile } from './customwidget.js';
+import { wm } from '../wm/wm.js';
+import { buildWidget, WIDGETS, widgetDef, CATEGORIES, SIZE_PX, SIZE_GROUPS, sizeItems, isOtherSize, widgetItems } from '../widgets/widgets.js';
+import { customWidgets, validate, saveCustom, deleteCustom, toFile } from '../widgets/customwidget.js';
 import { shell } from './shell.js';
-import { fileUrl } from './util.js';
-import { layer } from './layer.js';
-import { attachLens } from './theme.js';
-import { sendToPhoneItem } from './phone.js';
+import { fileUrl } from '../core/util.js';
+import { layer } from '../core/layer.js';
+import { attachLens } from '../core/theme.js';
+import { sendToPhoneItem } from '../devices/phone.js';
 
 let iconsEl, places, lastSig = '', renderGen = 0;
 

@@ -1,17 +1,17 @@
 // The menu bar: system menu, app menus, status items and clock. Transparent over the wallpaper (macOS 26).
-import { h, $, bus } from './util.js';
-import { sym, logo } from './icons.js';
+import { h, $, bus } from '../core/util.js';
+import { sym, logo } from '../core/icons.js';
 import { showMenu, closeMenu } from './menus.js';
-import { wm } from './wm.js';
-import { store } from './store.js';
-import { status } from './status.js';
+import { wm } from '../wm/wm.js';
+import { store } from '../core/store.js';
+import { status } from '../core/status.js';
 import { shell } from './shell.js';
-import { catalog } from './catalog.js';
-import { api } from './sys.js';
-import { isSession, session as S, onThisScreen } from './layer.js';
+import { catalog } from '../core/catalog.js';
+import { api } from '../core/sys.js';
+import { isSession, session as S, onThisScreen } from '../core/layer.js';
 import { recordingIndicator } from './recording.js';
 import { itemDef, menubarOrder, editMenubar, editingMenubar, dragMenubarItem } from './menubaritems.js';
-import { HALVES, QUARTERS, ARRANGE, layoutIcon } from './tiling.js';
+import { HALVES, QUARTERS, ARRANGE, layoutIcon } from '../wm/tiling.js';
 
 let bar, appArea, statusArea, clockEl, battEl, wifiEl, openTitle = null, openEditorRef = null;
 /** Edit Menu Bar (Settings › Menu Bar, in the testing window; a session asks the shell). */
@@ -54,7 +54,7 @@ function windowItems(win) {
   return items;
 }
 
-/* ---------------------------------------------- apps' own menus (Linux apps, through main/appmenu.js) */
+/* ---------------------------------------------- apps' own menus (Linux apps, through main/session/appmenu.js) */
 const globalMenus = new Map();   // window id → its menu bar (top-level items, each with its menu)
 const fetching = new Map();
 function fetchGlobal(win) {
@@ -110,7 +110,7 @@ function appMenus() {
   const menus = [{
     title: app.name, bold: true, items: [
       { label: `About ${app.name}`, action: () => shell.aboutApp(app) }, '-',
-      app.settings ? { label: 'Settings…', shortcut: '⌘,', action: () => import('./apps/settings.js').then((m) => m.openAppSettings(app.settings)) } : null,
+      app.settings ? { label: 'Settings…', shortcut: '⌘,', action: () => import('../apps/settings/index.js').then((m) => m.openAppSettings(app.settings)) } : null,
       { label: 'System Settings…', shortcut: app.settings ? undefined : '⌘,', action: () => wm.open('settings') }, '-',
       { label: `Hide ${app.name}`, shortcut: '⌘H', disabled: !win, action: () => wm.appWindows(app.id).forEach((w) => w.minimize()) },
       { label: 'Hide Others', shortcut: '⌥⌘H', action: () => wm.hideOthers() }, '-',

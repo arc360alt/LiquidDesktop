@@ -1,21 +1,21 @@
 // LiquidDesktop boot. The same web app runs as the whole desktop in a window (layer "full"), or — in a real
 // session — as separate layers that the X11 window manager stacks: desktop, shell, and one per app window.
-import { $, bus, sleep } from './util.js';
-import { logoBadge } from './icons.js';
-import { api, isNative } from './sys.js';
-import { store } from './store.js';
-import { initTheme } from './theme.js';
-import { wm, registry } from './wm.js';
-import { catalog } from './catalog.js';
-import { status } from './status.js';
-import { initMenubar } from './menubar.js';
-import { initDock } from './dock.js';
-import { initControlCenter } from './controlcenter.js';
-import { initNotifications, notify } from './notifications.js';
-import { initDesktop } from './desktop.js';
-import { shell, initShortcuts, initSessionShell } from './shell.js';
-import { layer, params, isSession, session as S } from './layer.js';
-import { enhanceSelects } from './menus.js';
+import { $, bus, sleep } from './core/util.js';
+import { logoBadge } from './core/icons.js';
+import { api, isNative } from './core/sys.js';
+import { store } from './core/store.js';
+import { initTheme } from './core/theme.js';
+import { wm, registry } from './wm/wm.js';
+import { catalog } from './core/catalog.js';
+import { status } from './core/status.js';
+import { initMenubar } from './shell/menubar.js';
+import { initDock } from './shell/dock.js';
+import { initControlCenter } from './shell/controlcenter.js';
+import { initNotifications, notify } from './shell/notifications.js';
+import { initDesktop } from './shell/desktop.js';
+import { shell, initShortcuts, initSessionShell } from './shell/shell.js';
+import { layer, params, isSession, session as S } from './core/layer.js';
+import { enhanceSelects } from './shell/menus.js';
 enhanceSelects();
 
 // built-in apps register themselves when their file loads (apps/index.js): every app in the desktop, the shell and
@@ -24,13 +24,13 @@ import { loadAllApps, loadApp, appManifest, registerStubs } from './apps/index.j
 
 const progress = (p) => { const b = $('#boot .bar i'); if (b) b.style.width = p + '%'; };
 const hideBoot = () => {
-  // the session's main process remembers it's done, so a reload never shows it again (main/session.js)
+  // the session's main process remembers it's done, so a reload never shows it again (main/session/session.js)
   if (isSession && layer === 'shell') S.send('shell:bootDone');
   const b = $('#boot'); if (!b) return; b.classList.add('out'); setTimeout(() => b.remove(), 700);
 };
 
 async function common() {
-  import('./addonsui.js').then((m) => m.initAddonsUi()).catch(() => {});   // addons' menu bar items, widgets, notifications
+  import('./addons/addonsui.js').then((m) => m.initAddonsUi()).catch(() => {});   // addons' menu bar items, widgets, notifications
   initTheme();
   shell.info = await api.sys.info().catch(() => ({ mode: 'browser', user: 'user', fullName: 'User' }));
   shell.home = shell.info.home || (await api.fs.home().catch(() => '/'));
@@ -44,14 +44,14 @@ async function bootFull() {
   await loadAllApps();
   await common();
   api.sys.onUpdated?.(() => shell.updatedPrompt());
-  import('./notifications.js').then(({ notifyRemote, closeRemote }) => { api.notif?.onShow(notifyRemote); api.notif?.onClose(closeRemote); });
-  import('./phone.js').then((m) => m.initPhoneNotices());   // files received from the phone
-  import('./reminders.js').then((m) => import('./notifications.js').then(({ notify }) => m.initReminderAlerts(notify)));   // reminders' alerts
-  import('./calendardata.js').then((m) => import('./notifications.js').then(({ notify }) => m.initCalendarAlerts(notify)));   // events' alerts
-  import('./screentime.js').then((m) => m.initScreenTime());   // Screen Time: which app is in front, and for how long
-  import('./clock.js').then((m) => import('./notifications.js').then(({ notify }) => m.initClockAlerts(notify)));   // alarms and timers
-  import('./airpods.js').then((m) => import('./notifications.js').then(({ notify }) => m.initPodsActions(notify)));   // AirPods: pause when one comes out, Conversation Awareness, battery alerts
-  import('./a11y.js').then((m) => m.initA11y());
+  import('./shell/notifications.js').then(({ notifyRemote, closeRemote }) => { api.notif?.onShow(notifyRemote); api.notif?.onClose(closeRemote); });
+  import('./devices/phone.js').then((m) => m.initPhoneNotices());   // files received from the phone
+  import('./data/reminders.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initReminderAlerts(notify)));   // reminders' alerts
+  import('./data/calendardata.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initCalendarAlerts(notify)));   // events' alerts
+  import('./data/screentime.js').then((m) => m.initScreenTime());   // Screen Time: which app is in front, and for how long
+  import('./data/clock.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initClockAlerts(notify)));   // alarms and timers
+  import('./devices/airpods.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initPodsActions(notify)));   // AirPods: pause when one comes out, Conversation Awareness, battery alerts
+  import('./shell/a11y.js').then((m) => m.initA11y());
   progress(35);
   wm.init();
   initMenubar();
@@ -93,19 +93,19 @@ async function bootShellSteps() {
   progress(15);
   await common();
   api.sys.onUpdated?.(() => shell.updatedPrompt());
-  import('./notifications.js').then(({ notifyRemote, closeRemote }) => { api.notif?.onShow(notifyRemote); api.notif?.onClose(closeRemote); });
-  import('./phone.js').then((m) => m.initPhoneNotices());   // files received from the phone
-  import('./reminders.js').then((m) => import('./notifications.js').then(({ notify }) => m.initReminderAlerts(notify)));   // reminders' alerts
-  import('./calendardata.js').then((m) => import('./notifications.js').then(({ notify }) => m.initCalendarAlerts(notify)));   // events' alerts
-  import('./screentime.js').then((m) => m.initScreenTime());   // Screen Time: which app is in front, and for how long
-  import('./polkit.js').then((m) => m.initPolkit());   // the password sheet for apps asking for admin rights
-  import('./a11y.js').then((m) => m.initA11y());   // Accessibility: Zoom, the screen reader, Sticky Keys…
-  import('./tmshared.js').then((m) => import('./notifications.js').then(({ notify }) => m.initTimeMachineNotices(notify)));   // a failed backup
-  import('./clock.js').then((m) => import('./notifications.js').then(({ notify }) => m.initClockAlerts(notify)));   // alarms and timers
-  import('./airpods.js').then((m) => import('./notifications.js').then(({ notify }) => m.initPodsActions(notify)));   // AirPods: pause when one comes out, Conversation Awareness, battery alerts
-  S.on('session:runSetup', () => import('./setup.js').then((m) => m.runSetup()));
-  const { installSessionWM, windowMenu } = await import('./sessionwm.js');
-  const { initShellShape } = await import('./shellshape.js');
+  import('./shell/notifications.js').then(({ notifyRemote, closeRemote }) => { api.notif?.onShow(notifyRemote); api.notif?.onClose(closeRemote); });
+  import('./devices/phone.js').then((m) => m.initPhoneNotices());   // files received from the phone
+  import('./data/reminders.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initReminderAlerts(notify)));   // reminders' alerts
+  import('./data/calendardata.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initCalendarAlerts(notify)));   // events' alerts
+  import('./data/screentime.js').then((m) => m.initScreenTime());   // Screen Time: which app is in front, and for how long
+  import('./shell/polkit.js').then((m) => m.initPolkit());   // the password sheet for apps asking for admin rights
+  import('./shell/a11y.js').then((m) => m.initA11y());   // Accessibility: Zoom, the screen reader, Sticky Keys…
+  import('./data/tmshared.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initTimeMachineNotices(notify)));   // a failed backup
+  import('./data/clock.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initClockAlerts(notify)));   // alarms and timers
+  import('./devices/airpods.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initPodsActions(notify)));   // AirPods: pause when one comes out, Conversation Awareness, battery alerts
+  S.on('session:runSetup', () => import('./shell/setup.js').then((m) => m.runSetup()));
+  const { installSessionWM, windowMenu } = await import('./wm/sessionwm.js');
+  const { initShellShape } = await import('./wm/shellshape.js');
   await catalog.load();
   progress(50);
   await installSessionWM();
@@ -116,9 +116,9 @@ async function bootShellSteps() {
   initDock();
   initSessionShell({ windowMenu });
   // menus of app windows on this monitor (drawn here, over everything: see setRemoteMenus in menus.js)
-  { const { appMenu, appMenuClose } = await import('./sessionwm.js'); S.on('session:appMenu', (...a) => appMenu(...a)); S.on('session:appMenuClose', (...a) => appMenuClose(...a)); }
+  { const { appMenu, appMenuClose } = await import('./wm/sessionwm.js'); S.on('session:appMenu', (...a) => appMenu(...a)); S.on('session:appMenuClose', (...a) => appMenuClose(...a)); }
   initShellShape();
-  import('./genie.js').then((m) => m.initGenie());
+  import('./shell/genie.js').then((m) => m.initGenie());
   progress(100);
   // LiquidDesktop's own login screen at startup — skipped when you just logged in through the LiquidDesktop
   // login screen (SDDM), so you don't type your password twice (Settings › Lock Screen)
@@ -138,8 +138,8 @@ async function bootShellSteps() {
 async function bootBar() {
   $('#boot')?.remove();
   await common();
-  const { installSessionWM, windowMenu, appMenu, appMenuClose } = await import('./sessionwm.js');
-  const { initShellShape } = await import('./shellshape.js');
+  const { installSessionWM, windowMenu, appMenu, appMenuClose } = await import('./wm/sessionwm.js');
+  const { initShellShape } = await import('./wm/shellshape.js');
   await catalog.load();
   await installSessionWM();
   // the menu of a window on this monitor (a title bar right-click, the green button's tiling menu)
@@ -163,7 +163,7 @@ async function bootDesktop() {
   await loadAllApps();
   await common();
   if (params.get('secondary')) return;   // another monitor: just the wallpaper (icons and widgets are on the main one)
-  const { installSessionWM } = await import('./sessionwm.js');
+  const { installSessionWM } = await import('./wm/sessionwm.js');
   await catalog.load();
   await installSessionWM();
   await initDesktop();
@@ -180,11 +180,11 @@ async function bootDesktop() {
 
 async function bootApp() {
   $('#boot')?.remove();
-  // A warm window (main/session.js): loaded ahead of time and kept hidden, so the next app you open only has to load
+  // A warm window (main/session/session.js): loaded ahead of time and kept hidden, so the next app you open only has to load
   // its own code. It waits here until the main process gives it an app.
   const startP = params.get('warm') ? new Promise((res) => S.on('appwin:start', res)) : null;
   const manifestP = S.invoke('appwin:manifest').catch(() => []);
-  if (startP) { import('./sessionwm.js'); import('./menus.js'); }   // ready in memory before they're needed
+  if (startP) { import('./wm/sessionwm.js'); import('./shell/menus.js'); }   // ready in memory before they're needed
   await common();
   if (startP) {
     const st = await startP;
@@ -199,7 +199,7 @@ async function bootApp() {
   if (appId === 'settings') status.start();
   const win = wm.open(appId, args);
   // anything this window opens after itself (another app, a file…) becomes its own real window
-  const { installSessionWM } = await import('./sessionwm.js');
+  const { installSessionWM } = await import('./wm/sessionwm.js');
   await installSessionWM();
   wm.windows = [win]; wm.mru = [win]; wm.focused = win;
   // keep the WM's menu bar in sync with this app's menus, and react to its state
@@ -225,7 +225,7 @@ async function bootApp() {
   let lastSent = '';
   S.on('appwin:menuAction', (id) => actions.get(id)?.());
   // this window's menus (right-click, dropdowns) are drawn by the shell, so they can reach past the window's edges
-  const { setRemoteMenus } = await import('./menus.js');
+  const { setRemoteMenus } = await import('./shell/menus.js');
   let menuSeq = 0, popup = null;   // { token, actions, onClose, closed }
   setRemoteMenus((items, x, y, { onClose, minWidth, className } = {}) => {
     const acts = new Map();
@@ -263,7 +263,7 @@ async function bootApp() {
   addEventListener('mouseup', () => setTimeout(serialize, 50));
   serialize();
   initShortcuts();
-  import('./glasspanels.js').then((m) => m.initGlassPanels());   // its sidebar refracts too (the compositor)
+  import('./wm/glasspanels.js').then((m) => m.initGlassPanels());   // its sidebar refracts too (the compositor)
   // drawn: the main process can put the window on screen (a warm window waits for this rather than for its first
   // paint, which happened long ago, while it had nothing in it)
   let painted = false;
@@ -291,7 +291,7 @@ function browserWarning() {
   const gecko = /\bGecko\/\d/.test(navigator.userAgent) || (window.CSS?.supports?.('-moz-appearance', 'none') ?? false);
   if (!gecko) return;
   setTimeout(async () => {
-    const { alertDialog } = await import('./menus.js');
+    const { alertDialog } = await import('./shell/menus.js');
     const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="#ff9f0a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:56px;height:56px"><path d="M10.3 3.9 1.8 18.6A2 2 0 0 0 3.5 21.6h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.5M12 17.2v.3"/></svg>';
     const r = await alertDialog({
       icon, title: 'Your browser may not show Liquid Glass properly',
@@ -308,7 +308,7 @@ function softwareRenderingNotice() {
   const r = shell.info?.rendering;
   if (!r?.software || r.nested || store.get('softwareNoticeOff')) return;
   setTimeout(async () => {
-    const { alertDialog } = await import('./menus.js');
+    const { alertDialog } = await import('./shell/menus.js');
     const lumenLive = r.live && /lumen/.test(r.osId || '');
     const res = await alertDialog({
       icon: logoBadge(), title: 'Software rendering',
@@ -324,7 +324,7 @@ function welcome() {
   if (store.get('welcomed')) { if (!store.get('setupDone')) store.set('setupDone', true); return; }
   // a first start: the Setup Assistant (it marks LiquidDesktop as welcomed when it's done)
   // (not on an installer's live system: that's only there to install the OS — its own installer opens instead)
-  if (!store.get('setupDone') && !params.get('secondary') && !shell.info?.live?.live) { import('./setup.js').then((m) => m.maybeRunSetup()); return; }
+  if (!store.get('setupDone') && !params.get('secondary') && !shell.info?.live?.live) { import('./shell/setup.js').then((m) => m.maybeRunSetup()); return; }
   store.set('welcomed', true);
   setTimeout(() => notify({ app: 'about', appName: 'LiquidDesktop', title: 'Welcome to LiquidDesktop', body: 'Alt+Space for Spotlight · F4 for Apps · F3 for Mission Control · click the clock for widgets.', timeout: 9000 }), 1500);
 }

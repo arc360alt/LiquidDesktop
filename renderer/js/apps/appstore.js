@@ -1,13 +1,13 @@
 // App Store — browse, install, update and remove apps from Flathub (flatpak) and Arch Linux (pacman).
-// Back end: main/appstore.js.
-import { h, $, $$, debounce, clamp, esc } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api, isNative } from '../sys.js';
-import { store } from '../store.js';
-import { prompt, alertDialog, confirmDialog } from '../menus.js';
-import { catalog } from '../catalog.js';
-import { shell } from '../shell.js';
+// Back end: main/apps/appstore.js.
+import { h, $, $$, debounce, clamp, esc } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api, isNative } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { prompt, alertDialog, confirmDialog } from '../shell/menus.js';
+import { catalog } from '../core/catalog.js';
+import { shell } from '../shell/shell.js';
 
 const S = api.store;
 const FLATHUB_CATS = [

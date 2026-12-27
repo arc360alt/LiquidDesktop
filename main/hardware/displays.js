@@ -219,7 +219,7 @@ function setOptions(o) {
 }
 
 /**
- * A monitor was plugged in or out (main/session.js, on the X server's RandR events, once they've settled):
+ * A monitor was plugged in or out (main/session/session.js, on the X server's RandR events, once they've settled):
  *  - unplugged but still switched on → switched off, so the screen shrinks back and nothing is drawn for it
  *  - plugged in and off → the layout you chose for it before (Settings › Displays), else, like a Mac, the desktop
  *    extends onto it, to the right (or it mirrors, or stays off: Settings › Displays › When a display is connected).

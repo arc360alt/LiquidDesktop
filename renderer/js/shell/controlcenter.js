@@ -1,21 +1,21 @@
 // Control Center: connectivity, Now Playing, Focus, display & sound sliders, quick toggles.
-import { h, $, bus, clamp } from './util.js';
-import { sym } from './icons.js';
-import { store } from './store.js';
-import { status } from './status.js';
-import { api } from './sys.js';
-import { isSession } from './layer.js';
-import { attachLens, theme } from './theme.js';
+import { h, $, bus, clamp } from '../core/util.js';
+import { sym } from '../core/icons.js';
+import { store } from '../core/store.js';
+import { status } from '../core/status.js';
+import { api } from '../core/sys.js';
+import { isSession } from '../core/layer.js';
+import { attachLens, theme } from '../core/theme.js';
 import { shell } from './shell.js';
 import { prompt, showMenu } from './menus.js';
-import { DEV_ICONS, btIcon, onBluetooth } from './devices.js';
-import { wm } from './wm.js';
+import { DEV_ICONS, btIcon, onBluetooth } from '../devices/devices.js';
+import { wm } from '../wm/wm.js';
 import { allControls, setCfg, cfg, sizeOf, SIZE_NAMES } from './ccwidgets.js';
-import { validate, saveCustom, customWidgets, isCC } from './customwidget.js';
-import { catalog } from './catalog.js';
-import { appIcon } from './icons.js';
-import { POD_ICONS, mainPods, podsList, onPods, podIcon, podParts, podSummary, podModes, setMode, setPod, setting, batteryGlyph, MODES } from './airpods.js';
-import { phoneState, mainPhone, onPhone, deviceIcon, signalBars, PHONE_ICONS, phoneAct, sendFiles, browsePhone, has } from './phone.js';
+import { validate, saveCustom, customWidgets, isCC } from '../widgets/customwidget.js';
+import { catalog } from '../core/catalog.js';
+import { appIcon } from '../core/icons.js';
+import { POD_ICONS, mainPods, podsList, onPods, podIcon, podParts, podSummary, podModes, setMode, setPod, setting, batteryGlyph, MODES } from '../devices/airpods.js';
+import { phoneState, mainPhone, onPhone, deviceIcon, signalBars, PHONE_ICONS, phoneAct, sendFiles, browsePhone, has } from '../devices/phone.js';
 
 // which controls Control Center shows, in order (Edit Controls); the built-in ones can always be added back
 // (macOS Tahoe's Control Center: every control its own piece of glass — capsules for Wi-Fi, Bluetooth and
@@ -41,7 +41,7 @@ let anchored = false;
 let panel = null, grid = null, mediaTimer = null, offStatus = null;
 // Edit Controls: the controls you can add, in their own glass panel beside Control Center (like the Mac's)
 let addPanel = null, addKids = null;
-// recording the screen right now (main/recorder.js): the Record button turns into Stop
+// recording the screen right now (main/session/recorder.js): the Record button turns into Stop
 let recording = false;
 api.rec?.status?.().then((r) => { recording = !!r?.recording; }).catch(() => {});
 api.rec?.onChanged?.((r) => { recording = !!r?.recording; });

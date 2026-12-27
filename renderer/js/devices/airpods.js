@@ -1,10 +1,10 @@
-// AirPods and Beats in the desktop (main/airpods.js does the talking): their state, pictures, and the things
+// AirPods and Beats in the desktop (main/connectivity/airpods.js does the talking): their state, pictures, and the things
 // the desktop does for them — pausing music when you take one out, lowering the volume while you talk
 // (Conversation Awareness), the card that shows their batteries when they connect, and low-battery alerts.
-import { h, bus } from './util.js';
-import { api } from './sys.js';
-import { store } from './store.js';
-import { status } from './status.js';
+import { h, bus } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { store } from '../core/store.js';
+import { status } from '../core/status.js';
 
 let state = [];
 let hooked = false;
@@ -108,14 +108,14 @@ export function podModes(p) {
   return MODES.filter((m) => (m.v === 4 ? p.caps.adaptive : true));
 }
 export const setting = (p, key) => p?.settings?.[key]?.[0];
-/** Change one of their settings (see main/airpods.js CTL), shown straight away. */
+/** Change one of their settings (see main/connectivity/airpods.js CTL), shown straight away. */
 export async function setPod(p, key, value) {
   if (!p) return;
-  // drawn as changed at once; main/airpods.js sends the real state after
+  // drawn as changed at once; main/connectivity/airpods.js sends the real state after
   const v = Array.isArray(value) ? value : [value, 0];
   if (key === 'name') p.name = value; else { p.settings = { ...(p.settings || {}), [key]: v }; if (key === 'mode') p.mode = v[0]; }
   bus.emit('pods', state);
-  try { await api.pods.set(p.address, key, value); } catch (e) { import('./notifications.js').then(({ notify }) => notify({ app: 'settings', title: p.name, body: e.message })); }
+  try { await api.pods.set(p.address, key, value); } catch (e) { import('../shell/notifications.js').then(({ notify }) => notify({ app: 'settings', title: p.name, body: e.message })); }
 }
 export const setMode = (p, v) => setPod(p, 'mode', v);
 /** On / off settings are 1 (on) and 2 (off) on AirPods. */

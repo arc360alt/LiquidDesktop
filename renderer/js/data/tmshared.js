@@ -1,9 +1,9 @@
 // Time Machine's shared pieces (the app, Settings › Time Machine, the shell): dates as people say them, the "Choose
 // a Backup Disk" sheet, and the notice when a backup fails.
-import { h, fmtSize } from './util.js';
-import { api } from './sys.js';
-import { alertDialog } from './menus.js';
-import { askSudo } from './admin.js';
+import { h, fmtSize } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { alertDialog } from '../shell/menus.js';
+import { askSudo } from '../core/admin.js';
 
 /** "Today, 2:05 PM", "Yesterday, 9:00 AM", "Monday, 18:00", "12 March 2026" */
 export function when(t, { long = false } = {}) {
@@ -73,6 +73,6 @@ export async function chooseDisk(anchor) {
 export function initTimeMachineNotices(notify) {
   api.tm?.onFinished?.((r) => {
     if (r?.ok || !r?.why) return;
-    notify({ app: 'timemachine', title: 'Time Machine couldn’t finish the backup', body: r.why, action: () => import('./wm.js').then(({ wm }) => wm.activate('timemachine')) });
+    notify({ app: 'timemachine', title: 'Time Machine couldn’t finish the backup', body: r.why, action: () => import('../wm/wm.js').then(({ wm }) => wm.activate('timemachine')) });
   });
 }

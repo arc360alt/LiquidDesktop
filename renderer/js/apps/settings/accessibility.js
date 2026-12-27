@@ -1,9 +1,9 @@
 // Settings › Accessibility: seeing (screen reader, Zoom, contrast, motion, the pointer) and the keyboard (Sticky,
-// Slow and Bounce Keys). The shell does the work (renderer/js/a11y.js, main/a11y.js); this pane is the switches.
-import { h } from '../util.js';
-import { store } from '../store.js';
-import { api } from '../sys.js';
-import { isSession } from '../layer.js';
+// Slow and Bounce Keys). The shell does the work (renderer/js/shell/a11y.js, main/session/a11y.js); this pane is the switches.
+import { h } from '../../core/util.js';
+import { store } from '../../core/store.js';
+import { api } from '../../core/sys.js';
+import { isSession } from '../../core/layer.js';
 
 export async function accessibilityPane({ row, toggle, hero, rerender, askSudo, alertDialog }) {
   const st = await api.a11y?.status?.().catch(() => null) || {};

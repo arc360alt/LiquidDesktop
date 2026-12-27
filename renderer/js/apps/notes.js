@@ -1,9 +1,9 @@
 // Notes — rich-text notes with a floating glass sidebar, saved automatically.
-import { h, $$, timeAgo, debounce } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { appData } from '../store.js';
-import { confirmDialog } from '../menus.js';
+import { h, $$, timeAgo, debounce } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { appData } from '../core/store.js';
+import { confirmDialog } from '../shell/menus.js';
 
 const load = () => appData.get('notes', [{ id: 1, html: '<h2>Welcome to Notes</h2><div>Notes save automatically. Use the toolbar for <b>bold</b>, <i>italic</i>, lists and checklists.</div>', t: Date.now() }]);
 const save = (notes) => appData.set('notes', notes);
@@ -73,7 +73,7 @@ registerApp({
       n.html = editor.innerHTML; n.t = Date.now();
       save(notes); draw();
     }, 300);
-    const printNote = () => import('../print.js').then(({ printDialog, printableHtml }) => { const n = notes.find((x) => x.id === cur); if (!n) return; const t = titleOf(n.html).title; printDialog({ title: t, html: printableHtml(t, n.html, 'input[type=checkbox]{margin-right:6px}') }, win.el); });
+    const printNote = () => import('../shell/print.js').then(({ printDialog, printableHtml }) => { const n = notes.find((x) => x.id === cur); if (!n) return; const t = titleOf(n.html).title; printDialog({ title: t, html: printableHtml(t, n.html, 'input[type=checkbox]{margin-right:6px}') }, win.el); });
     editor.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'p') { e.preventDefault(); printNote(); } });
     const add = () => { const n = { id: Date.now(), html: '', t: Date.now() }; notes.push(n); cur = n.id; save(notes); open(); };
     const del = async () => {

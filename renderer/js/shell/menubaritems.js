@@ -2,16 +2,16 @@
 // bar › Edit Menu Bar…, or Settings › Menu Bar. store 'menubarItems' = the ids shown, left to right (null = default).
 // Control Center and the clock always stay (as on the Mac). Each item: { id, name, icon (for the picker), fixed,
 // build(ctx) → element }. ctx: { shell, el(id) for the items menubar.js owns (battery, Wi-Fi, clock, tray…) }.
-import { h, bus, $, $$ } from './util.js';
-import { sym } from './icons.js';
-import { store } from './store.js';
-import { status } from './status.js';
-import { api } from './sys.js';
+import { h, bus, $, $$ } from '../core/util.js';
+import { sym } from '../core/icons.js';
+import { store } from '../core/store.js';
+import { status } from '../core/status.js';
+import { api } from '../core/sys.js';
 import { showMenu } from './menus.js';
-import { wm } from './wm.js';
-import { HA_ITEMS } from './hawidgets.js';
-import { POD_ICONS, mainPods, onPods, podIcon, podLevel, podSummary } from './airpods.js';
-import { THERMO, readTemps, fmtTemp, level, describePart, unitItems, partKey, shortName, gaugeSensors, setGaugeSensor, resolveGauges } from './temps.js';
+import { wm } from '../wm/wm.js';
+import { HA_ITEMS } from '../widgets/hawidgets.js';
+import { POD_ICONS, mainPods, onPods, podIcon, podLevel, podSummary } from '../devices/airpods.js';
+import { THERMO, readTemps, fmtTemp, level, describePart, unitItems, partKey, shortName, gaugeSensors, setGaugeSensor, resolveGauges } from '../data/temps.js';
 
 // (AirPods only show while some are connected)
 export const DEFAULT_ITEMS = ['tray', 'airpods', 'battery', 'wifi', 'spotlight', 'cc', 'clock'];
@@ -139,7 +139,7 @@ export const ITEMS = {
     const el = item(SHIELD, 'VPN', async (e, it) => {
       list = (await api.vpn?.list().catch(() => null))?.vpns || [];
       const r = it.getBoundingClientRect();
-      const { vpnConnect } = await import('./apps/settings-vpn.js');
+      const { vpnConnect } = await import('../apps/settings/vpn.js');
       const { prompt } = await import('./menus.js');
       showMenu([{ header: 'VPN' }, ...list.map((v) => ({ label: v.name, checked: v.state === 'on', action: async () => {
         try { if (v.state === 'on') await api.vpn.disconnect(v.uuid); else await vpnConnect(v, prompt); } catch (er) { c.shell.notify({ app: 'settings', title: 'VPN', body: er.message }); }
@@ -159,7 +159,7 @@ export const ITEMS = {
   phone: { name: 'Phone', icon: PHONE, build: (c) => {
     const el = h('div.mb-item.mb-phone', { title: 'Phone' });
     el.addEventListener('click', (e) => { e.stopPropagation(); c.shell.toggleControlCenter('phone'); });
-    import('./phone.js').then(({ mainPhone, onPhone }) => {
+    import('../devices/phone.js').then(({ mainPhone, onPhone }) => {
       const draw = () => {
         const d = mainPhone(), b = d?.reachable ? d.battery : null;
         el.replaceChildren(h('span', { html: PHONE }), ...(b ? [h('small', `${b.percent}%`)] : []));
@@ -175,7 +175,7 @@ export const ITEMS = {
     el.addEventListener('click', (e) => { e.stopPropagation(); wm.activate('weather'); });
     return live(el, async () => {
       try {
-        const { getWeather, describe } = await import('./weatherdata.js');
+        const { getWeather, describe } = await import('../data/weatherdata.js');
         const w = await getWeather(), d = describe(w.current.weather_code, w.current.is_day);
         el.replaceChildren(h('span.mb-wx', { html: d.icon }), h('small', Math.round(w.current.temperature_2m) + '°'));
         el.title = `${w.city?.name || ''} — ${d.label}`;
@@ -264,7 +264,7 @@ export const ITEMS = {
     const el = h('div.mb-item.mb-meter', { title: 'Screen Time today' });
     el.addEventListener('click', (e) => { e.stopPropagation(); c.shell.openSettings('screentime'); });
     return live(el, async () => {
-      const ST = await import('./screentime.js');
+      const ST = await import('../data/screentime.js');
       const rec = ST.loadScreenTime().days[ST.dayKey()];
       const total = Object.values(rec?.apps || {}).reduce((a, b) => a + b, 0);
       el.replaceChildren(h('span', { html: sym.hourglass }), h('small', ST.fmtDur(total, true)));
@@ -274,7 +274,7 @@ export const ITEMS = {
     const el = h('div.mb-item.mb-meter', { title: 'Reminders due today' });
     el.addEventListener('click', (e) => { e.stopPropagation(); wm.activate('reminders', { view: 'today' }); });
     const draw = async () => {
-      const R = await import('./reminders.js');
+      const R = await import('../data/reminders.js');
       const n = R.loadReminders().items.filter(R.SMART.today.test).length;
       el.replaceChildren(h('span', { html: sym.list }), ...(n ? [h('small', String(n))] : []));
       el.classList.toggle('mb-dim', !n);

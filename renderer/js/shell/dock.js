@@ -1,15 +1,15 @@
 // The Dock: pinned + running apps, magnification, bounce, minimized windows, Trash, drag-to-reorder.
 import { minimizedThumb } from './genie.js';
-import { h, $, $$, bus, clamp } from './util.js';
-import { appIcon, sym } from './icons.js';
-import { store, dockHideMode } from './store.js';
-import { wm } from './wm.js';
-import { catalog } from './catalog.js';
+import { h, $, $$, bus, clamp } from '../core/util.js';
+import { appIcon, sym } from '../core/icons.js';
+import { store, dockHideMode } from '../core/store.js';
+import { wm } from '../wm/wm.js';
+import { catalog } from '../core/catalog.js';
 import { showMenu } from './menus.js';
-import { attachLens } from './theme.js';
-import { api } from './sys.js';
+import { attachLens } from '../core/theme.js';
+import { api } from '../core/sys.js';
 import { shell } from './shell.js';
-import { isSession, session as S, onThisScreen } from './layer.js';
+import { isSession, session as S, onThisScreen } from '../core/layer.js';
 
 let wrap, dock, items, tip;
 const launching = new Map();   // id → { start, had }
@@ -63,7 +63,7 @@ function dockItem(id, { special } = {}) {
   el.addEventListener('contextmenu', async (e) => {
     e.preventDefault(); hideTip();
     if (special) return;
-    // Options › Open at Login, for Linux apps (a login item in ~/.config/autostart, main/autostart.js)
+    // Options › Open at Login, for Linux apps (a login item in ~/.config/autostart, main/session/autostart.js)
     const atLogin = app.file && api.autostart ? await api.autostart.isOn(app.file).catch(() => null) : null;
     const pinned = store.get('dockPinned');
     const wins = wm.appWindows(id);
@@ -182,7 +182,7 @@ function dockItem(id, { special } = {}) {
 }
 
 function minimizedItem(w) {
-  // the window's own picture (taken as it was minimized, renderer/js/genie.js), else its title
+  // the window's own picture (taken as it was minimized, renderer/js/shell/genie.js), else its title
   const pic = minimizedThumb(w.id);
   const thumb = pic ? h('div.mini-thumb.pic', { style: { backgroundImage: `url("${pic}")` } })
     : h('div.mini-thumb', h('div', { style: { position: 'absolute', inset: '0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '8px', color: 'var(--text-2)' } }, w.title));

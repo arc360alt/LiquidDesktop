@@ -2,12 +2,12 @@
 // It tells the window manager two things whenever they change:
 //   • which rectangles take clicks (everything else passes through to the apps below)
 //   • where its glass surfaces are, so the WM can put a blur window (blurred by picom) behind each one
-import { $, $$, bus } from './util.js';
-import { session as S } from './layer.js';
-import { store, dockReserve } from './store.js';
-import { closeMenu } from './menus.js';
-import { dockHidden, revealDock } from './dock.js';
-import { menubarHidden, revealMenubar } from './menubar.js';
+import { $, $$, bus } from '../core/util.js';
+import { session as S } from '../core/layer.js';
+import { store, dockReserve } from '../core/store.js';
+import { closeMenu } from '../shell/menus.js';
+import { dockHidden, revealDock } from '../shell/dock.js';
+import { menubarHidden, revealMenubar } from '../shell/menubar.js';
 import { initGlassRim, setGlassItems } from './glassrim.js';
 
 const INTERACTIVE = ['#menubar', '#dock', '#dock .dock-floor', '.dock-item', '.menu', '.cc', '.cc-addpanel', '.mb-edit-panel', '.mb-gallery', '#nc.open', '#toasts > *', '#switcher', '#spotlight .bar',
@@ -61,7 +61,7 @@ const visible = (el) => {
 // open, the Apps panel shrinking away) has no blur behind it until it's done. Following it frame by frame moved
 // compositor windows every frame (~15 for Control Center): it stuttered, the blur trailed behind the glass, and its
 // edges showed as outlines around the moving panel. Once the glass has landed its blur fades in, quickly
-// (BLUR_IN; LiquidDesktop's picom build fades the blur with its window's opacity, main/wm.js).
+// (BLUR_IN; LiquidDesktop's picom build fades the blur with its window's opacity, main/session/wm.js).
 // Only animations count (CSS ones, and ones started from script), not transitions — the Dock sliding in, or growing under the pointer, keeps its blur —
 // and not ones that never end (a jiggle, a pulse).
 // It doesn't wait for the very end: the springs (base.css) have done ~95% of their movement 40% of the way through

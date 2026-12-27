@@ -1,8 +1,8 @@
 // Terminal — xterm.js on a real PTY (bash/zsh/fish from $SHELL).
-import { h, bus } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { api, isNative } from '../sys.js';
-import { store } from '../store.js';
+import { h, bus } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { api, isNative } from '../core/sys.js';
+import { store } from '../core/store.js';
 import { Terminal } from '../../../node_modules/@xterm/xterm/lib/xterm.mjs';
 import { FitAddon } from '../../../node_modules/@xterm/addon-fit/lib/addon-fit.mjs';
 
@@ -125,7 +125,7 @@ registerApp({
     win.setTitle('Terminal');
     win.on('close', () => { off(); if (state.id) { api.pty.kill(state.id); sessions.delete(state.id); } term.dispose(); });
     wrap.addEventListener('contextmenu', (e) => {
-      import('../menus.js').then(({ contextMenu }) => contextMenu(e, [
+      import('../shell/menus.js').then(({ contextMenu }) => contextMenu(e, [
         { label: 'Copy', disabled: !term.hasSelection(), action: () => api.clip.write(term.getSelection()) },
         { label: 'Paste', action: () => api.clip.read().then((t) => state.id && api.pty.write(state.id, t)) },
         { label: 'Select All', action: () => term.selectAll() }, '-',

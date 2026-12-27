@@ -2,7 +2,7 @@
 // use with the mouse and keyboard — like the Mac's iPhone Mirroring. Done by scrcpy (free, open source) over adb:
 // USB debugging with a cable, or Wireless debugging (Android 11+) paired once with a code.
 // The scrcpy window gets the X class "liquid-mirroring" (SDL's WM class), so the desktop shows it as Phone
-// Mirroring, and its title bar gets Back / Home / App Switcher buttons (renderer/js/frame.js → mirror:key).
+// Mirroring, and its title bar gets Back / Home / App Switcher buttons (renderer/js/wm/frame.js → mirror:key).
 const { ipcMain, webContents } = require('electron');
 const { execFile, spawn } = require('child_process');
 const fs = require('fs');
@@ -70,7 +70,7 @@ async function install() {
   const pm = which('pacman') ? 'pacman -S --needed --noconfirm scrcpy android-tools' : which('apt-get') ? 'DEBIAN_FRONTEND=noninteractive apt-get install -y scrcpy adb'
     : which('dnf') ? 'dnf install -y scrcpy android-tools' : null;
   if (!pm) throw new Error('Install scrcpy and adb with your package manager, then come back.');
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(`set -e\n${pm}`);
   broadcast('mirror:changed');
   if (!r.ok) throw new Error(/incorrect password|password is required/i.test(r.out) ? 'Your password wasn’t accepted.' : r.out.split('\n').slice(-3).join('\n') || 'It couldn’t be installed.');

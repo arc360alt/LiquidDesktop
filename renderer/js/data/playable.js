@@ -1,9 +1,9 @@
 // Videos and songs in formats Chromium can't play (AVI, WMV, MPEG, MKVs with HEVC video, WMA…): Photos, Preview and
-// Files play a copy FFmpeg makes (main/medialib.js media:playable), with "Preparing video… 40%" while it's made.
+// Files play a copy FFmpeg makes (main/apps/medialib.js media:playable), with "Preparing video… 40%" while it's made.
 // A file that looks playable is tried as it is first; if it fails (or plays sound with no picture) the copy is used.
-import { h, fileUrl } from './util.js';
-import { api } from './sys.js';
-import { CONVERT_EXT } from './icons.js';
+import { h, fileUrl } from '../core/util.js';
+import { api } from '../core/sys.js';
+import { CONVERT_EXT } from '../core/icons.js';
 
 const extOf = (p) => (/\.([^./]+)$/.exec(p)?.[1] || '').toLowerCase();
 

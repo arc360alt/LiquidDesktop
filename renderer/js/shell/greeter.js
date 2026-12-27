@@ -1,7 +1,7 @@
-// The LiquidDesktop login screen (run by greetd, see main/greeter.js): the lock screen's look, with real
+// The LiquidDesktop login screen (run by greetd, see main/login/greeter.js): the lock screen's look, with real
 // blur, for logging in — pick a person and a session, type the password, or sleep / restart / shut down.
-import { wallpaperUrl } from './wallpapers.js';
-import { sym, logoBadge } from './icons.js';
+import { wallpaperUrl } from '../wallpaper/wallpapers.js';
+import { sym, logoBadge } from '../core/icons.js';
 
 const $ = (s) => document.querySelector(s);
 const g = window.greeter;

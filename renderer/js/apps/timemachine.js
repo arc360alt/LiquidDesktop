@@ -2,14 +2,14 @@
 // as it was, a stack of earlier ones fading into space behind it, and the timeline down the right edge. Pick a time,
 // find the file (deleted ones are marked), and Restore puts it back. The sidebar has the backup disk's status and
 // Back Up Now, Local Snapshots, and on Lumen the system snapshots (roll the whole system back).
-import { h, $, $$, fmtSize, basename, dirname } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym, appIconSVG, folderIcon, docIcon } from '../icons.js';
-import { api } from '../sys.js';
-import { shell } from '../shell.js';
-import { contextMenu, alertDialog, confirmDialog } from '../menus.js';
-import { askSudo } from '../admin.js';
-import { when, inTime, chooseDisk } from '../tmshared.js';
+import { h, $, $$, fmtSize, basename, dirname } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym, appIconSVG, folderIcon, docIcon } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { shell } from '../shell/shell.js';
+import { contextMenu, alertDialog, confirmDialog } from '../shell/menus.js';
+import { askSudo } from '../core/admin.js';
+import { when, inTime, chooseDisk } from '../data/tmshared.js';
 
 const I = {
   drive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="7" width="18" height="10" rx="2.5"/><circle cx="17" cy="12" r="1.1" fill="currentColor"/></svg>',

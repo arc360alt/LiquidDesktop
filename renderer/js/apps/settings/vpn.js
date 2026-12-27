@@ -1,8 +1,8 @@
-// Settings › VPN (main/vpn.js, NetworkManager): your VPN configurations with an on/off switch each, like the Mac's
+// Settings › VPN (main/connectivity/vpn.js, NetworkManager): your VPN configurations with an on/off switch each, like the Mac's
 // VPN pane, plus importing a provider's file (WireGuard .conf, OpenVPN .ovpn) and the plugins for other kinds.
-import { h } from '../util.js';
-import { api } from '../sys.js';
-import { showMenu } from '../menus.js';
+import { h } from '../../core/util.js';
+import { api } from '../../core/sys.js';
+import { showMenu } from '../../shell/menus.js';
 
 let hooked = false, open = null;
 const STATE = { on: 'Connected', connecting: 'Connecting…', disconnecting: 'Disconnecting…', off: 'Not Connected' };

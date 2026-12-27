@@ -1,12 +1,12 @@
 // Music — plays the songs in your Music folder, like the Mac's Music app: Recently Added, Artists, Albums, Songs and
 // playlists of your own, with the player in the toolbar. It tells the system what's playing (MPRIS, through
 // Chromium's media session), so Control Center's Now Playing and the media keys work with it.
-import { h, $, $$, fileUrl, basename, dirname } from '../util.js';
-import { registerApp, wm } from '../wm.js';
-import { sym } from '../icons.js';
-import { api } from '../sys.js';
-import { appData } from '../store.js';
-import { contextMenu, prompt, confirmDialog, alertDialog } from '../menus.js';
+import { h, $, $$, fileUrl, basename, dirname } from '../core/util.js';
+import { registerApp, wm } from '../wm/wm.js';
+import { sym } from '../core/icons.js';
+import { api } from '../core/sys.js';
+import { appData } from '../core/store.js';
+import { contextMenu, prompt, confirmDialog, alertDialog } from '../shell/menus.js';
 
 const I = {
   recent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',

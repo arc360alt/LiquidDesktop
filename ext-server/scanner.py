@@ -1,4 +1,4 @@
-"""Checking an uploaded addon: the same rules as LiquidDesktop's main/addonscan.js (keep them in step).
+"""Checking an uploaded addon: the same rules as LiquidDesktop's main/addons/addonscan.js (keep them in step).
 
 validate(obj) -> addon dict, or raises ValueError with a readable message
 scan(addon)   -> {"findings": [...], "network": {...}}  (severity: high / medium / low)

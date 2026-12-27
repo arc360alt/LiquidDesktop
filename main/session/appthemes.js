@@ -126,7 +126,7 @@ function apply() {
 function install() {
   if (installing) return installing;
   installing = new Promise((resolveP) => {
-    const c = spawn('sh', [path.join(__dirname, '..', 'tools', 'install-app-themes.sh'), '--force'], { env: process.env });
+    const c = spawn('sh', [path.join(__dirname, '..', '..', 'tools', 'install-app-themes.sh'), '--force'], { env: process.env });
     let out = '';
     c.stdout.on('data', (d) => (out += d)); c.stderr.on('data', (d) => (out += d));
     c.on('exit', (code) => { installing = null; apply(); resolveP({ ok: code === 0, out: out.trim().split('\n').slice(-3).join('\n') }); });

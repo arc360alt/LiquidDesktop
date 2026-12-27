@@ -252,7 +252,7 @@ async function status() {
 
 // installs OpenRGB, and what it needs for motherboard / RAM lighting (the i2c-dev module, loaded now and at boot)
 function install() {
-  const { sudoScript } = require('./appstore');
+  const { sudoScript } = require('../apps/appstore');
   return sudoScript(`set -e
 pacman -S --needed --noconfirm openrgb i2c-tools
 modprobe i2c-dev || true

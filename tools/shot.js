@@ -43,6 +43,7 @@ app.whenReady().then(async () => {
   require('../main/hardware/drives').register();
   require('../main/hardware/power').register();
   require('../main/hardware/openrgb').register();
+  require('../main/hardware/keyboard').register();
   require('../main/session/appthemes').register({ mode: 'windowed' });
   require('../main/session/clipboard').register({});
   require('../main/hardware/printing').register();

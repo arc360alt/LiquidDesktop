@@ -15,6 +15,21 @@ if [ -e /proc/driver/nvidia/version ] || [ -d /sys/module/nvidia_drm ]; then
   export WLR_NO_HARDWARE_CURSORS=1
 fi
 
+# The keyboard layout for typing the password: cage reads XKB_DEFAULT_LAYOUT / _VARIANT / _OPTIONS. What the
+# environment says (Lumen sets it in /etc/environment), else the system's layout as `localectl set-x11-keymap` saves
+# it (as session/liquid-desktop-session does, without anyone's own choice: nobody has logged in yet).
+xorg_kb() {
+  sed -n "s/^[[:space:]]*Option[[:space:]]*\"Xkb$1\"[[:space:]]*\"\([^\"]*\)\".*/\1/p" /etc/X11/xorg.conf.d/00-keyboard.conf 2>/dev/null | head -n 1
+}
+if [ -z "$XKB_DEFAULT_LAYOUT" ]; then
+  KB="$(xorg_kb Layout)"
+  if [ -n "$KB" ]; then
+    export XKB_DEFAULT_LAYOUT="$KB"
+    [ -z "$XKB_DEFAULT_VARIANT" ] && KB="$(xorg_kb Variant)" && [ -n "$KB" ] && export XKB_DEFAULT_VARIANT="$KB"
+    [ -z "$XKB_DEFAULT_OPTIONS" ] && KB="$(xorg_kb Options)" && [ -n "$KB" ] && export XKB_DEFAULT_OPTIONS="$KB"
+  fi
+fi
+
 if [ "$1" = "--cage" ]; then
   shift
   exec cage -s -d -- "$0" "$@"

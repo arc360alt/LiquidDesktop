@@ -197,17 +197,56 @@ static void keyboard_destroy(struct wl_listener *l, void *data) {
 	free(k);
 }
 
+/* ------------------------------------------------------------------ keyboard layout */
+// The layout every keyboard uses. At first XKB_DEFAULT_LAYOUT / _VARIANT / _OPTIONS: session/liquid-desktop-session
+// sets them from Settings › Keyboard, or else from the system's layout (localectl's 00-keyboard.conf), keeping what
+// the environment already had. "keymap" (ipc.c: Settings, liquid-desktop-keymap) changes it while the session
+// runs; keyboards plugged in later get the new one too.
+static struct xkb_keymap *layout_keymap;
+
+static struct xkb_keymap *current_keymap(void) {
+	if (layout_keymap) return layout_keymap;
+	struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	if (!ctx) return NULL;
+	layout_keymap = xkb_keymap_new_from_names(ctx, NULL, XKB_KEYMAP_COMPILE_NO_FLAGS);
+	if (!layout_keymap) {
+		wlr_log(WLR_ERROR, "the keyboard layout from XKB_DEFAULT_LAYOUT (%s) doesn't compile: using us", getenv("XKB_DEFAULT_LAYOUT") ?: "unset");
+		struct xkb_rule_names us = { .layout = "us", .options = "" };
+		layout_keymap = xkb_keymap_new_from_names(ctx, &us, XKB_KEYMAP_COMPILE_NO_FLAGS);
+	}
+	xkb_context_unref(ctx);
+	return layout_keymap;
+}
+
+/**
+ * Another layout for every keyboard (but virtual ones, which bring their own). Empty variant / options: none.
+ * False if xkbcommon can't make a keymap of it (an unknown layout or variant); nothing changes then.
+ */
+bool input_set_keymap(struct server *s, const char *layout, const char *variant, const char *options) {
+	// (only what's given: the environment's defaults would otherwise fill the empty fields, e.g. an old variant
+	// that the new layout doesn't have)
+	struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_ENVIRONMENT_NAMES);
+	if (!ctx) return false;
+	struct xkb_rule_names names = { .layout = layout, .variant = variant ? variant : "", .options = options ? options : "" };
+	struct xkb_keymap *km = layout && *layout ? xkb_keymap_new_from_names(ctx, &names, XKB_KEYMAP_COMPILE_NO_FLAGS) : NULL;
+	xkb_context_unref(ctx);
+	if (!km) return false;
+	if (layout_keymap) xkb_keymap_unref(layout_keymap);
+	layout_keymap = km;
+	struct keyboard *k;
+	int n = 0;
+	wl_list_for_each(k, &s->keyboards, link) if (!k->own_keymap) { wlr_keyboard_set_keymap(k->wlr, km); n++; }
+	wlr_log(WLR_INFO, "keyboard layout: %s%s%s%s%s (%d keyboard%s)", layout, *names.variant ? " variant " : "", names.variant,
+		*names.options ? " options " : "", names.options, n, n == 1 ? "" : "s");
+	return true;
+}
+
 static void add_keyboard(struct server *s, struct wlr_keyboard *kb, bool own_keymap) {
 	struct keyboard *k = calloc(1, sizeof *k);
-	k->server = s; k->wlr = kb;
+	k->server = s; k->wlr = kb; k->own_keymap = own_keymap;
 	if (!own_keymap) {
-		// the layout from XKB_DEFAULT_LAYOUT / _VARIANT / _OPTIONS (the session script sets them from your choice)
-		struct xkb_context *ctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-		struct xkb_keymap *km = xkb_keymap_new_from_names(ctx, NULL, XKB_KEYMAP_COMPILE_NO_FLAGS);
-		if (!km) { struct xkb_rule_names us = { .layout = "us" }; km = xkb_keymap_new_from_names(ctx, &us, XKB_KEYMAP_COMPILE_NO_FLAGS); }
-		wlr_keyboard_set_keymap(kb, km);
-		xkb_keymap_unref(km);
-		xkb_context_unref(ctx);
+		struct xkb_keymap *km = current_keymap();
+		if (km) wlr_keyboard_set_keymap(kb, km);
 		wlr_keyboard_set_repeat_info(kb, 30, 450);
 	}
 	k->key.notify = keyboard_key; wl_signal_add(&kb->events.key, &k->key);

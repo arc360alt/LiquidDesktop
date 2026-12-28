@@ -4,7 +4,8 @@
 // hex). The compositor answers with one JSON object per line: events ({"ev": …}) and replies to the commands that
 // take a sequence number ({"re": seq, …}). One window manager at a time: a new connection replaces the old one
 // (LiquidDesktop restarting after a crash) and is told about every window there is. Tools get a socket of their
-// own ($LIQUID_TOOL_SOCKET, liquid-wm.*.tools.sock), for the requests that only read (see tool_commands).
+// own ($LIQUID_TOOL_SOCKET, liquid-wm.*.tools.sock), for the requests that only read, and the keyboard layout
+// (see tool_commands).
 //
 //   hello                                      → {"ev":"hello"}, {"ev":"outputs"}, {"ev":"new"} per window
 //   role ID desktop|shell|window|other|hidden  what a window is (stacking layer and behaviour)
@@ -28,6 +29,9 @@
 //   testclick X Y 1|0|2                         the left button down / up at X Y, or only moving there (tools socket
 //                                               too, with LIQUID_TEST_INPUT)
 //   input-config DEVICE_HEX SPEED ACCEL NATURAL SCROLL LEFT MIDDLE TAP DWT TOUCH_NATURAL
+//   keymap SEQ LAYOUT [VARIANT [OPTIONS]]       the keyboard layout for every keyboard, "-" for an empty field
+//                                               (→ {"re","ok","error"}; {"ev":"keymap",…} tells the window manager).
+//                                               Tools may ask too: session/liquid-desktop-keymap
 //   android-desktop 0|1 · android-croptop N · android-zoom APP ZOOM
 #include "liquid.h"
 #include <errno.h>
@@ -273,6 +277,25 @@ static void command(struct server *s, char *line) {
 		ipc_reply(s, "{\"re\":%d,\"devices\":%s}", atoi(w[0]), dbuf);
 		return;
 	}
+	if (!strcmp(cmd, "keymap") && n >= 2) {
+		// "-" for an empty field; only characters layout names use (they are passed on in JSON and to xkbcommon)
+		const char *f[3] = { "", "", "" };
+		bool bad = false;
+		for (int i = 0; i < 3 && i + 1 < n; i++) {
+			f[i] = strcmp(w[i + 1], "-") ? w[i + 1] : "";
+			if (strspn(f[i], "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-+,:.()") != strlen(f[i]) || strlen(f[i]) > 200) bad = true;
+		}
+		int seq = atoi(w[0]);
+		if (bad || !*f[0]) { ipc_reply(s, "{\"re\":%d,\"ok\":false,\"error\":\"%s\"}", seq, *f[0] ? "not a layout name" : "no layout given"); return; }
+		if (!input_set_keymap(s, f[0], f[1], f[2])) {
+			ipc_reply(s, "{\"re\":%d,\"ok\":false,\"error\":\"unknown layout, variant or options\"}", seq);
+			return;
+		}
+		ipc_reply(s, "{\"re\":%d,\"ok\":true}", seq);
+		// (the window manager saves it and shows it in Settings, whoever asked)
+		if (wm_connected(s)) ipc_send(s, "{\"ev\":\"keymap\",\"layout\":\"%s\",\"variant\":\"%s\",\"options\":\"%s\"}", f[0], f[1], f[2]);
+		return;
+	}
 	if (!strcmp(cmd, "power") && n >= 1) { outputs_set_power(s, atoi(w[0])); return; }
 	if (!strcmp(cmd, "capture") && n >= 3) {
 		struct view *cv = view_by_id(s, (uint32_t)atoi(w[1]));
@@ -394,9 +417,10 @@ static int on_accept(int fd, uint32_t mask, void *data) {
 
 /* ------------------------------------------------------------------ the tools socket */
 // Test and screenshot tools (tools/wlshot.js, tools/wl-test.sh) connect here instead of to the window manager's
-// socket, where a new connection would take over from LiquidDesktop. They may only ask: no command that changes
-// anything is run for them.
-static const char *const tool_commands[] = { "ping", "pointer", "hit", "idletime", "outputs", "devices", "capture", "capture-output", NULL };
+// socket, where a new connection would take over from LiquidDesktop. They may only ask, with one exception: the
+// keyboard layout (keymap), which installers and setup tools change with session/liquid-desktop-keymap (under
+// Wayland setxkbmap only reaches Xwayland). The socket is in the user's own runtime directory, like the display's.
+static const char *const tool_commands[] = { "ping", "pointer", "hit", "idletime", "outputs", "devices", "capture", "capture-output", "keymap", NULL };
 
 static void tool_gone(struct server *s, struct ipc_client *c) {
 	if (s->replying == c) s->replying = NULL;

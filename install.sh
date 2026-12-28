@@ -84,7 +84,7 @@ if [ "$ACTION" = uninstall ]; then
     run sudo rm -f /usr/local/bin/liquid-desktop /usr/local/bin/liquid-desktop-session /usr/local/bin/liquid-desktop-nested /usr/local/bin/liquid-desktop-update \
       /usr/share/wayland-sessions/liquid-desktop.desktop /usr/share/xsessions/liquid-desktop.desktop /usr/share/applications/liquid-desktop.desktop
     run sudo rm -rf /usr/share/sddm/themes/liquid-desktop /etc/sddm.conf.d/zz-liquid-desktop.conf /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal \
-      /usr/share/applications/liquid-desktop-files.desktop /usr/local/bin/liquid-desktop-open
+      /usr/share/applications/liquid-desktop-files.desktop /usr/local/bin/liquid-desktop-open /usr/local/bin/liquid-desktop-keymap
   fi
   if [ -d "$GLASS_DIR" ]; then
     say "Removing the compositor ($GLASS_DIR)…"
@@ -173,6 +173,8 @@ install_generic() {
   run sudo ln -sf "$PREFIX/session/liquid-desktop-update" /usr/local/bin/liquid-desktop-update
   run sudo ln -sf "$PREFIX/session/liquid-desktop-open" /usr/local/bin/liquid-desktop-open
   run sudo ln -sf "$PREFIX/session/liquid-desktop-greeter" /usr/local/bin/liquid-desktop-greeter
+  # changes the session's keyboard layout at once (for installers and setup tools)
+  run sudo ln -sf "$PREFIX/session/liquid-desktop-keymap" /usr/local/bin/liquid-desktop-keymap
   say "Adding LiquidDesktop to the login screen…"
   if [ -z "$DRY" ]; then
     sed "s#/usr/bin/#/usr/local/bin/#g" "$WORK/LiquidDesktop/packaging/liquid-desktop.wayland-session.desktop" > "$WORK/session.desktop"

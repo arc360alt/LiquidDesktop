@@ -138,6 +138,7 @@ app.whenReady().then(async () => {
   require('./apps/games').register();   // the Games app's library (Steam, Heroic, Lutris, installed games)
   require('./apps/journal').register();   // Journal's pages and pictures
   require('./hardware/openrgb').register();
+  require('./hardware/keyboard').register();   // Settings › Keyboard › Input Source (the keyboard layout)
   require('./session/recorder').register({ mode });
   require('./session/appthemes').register({ mode });   // before any app starts: Qt apps need QT_STYLE_OVERRIDE
   require('./hardware/printing').register();   // Printers & Scanners, the Print dialog (CUPS)

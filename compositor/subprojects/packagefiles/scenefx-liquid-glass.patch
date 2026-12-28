@@ -236,7 +236,7 @@ index 39b6226..00c5417 100644
  		}
 +		if (glass) {
 +			if (blur_options.current_buffer == pass->buffer) {
-+				fx_render_pass_read_to_buffer(pass, tex_options->base.clip,
++				fx_render_pass_read_to_buffer(pass, (pixman_region32_t *)tex_options->base.clip,   // (it only reads it)
 +						pass->fx_offscreen_buffers->glass_backdrop_buffer, pass->buffer);
 +				backdrop = pass->fx_offscreen_buffers->glass_backdrop_buffer;
 +			} else {

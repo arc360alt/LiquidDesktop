@@ -24,6 +24,7 @@ async function startSession({ preload }) {
   const xidOf = (bw) => wm.keyOf(bw);
   await require('../hardware/displays').restoreSaved().catch(() => {});
   require('../hardware/input').watchDevices().catch(() => {});
+  require('../hardware/keyboard').attach(wm);   // a layout changed by liquid-desktop-keymap is kept like your own
   // apps' own menus in the menu bar: the registrar has to be there before apps start (they look for it then)
   require('./appmenu').register({ wm, resolveIcon: require('../core/system').resolveIcon });
   require('./clipboard').register({ wm });   // Clipboard History hears about copies from the compositor

@@ -132,6 +132,7 @@ struct keyboard {
 	struct server *server;
 	struct wlr_keyboard *wlr;
 	struct wl_listener key, modifiers, destroy;
+	bool own_keymap;   // a virtual keyboard (wtype, an on-screen keyboard): keeps the keymap it brought
 };
 
 struct binding { char name[32]; uint32_t mods; xkb_keysym_t sym; };
@@ -273,6 +274,7 @@ void paste_keys(struct server *s, bool shift);
 void input_configure(struct server *s, const char *device, double speed, bool accel, bool natural, double scroll, bool left, bool middle, bool tap, bool dwt, bool touch_natural);
 void input_devices_json(struct server *s, char *buf, size_t len);
 void input_reapply_all(struct server *s);
+bool input_set_keymap(struct server *s, const char *layout, const char *variant, const char *options);
 
 /* output.c */
 void output_init(struct server *s);

@@ -113,8 +113,9 @@ build() {
   npm ci --omit=dev --no-audit --no-fund --ignore-scripts
   # unpack the cursor theme (checksummed above) into session/cursors/MacOS-Tahoe-Cursor
   LIQUID_CURSOR_ZIP="$srcdir/MacOS-Tahoe-Cursor-$_cursor.zip" sh tools/fetch-cursors.sh
-  # the session's compositor (compositor/); wlroots from the system, SceneFX built in
-  arch-meson compositor compositor/build -Dwrap_mode=nodownload
+  # the session's compositor (compositor/); wlroots from the system, SceneFX built in (the checkout prepare() linked:
+  # arch-meson already passes --wrap-mode nodownload, and meson refuses the option given twice)
+  arch-meson compositor compositor/build
   meson compile -C compositor/build
 }
 
@@ -132,7 +133,7 @@ package() {
   rm -rf "$dest/node_modules/.package-lock.json" "$dest/tools/shot.js"
   chmod 755 "$dest/session/liquid-desktop" "$dest/session/liquid-desktop-session" "$dest/session/liquid-desktop-update" \
             "$dest/session/liquid-desktop-session-inner" "$dest/tools/nested.sh" "$dest/tools/xephyr-test.sh" \
-            "$dest/session/liquid-desktop-open" "$dest/session/liquid-desktop-greeter"
+            "$dest/session/liquid-desktop-open" "$dest/session/liquid-desktop-greeter" "$dest/session/liquid-desktop-keymap"
 
   # commands
   install -dm755 "$pkgdir/usr/bin"
@@ -142,6 +143,8 @@ package() {
   ln -s "/usr/lib/$_name/session/liquid-desktop-update" "$pkgdir/usr/bin/liquid-desktop-update"
   ln -s "/usr/lib/$_name/session/liquid-desktop-open" "$pkgdir/usr/bin/liquid-desktop-open"
   ln -s "/usr/lib/$_name/session/liquid-desktop-greeter" "$pkgdir/usr/bin/liquid-desktop-greeter"
+  # changes the running session's keyboard layout (Lumen's installer, other setup tools)
+  ln -s "/usr/lib/$_name/session/liquid-desktop-keymap" "$pkgdir/usr/bin/liquid-desktop-keymap"
   # LiquidDesktop's own login screen (greetd greeter): a place for its data
   install -Dm644 packaging/liquid-desktop-greeter.tmpfiles.conf "$pkgdir/usr/lib/tmpfiles.d/liquid-desktop-greeter.conf"
 

@@ -121,6 +121,7 @@ class WindowManager extends EventEmitter {
     on('zoom', (m) => this.emit('android-zoom', m.appId, m.zoom));
     on('selection', (m) => this.emit('selection', m));
     on('appmenu', this.onAppMenu);
+    on('keymap', (m) => this.emit('keymap', m));   // the keyboard layout changed (main/hardware/keyboard.js)
     const ready = new Promise((res) => C.once('outputs', res));
     const hello = new Promise((res) => C.once('hello', res));
     C.send('hello');

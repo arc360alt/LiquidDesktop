@@ -841,6 +841,35 @@ const render = {
     ];
   },
   async keyboard() {
+    // Input Source: the keyboard layout (main/hardware/keyboard.js). In the session it changes at once, for every app.
+    const [kb, kbLayouts] = api.kbd ? await Promise.all([api.kbd.get().catch(() => null), api.kbd.layouts().catch(() => [])]) : [null, []];
+    let kbGroup = [];
+    if (kb) {
+      const known = kbLayouts.find((l) => l.id === kb.layout);
+      // (a layout xkeyboard-config's list doesn't name — several at once, "us,ru" — is still shown, as it is)
+      const list = known ? kbLayouts : [{ id: kb.layout, name: kb.layout, variants: [] }, ...kbLayouts];
+      const variants = known?.variants || [];
+      const fieldStyle = { height: '26px', minWidth: '220px', maxWidth: '260px' };
+      const apply = async (next) => {
+        try {
+          const r = await api.kbd.set({ ...kb, ...next });
+          if (r.scope === 'next-login') alertDialog({ title: 'Keyboard layout saved', message: 'LiquidDesktop is running in a window: the layout takes effect the next time you log into the LiquidDesktop session.' });
+        } catch (e) { alertDialog({ title: 'The layout couldn’t be changed', message: String(e.message || e) }); rerender(); }
+        // (done: main/hardware/keyboard.js tells every window, and this pane redraws with the new layout)
+      };
+      const layoutSel = h('select.field.square', { style: fieldStyle, onchange: (e) => apply({ layout: e.target.value, variant: '' }) },
+        ...list.map((l) => h('option', { value: l.id, selected: l.id === kb.layout }, l.name)));
+      const variantSel = h('select.field.square', { style: fieldStyle, disabled: !variants.length, onchange: (e) => apply({ variant: e.target.value }) },
+        h('option', { value: '', selected: !kb.variant }, 'Standard'),
+        ...variants.map((v) => h('option', { value: v.id, selected: v.id === kb.variant }, v.name)));
+      const opts = h('input.field.square', { value: kb.options || '', placeholder: 'None (e.g. caps:escape)', style: { width: '220px' }, spellcheck: false });
+      opts.addEventListener('change', () => apply({ options: opts.value.trim() }));
+      kbGroup = [h('div.group-title', 'Input Source'), h('div.group',
+        row('Layout', layoutSel, kb.chosen ? null : 'The system’s layout, until you choose one'),
+        row('Variant', variantSel),
+        row('Options', opts, 'XKB options, separated by commas: Caps Lock as Escape, a key to switch layouts…'),
+        row('Try it', h('input.field.square', { placeholder: 'Type here to try your keyboard', style: { width: '220px' }, spellcheck: false })))];
+    }
     // Clipboard History (main/session/clipboard.js)
     const co = api.cliph ? await api.cliph.options().catch(() => null) : null;
     const clipGroup = co ? [h('div.group-title', 'Clipboard History'), h('div.group',
@@ -858,7 +887,8 @@ const render = {
       ['Minimize', 'Alt+M'], ['Hide app', 'Alt+H'], ['Quit app', 'Alt+Q'], ['Settings', 'Alt+,'], ['Screenshot', 'Alt+Shift+3  ·  PrtSc'], ['Lock Screen', 'Ctrl+Alt+Q'],
       ['Full screen (testing window)', 'Ctrl+Shift+F'], ['Developer tools', 'Ctrl+Shift+I'],
     ];
-    return [hero('keyboard', 'Keyboard Shortcuts', 'Alt stands in for ⌘ (Super works too, when your compositor lets it through).'),
+    return [hero('keyboard', 'Keyboard', 'Your keyboard’s layout, Clipboard History and shortcuts. Alt stands in for ⌘ (Super works too, when your compositor lets it through).'),
+      ...kbGroup,
       ...clipGroup,
       h('div.group-title', 'Shortcuts'),
       h('div.group', ...sc.map(([a, k]) => row(a, h('span.kbd', k))))];
@@ -1015,6 +1045,8 @@ export function openAppSettings(pane) {
   wm.open('appsettings', { pane });
 }
 let rerender = () => redraws.forEach((f) => f());
+// the keyboard layout changed somewhere else (liquid-desktop-keymap, another Settings window): Keyboard shows it
+api.kbd?.onChanged?.(() => rerender());
 
 // Settings › General › File Dialogs: whether apps' Open / Save, Open With and "Show in Folder" reach LiquidDesktop
 async function dialogsGroup() {

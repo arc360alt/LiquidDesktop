@@ -63,6 +63,7 @@ Then log out and choose **LiquidDesktop** on your login screen. (No login screen
 | `liquid-desktop` | the desktop in a window (also in your app menu as “LiquidDesktop (Window)”) |
 | `liquid-desktop-nested` | the full session in a window, for testing |
 | `liquid-desktop-session` | what the login screen runs |
+| `liquid-desktop-keymap LAYOUT [VARIANT] [OPTIONS]` | changes the running session’s keyboard layout at once (as Settings › Keyboard does), e.g. `liquid-desktop-keymap de nodeadkeys` |
 
 Optional extras for Control Center: `networkmanager`, `wireplumber`, `brightnessctl`, `bluez-utils`, `playerctl`.
 On other distros, `session/install-session.sh` adds the session entry for a checkout in place.

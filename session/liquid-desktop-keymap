@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+# Changes the keyboard layout of the running LiquidDesktop session at once, for every keyboard (and for X11 apps,
+# through Xwayland): for installers and setup tools, where setxkbmap would only reach Xwayland. LiquidDesktop keeps
+# the choice (Settings › Keyboard shows it) and uses it at the next login too.
+#   liquid-desktop-keymap LAYOUT [VARIANT] [OPTIONS]     e.g.  liquid-desktop-keymap de nodeadkeys
+#                                                              liquid-desktop-keymap us,ru "" grp:alt_shift_toggle
+# An empty VARIANT or OPTIONS (or "-") means none. Exit status: 0 done, 1 the layout isn't valid (or bad arguments),
+# 2 no LiquidDesktop session is running.
+# It asks the compositor through its tools socket ($LIQUID_TOOL_SOCKET; compositor/ipc.c, the "keymap" command):
+# the window manager's own socket can't be used, as a new connection there would take over from LiquidDesktop.
+import glob
+import json
+import os
+import re
+import socket
+import sys
+
+NAME = re.compile(r'^[A-Za-z0-9_\-+,:.()]{0,200}$')   # what the compositor accepts
+
+
+def fail(code, msg):
+    print(f'liquid-desktop-keymap: {msg}', file=sys.stderr)
+    sys.exit(code)
+
+
+def find_socket():
+    if os.environ.get('LIQUID_TOOL_SOCKET'):
+        return os.environ['LIQUID_TOOL_SOCKET']
+    wm = os.environ.get('LIQUID_WM_SOCKET', '')
+    if wm.endswith('.sock') and os.path.exists(wm[:-5] + '.tools.sock'):
+        return wm[:-5] + '.tools.sock'
+    # (run through sudo or pkexec: the session is the calling user's)
+    dirs = [os.environ.get('XDG_RUNTIME_DIR')]
+    for var in ('SUDO_UID', 'PKEXEC_UID'):
+        if os.environ.get(var, '').isdigit():
+            dirs.insert(0, f'/run/user/{os.environ[var]}')
+    dirs.append(f'/run/user/{os.getuid()}')
+    for d in dirs:
+        if not d:
+            continue
+        found = sorted(glob.glob(os.path.join(d, 'liquid-wm.*.tools.sock')))
+        wd = os.environ.get('WAYLAND_DISPLAY')
+        if wd and os.path.join(d, f'liquid-wm.{wd}.tools.sock') in found:
+            return os.path.join(d, f'liquid-wm.{wd}.tools.sock')
+        if len(found) == 1:
+            return found[0]
+        if len(found) > 1:
+            fail(2, f'several LiquidDesktop sessions ({", ".join(found)}): set LIQUID_TOOL_SOCKET to one')
+    return None
+
+
+def main(argv):
+    usage = ('usage: liquid-desktop-keymap LAYOUT [VARIANT] [OPTIONS]\n'
+             '  changes the keyboard layout of the running LiquidDesktop session (empty or "-": none), e.g.\n'
+             '  liquid-desktop-keymap de nodeadkeys   ·   liquid-desktop-keymap us,ru - grp:alt_shift_toggle')
+    if argv[:1] in (['-h'], ['--help']):
+        print(usage)
+        sys.exit(0)
+    if not argv or len(argv) > 3:
+        print(usage, file=sys.stderr)
+        sys.exit(1)
+    fields = [(a.strip() if a.strip() != '-' else '') for a in argv] + ['', '']
+    layout, variant, options = fields[:3]
+    if not layout:
+        fail(1, 'no layout given')
+    for f in (layout, variant, options):
+        if not NAME.match(f):
+            fail(1, f'“{f}” isn’t a layout, variant or option name')
+    path = find_socket()
+    if not path:
+        fail(2, 'no LiquidDesktop session is running (no compositor socket found)')
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(5)
+        s.connect(path)
+        s.sendall(f'keymap 1 {layout} {variant or "-"} {options or "-"}\n'.encode())
+        buf = b''
+        while b'\n' not in buf:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            buf += chunk
+        s.close()
+    except (OSError, socket.timeout) as e:
+        fail(2, f'no LiquidDesktop session is answering at {path} ({e})')
+    try:
+        reply = json.loads(buf.split(b'\n', 1)[0])
+    except ValueError:
+        fail(2, 'the session didn’t answer (is its compositor older than this command?)')
+    if not reply.get('ok'):
+        shown = ' '.join(x for x in (layout, variant, options) if x)
+        fail(1, f'can’t use the layout “{shown}”: {reply.get("error", "refused")}')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

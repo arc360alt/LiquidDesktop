@@ -25,6 +25,31 @@ export XCURSOR_THEME="${XCURSOR_THEME_OVERRIDE:-${SAVED_THEME:-$DEFAULT_CURSOR}}
 export XCURSOR_SIZE="${SAVED_SIZE:-48}"
 export XCURSOR_PATH="$HERE/session/cursors:$HOME/.local/share/icons:$HOME/.icons:/usr/share/icons:/usr/share/pixmaps"
 unset ELECTRON_RUN_AS_NODE
+# The keyboard layout, which the compositor (compositor/input.c) and apps read from XKB_DEFAULT_LAYOUT / _VARIANT /
+# _OPTIONS: the one chosen in Settings › Keyboard (saved as "LAYOUT VARIANT OPTIONS", "-" for none, by
+# main/hardware/keyboard.js); otherwise what the environment already says (Lumen sets it in /etc/environment);
+# otherwise the system's layout, as `localectl set-x11-keymap` saves it.
+KB_FILE="$PROFILE_DIR/keyboard-layout"
+KB_LAYOUT=""
+[ -r "$KB_FILE" ] && read -r KB_LAYOUT KB_VARIANT KB_OPTIONS < "$KB_FILE"
+case "$KB_LAYOUT" in
+  ""|-|*[!A-Za-z0-9_,:.+\(\)-]*) KB_LAYOUT="" ;;
+  *)
+    [ "$KB_VARIANT" = - ] && KB_VARIANT=""
+    [ "$KB_OPTIONS" = - ] && KB_OPTIONS=""
+    export XKB_DEFAULT_LAYOUT="$KB_LAYOUT" XKB_DEFAULT_VARIANT="$KB_VARIANT" XKB_DEFAULT_OPTIONS="$KB_OPTIONS" ;;
+esac
+xorg_kb() {   # the value of Option "Xkb$1" in the system's keyboard settings
+  sed -n "s/^[[:space:]]*Option[[:space:]]*\"Xkb$1\"[[:space:]]*\"\([^\"]*\)\".*/\1/p" /etc/X11/xorg.conf.d/00-keyboard.conf 2>/dev/null | head -n 1
+}
+if [ -z "$KB_LAYOUT" ] && [ -z "$XKB_DEFAULT_LAYOUT" ]; then
+  KB_LAYOUT="$(xorg_kb Layout)"
+  if [ -n "$KB_LAYOUT" ]; then
+    export XKB_DEFAULT_LAYOUT="$KB_LAYOUT"
+    [ -z "$XKB_DEFAULT_VARIANT" ] && KB_VARIANT="$(xorg_kb Variant)" && [ -n "$KB_VARIANT" ] && export XKB_DEFAULT_VARIANT="$KB_VARIANT"
+    [ -z "$XKB_DEFAULT_OPTIONS" ] && KB_OPTIONS="$(xorg_kb Options)" && [ -n "$KB_OPTIONS" ] && export XKB_DEFAULT_OPTIONS="$KB_OPTIONS"
+  fi
+fi
 # A real login draws on the monitors (DRM): a display left over from another desktop must not make the compositor
 # open a window on it instead. Nested (tools/nested.sh), the compositor is a window on the desktop it runs in.
 [ "$LIQUID_NESTED_SESSION" = 1 ] || unset WAYLAND_DISPLAY DISPLAY

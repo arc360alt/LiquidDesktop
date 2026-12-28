@@ -92,11 +92,19 @@ if [ -e /proc/driver/nvidia/version ] && [ "$LIQUID_SOFTWARE_RENDERING" != 1 ]; 
   export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}" __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}"
   export LIQUID_NVIDIA=1
 fi
-# Virtual machines' GPUs draw the hardware cursor upside down: the compositor draws it itself there too
-for D in /sys/class/drm/card*/device/driver; do
-  case "$(basename "$(readlink -f "$D")" 2>/dev/null)" in
-    virtio_gpu|virtio-gpu|qxl|bochs|bochs-drm|vmwgfx) export WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"; break ;;
+# Virtual machines' GPUs draw the hardware cursor upside down: the compositor draws it itself there too. Known by the
+# driver, or by the card's PCI vendor: with virtio-vga the card's device is the PCI device, whose driver is
+# virtio-pci (virtio 0x1af4, QXL 0x1b36, QEMU's standard VGA / Bochs 0x1234, VMware 0x15ad)
+for D in /sys/class/drm/card*/device; do
+  [ -e "$D" ] || continue
+  VM=""
+  case "$(basename "$(readlink -f "$D/driver")" 2>/dev/null)" in
+    virtio_gpu|virtio-gpu|virtio-pci|qxl|bochs|bochs-drm|vmwgfx) VM=1 ;;
   esac
+  case "$(cat "$D/vendor" 2>/dev/null)" in
+    0x1af4|0x1b36|0x1234|0x15ad) VM=1 ;;
+  esac
+  if [ -n "$VM" ]; then export WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"; break; fi
 done
 
 # The compositor: built by install.sh into /usr/local/lib/liquid-desktop, by the Arch package into

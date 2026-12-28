@@ -294,14 +294,23 @@ static void hints_json(struct view *v, char *buf, size_t len) {
 
 static bool view_ssd(struct view *v) {
 	if (v->type == VIEW_XDG) {
-		// asked for (xdg-decoration) or an Android window (Android's own caption is cropped off)
-		return v->android || v->ssd;
+		// wanted (xdg-decoration / KDE server-decoration: main.c) or an Android window (its own caption is cropped off)
+		return v->android || decoration_wants_frame(v->server, v->xdg);
 	}
 #ifdef HAVE_XWAYLAND
 	return !(v->xsurface->decorations & WLR_XWAYLAND_SURFACE_DECORATIONS_NO_TITLE);
 #else
 	return false;
 #endif
+}
+
+/** An xdg window's decoration changed (main.c): framed or not, the window manager adds or takes away the frame. */
+void view_decoration_changed(struct view *v) {
+	if (v->type != VIEW_XDG) return;   // (X11 windows: x_set_decorations)
+	bool on = view_ssd(v);
+	if (on == v->ssd) return;
+	v->ssd = on;
+	if (v->announced && wm_connected(v->server)) ipc_send(v->server, "{\"ev\":\"ssd\",\"id\":%u,\"on\":%s}", v->id, on ? "true" : "false");
 }
 
 static const char *x11_type(struct view *v) {
@@ -363,6 +372,7 @@ void view_announce(struct view *v) {
 		view_ssd(v) ? "true" : "false", x11_type(v), x, y, haspos ? "true" : "false", xid, v->android ? "true" : "false",
 		fullscreen ? "true" : "false", maximized ? "true" : "false", v->mapped ? "true" : "false");
 	v->announced = true;
+	v->ssd = view_ssd(v);   // (what the window manager now knows: view_decoration_changed tells it about changes)
 	appmenu_announce(v);
 }
 

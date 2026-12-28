@@ -82,7 +82,7 @@ struct view {
 
 	bool mapped, visible, announced;
 	bool held;                        // mapped, but not shown yet (an Android window with nothing drawn, a hidden one)
-	bool ssd;                         // asked for a title bar drawn by the desktop (xdg-decoration)
+	bool ssd;                         // framed by the desktop, as the window manager was last told (view_ssd)
 	int x, y, w, h, tb;               // what the window manager set (layout coordinates); tb = title bar height
 	int cw, ch;                       // the app's actual size (its window geometry)
 	int sent_w, sent_h;               // last size asked of the app
@@ -241,6 +241,8 @@ void update_workareas(struct server *s);
 void view_init(struct server *s);
 struct view *view_by_id(struct server *s, uint32_t id);
 struct view *view_from_toplevel(struct server *s, struct wlr_xdg_toplevel *t);
+bool decoration_wants_frame(struct server *s, struct wlr_xdg_toplevel *t);   // main.c
+void view_decoration_changed(struct view *v);
 void set_workareas(struct server *s, struct wlr_box *boxes, int n);
 void view_apply_geometry(struct view *v);
 void view_set_role(struct view *v, enum view_role role);

@@ -92,6 +92,12 @@ if [ -e /proc/driver/nvidia/version ] && [ "$LIQUID_SOFTWARE_RENDERING" != 1 ]; 
   export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}" __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}"
   export LIQUID_NVIDIA=1
 fi
+# Virtual machines' GPUs draw the hardware cursor upside down: the compositor draws it itself there too
+for D in /sys/class/drm/card*/device/driver; do
+  case "$(basename "$(readlink -f "$D")" 2>/dev/null)" in
+    virtio_gpu|virtio-gpu|qxl|bochs|bochs-drm|vmwgfx) export WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"; break ;;
+  esac
+done
 
 # The compositor: built by install.sh into /usr/local/lib/liquid-desktop, by the Arch package into
 # /usr/lib/liquid-desktop, by tools/build-compositor.sh into the checkout (compositor/build). LIQUID_COMPOSITOR picks

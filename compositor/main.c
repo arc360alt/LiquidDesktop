@@ -159,34 +159,110 @@ struct wlr_surface *layer_surface_at(struct server *s, double lx, double ly, dou
 	return NULL;
 }
 
-/* ------------------------------------------------------------------ decorations: LiquidDesktop draws the title bar */
-// Apps that can leave their title bar to the compositor (Qt/KDE, foot, Firefox, Chromium…) are asked to: the
-// window manager puts LiquidDesktop's own title bar on them. GTK apps draw their own, and are left alone.
-struct decoration { struct wlr_xdg_toplevel_decoration_v1 *wlr; struct wl_listener request_mode, commit, destroy; };
-static void deco_apply(struct decoration *d) {
-	if (d->wlr->toplevel->base->initialized) wlr_xdg_toplevel_decoration_v1_set_mode(d->wlr, WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+/* ------------------------------------------------------------------ decorations: who draws the title bar */
+// Apps that can leave their title bar to the compositor (Qt/KDE, foot, Firefox…: they ask for it, or don't mind) get
+// LiquidDesktop's own: the window manager frames them. Apps that ask to draw their own are left to: Electron's and
+// Chromium's frameless windows (Discord, VS Code, Obsidian, Chromium without "Use system title bar"), GTK's
+// headerbars, and every app that says nothing about it. Apps may change their minds (Chromium's setting, or dropping
+// the decoration object): the window manager is told ("ssd") and adds or takes away the frame.
+// Two protocols say it: xdg-decoration and KDE's older server-decoration (whose default is a title bar from us).
+// X11 apps say it with Motif hints instead (view.c).
+struct decoration {
+	struct wl_list link;
+	struct server *server;
+	struct wlr_xdg_toplevel_decoration_v1 *wlr;
+	struct wl_listener request_mode, commit, destroy;
+};
+struct kde_decoration {
+	struct wl_list link;
+	struct server *server;
+	struct wlr_server_decoration *wlr;
+	struct wl_listener mode, destroy;
+};
+static struct wl_list decorations, kde_decorations;
+static struct wl_listener new_kde_decoration_l;
+static struct server *kde_server;   // (the KDE manager's listener is ours, not the server's)
+
+/** Does this window want LiquidDesktop's title bar? Asked whenever it matters, so it can't be out of date. */
+bool decoration_wants_frame(struct server *s, struct wlr_xdg_toplevel *t) {
+	(void)s;
+	if (!t || !decorations.next) return false;
+	struct decoration *d;
+	// (no preference: ours, as before; only a window that asks to draw its own is left alone)
+	wl_list_for_each(d, &decorations, link) if (d->wlr->toplevel == t) return d->wlr->requested_mode != WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
+	struct kde_decoration *k;
+	wl_list_for_each(k, &kde_decorations, link) if (k->wlr->surface == t->base->surface) return k->wlr->mode == WLR_SERVER_DECORATION_MANAGER_MODE_SERVER;
+	return false;
 }
-static void deco_request_mode(struct wl_listener *l, void *data) { struct decoration *d = wl_container_of(l, d, request_mode); deco_apply(d); }
+
+static struct view *view_of_surface(struct server *s, struct wlr_surface *surface) {
+	struct view *v;
+	wl_list_for_each(v, &s->views, link) if (v->type == VIEW_XDG && v->xdg && v->xdg->base->surface == surface) return v;
+	return NULL;
+}
+
+// the answer the app gets: what it asked for (no preference: a title bar from us)
+static void deco_apply(struct decoration *d) {
+	if (!d->wlr->toplevel->base->initialized) return;
+	wlr_xdg_toplevel_decoration_v1_set_mode(d->wlr, d->wlr->requested_mode == WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE
+		? WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE : WLR_XDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+}
+static void deco_request_mode(struct wl_listener *l, void *data) {
+	struct decoration *d = wl_container_of(l, d, request_mode);
+	deco_apply(d);
+	struct view *v = view_from_toplevel(d->server, d->wlr->toplevel);
+	if (v) view_decoration_changed(v);
+}
 static void deco_commit(struct wl_listener *l, void *data) {
 	struct decoration *d = wl_container_of(l, d, commit);
 	if (d->wlr->toplevel->base->initial_commit) deco_apply(d);
 }
 static void deco_destroy(struct wl_listener *l, void *data) {
 	struct decoration *d = wl_container_of(l, d, destroy);
+	struct view *v = view_from_toplevel(d->server, d->wlr->toplevel);
 	wl_list_remove(&d->request_mode.link); wl_list_remove(&d->commit.link); wl_list_remove(&d->destroy.link);
+	wl_list_remove(&d->link);
 	free(d);
+	// it draws its own again (an unmapped window is going away with it: nothing to redo)
+	if (v && v->mapped) view_decoration_changed(v);
 }
 static void new_decoration(struct wl_listener *l, void *data) {
+	struct server *srv = wl_container_of(l, srv, new_decoration);
 	struct wlr_xdg_toplevel_decoration_v1 *wd = data;
 	struct decoration *d = calloc(1, sizeof *d);
-	d->wlr = wd;
+	d->server = srv; d->wlr = wd;
+	wl_list_insert(&decorations, &d->link);
 	d->request_mode.notify = deco_request_mode; wl_signal_add(&wd->events.request_mode, &d->request_mode);
 	d->commit.notify = deco_commit; wl_signal_add(&wd->toplevel->base->surface->events.commit, &d->commit);
 	d->destroy.notify = deco_destroy; wl_signal_add(&wd->events.destroy, &d->destroy);
-	struct server *srv = wl_container_of(l, srv, new_decoration);
-	struct view *v = view_from_toplevel(srv, wd->toplevel);
-	if (v) v->ssd = true;
 	deco_apply(d);
+	// (no window yet: it asks decoration_wants_frame when it's made and announced)
+	struct view *v = view_from_toplevel(srv, wd->toplevel);
+	if (v) view_decoration_changed(v);
+}
+
+static void kde_deco_mode(struct wl_listener *l, void *data) {
+	struct kde_decoration *k = wl_container_of(l, k, mode);
+	struct view *v = view_of_surface(k->server, k->wlr->surface);
+	if (v) view_decoration_changed(v);
+}
+static void kde_deco_destroy(struct wl_listener *l, void *data) {
+	struct kde_decoration *k = wl_container_of(l, k, destroy);
+	struct view *v = view_of_surface(k->server, k->wlr->surface);
+	wl_list_remove(&k->mode.link); wl_list_remove(&k->destroy.link); wl_list_remove(&k->link);
+	free(k);
+	if (v && v->mapped) view_decoration_changed(v);
+}
+static void new_kde_decoration(struct wl_listener *l, void *data) {
+	struct wlr_server_decoration *wd = data;
+	struct kde_decoration *k = calloc(1, sizeof *k);
+	k->server = kde_server;
+	k->wlr = wd;
+	wl_list_insert(&kde_decorations, &k->link);
+	k->mode.notify = kde_deco_mode; wl_signal_add(&wd->events.mode, &k->mode);
+	k->destroy.notify = kde_deco_destroy; wl_signal_add(&wd->events.destroy, &k->destroy);
+	struct view *v = view_of_surface(k->server, wd->surface);
+	if (v) view_decoration_changed(v);
 }
 
 /* ------------------------------------------------------------------ activation (an app asking to be brought forward) */
@@ -340,8 +416,12 @@ int main(int argc, char **argv) {
 	struct wlr_xdg_activation_v1 *act = wlr_xdg_activation_v1_create(s->display);
 	s->request_activate.notify = request_activate;
 	wl_signal_add(&act->events.request_activate, &s->request_activate);
+	wl_list_init(&decorations); wl_list_init(&kde_decorations);
 	struct wlr_server_decoration_manager *sdm = wlr_server_decoration_manager_create(s->display);
 	wlr_server_decoration_manager_set_default_mode(sdm, WLR_SERVER_DECORATION_MANAGER_MODE_SERVER);
+	kde_server = s;
+	new_kde_decoration_l.notify = new_kde_decoration;
+	wl_signal_add(&sdm->events.new_decoration, &new_kde_decoration_l);
 	struct wlr_xdg_decoration_manager_v1 *xdm = wlr_xdg_decoration_manager_v1_create(s->display);
 	s->new_decoration.notify = new_decoration;
 	wl_signal_add(&xdm->events.new_toplevel_decoration, &s->new_decoration);

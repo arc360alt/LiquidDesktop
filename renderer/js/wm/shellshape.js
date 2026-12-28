@@ -1,9 +1,9 @@
 // Session mode, shell layer: this page covers the whole screen, transparently.
 // It tells the window manager two things whenever they change:
 //   • which rectangles take clicks (everything else passes through to the apps below)
-//   • where its glass surfaces are, so the WM can put a blur window (blurred by picom) behind each one
+//   • where its glass surfaces are, so the compositor can blur what's behind each one
 import { $, $$, bus } from '../core/util.js';
-import { session as S } from '../core/layer.js';
+import { session as S, wmScale } from '../core/layer.js';
 import { store, dockReserve } from '../core/store.js';
 import { closeMenu } from '../shell/menus.js';
 import { dockHidden, revealDock } from '../shell/dock.js';
@@ -44,7 +44,7 @@ function glassSelectors() {
 }
 let glassSel = GLASS.join(', ');
 const RIMLESS = '#menubar, #mission, #launchpad, .snap-preview, #lock, #boot';
-const RADII = [0, 6, 10, 14, 18, 22, 26, 30, 36, 44, 56, 72];   // must match the rules in session/picom.conf
+const RADII = [0, 6, 10, 14, 18, 22, 26, 30, 36, 44, 56, 72];   // (corner radii, rounded to a few sizes so small changes don't resend the glass)
 
 const visible = (el) => {
   if (!el.isConnected || el.closest('[hidden]')) return null;
@@ -61,7 +61,7 @@ const visible = (el) => {
 // open, the Apps panel shrinking away) has no blur behind it until it's done. Following it frame by frame moved
 // compositor windows every frame (~15 for Control Center): it stuttered, the blur trailed behind the glass, and its
 // edges showed as outlines around the moving panel. Once the glass has landed its blur fades in, quickly
-// (BLUR_IN; LiquidDesktop's picom build fades the blur with its window's opacity, main/session/wm.js).
+// (BLUR_IN; the compositor fades the blur with the opacity it's given, main/session/wm.js).
 // Only animations count (CSS ones, and ones started from script), not transitions — the Dock sliding in, or growing under the pointer, keeps its blur —
 // and not ones that never end (a jiggle, a pulse).
 // It doesn't wait for the very end: the springs (base.css) have done ~95% of their movement 40% of the way through
@@ -83,24 +83,26 @@ function moving() {
 
 let lastKey = '', lastKb = null, lastWork = '', lastEdges = '', lastWinGlass = null;
 function measure() {
-  const dpr = devicePixelRatio || 1;
+  const dpr = wmScale();   // (the compositor's units: see core/layer.js)
   const px = (b) => [Math.floor(b.left * dpr), Math.floor(b.top * dpr), Math.ceil(b.width * dpr), Math.ceil(b.height * dpr)];
   const input = [];
   for (const sel of INTERACTIVE) for (const el of $$(sel)) { const v = visible(el); if (v) input.push(px(v.b)); }
   const blur = [];
   const rims = [];   // the same glass, for its refracting edge (glassrim.js): unclipped, with its own shape
-  // no GPU: picom can't blur (xrender), so no blur windows; glass is drawn solid instead (base.css)
+  // no GPU: the compositor doesn't blur (it runs with --no-blur), so no blur regions; glass is drawn solid instead (base.css)
   const all = window.sys?.softwareRendering ? new Set() : new Set($$(glassSel));
-  // Liquid Glass refraction (Settings → Appearance), done by the compositor: LiquidDesktop's picom build bends the
-  // backdrop through the edge of every blur window marked glass (tools/build-picom.sh)
+  // Liquid Glass refraction (Settings → Appearance): the edge of the glass bends what's behind it. The compositor does
+  // it in its blur (each rectangle's last field; compositor/subprojects/packagefiles/scenefx-liquid-glass.patch);
+  // glassrim.js is the older JS imitation, only with LIQUID_JS_GLASSRIM=1
   const refract = !!store.get('refraction') && !store.get('reduceTransparency');
   const anim = all.size ? moving() : new Set();
   const now = performance.now();
   let fading = false;
   for (const el of all) {
     {
-      // (something closing — Control Center, the Apps panel… — lets go of its blur at once)
-      if (el.closest('#lock, #boot, .closing')) { shownAt.delete(el); continue; }
+      // (something closing — Control Center, the Apps panel… — lets go of its blur at once; the lock screen and the
+      // screenshot overlay draw a picture of their own under their glass, which blurs that in the page: base.css)
+      if (el.closest('#lock, #boot, #shot-layer, .closing')) { shownAt.delete(el); continue; }
       let busy = false;
       if (anim.size) for (let p = el; p && p !== document.body && !busy; p = p.parentElement) busy = anim.has(p);
       if (busy) { shownAt.delete(el); fading = true; continue; }
@@ -199,7 +201,7 @@ export function initShellShape(opts = {}) {
     let el = $('.snap-preview');
     if (!r) { el?.remove(); return; }
     if (!el) { el = document.createElement('div'); el.className = 'snap-preview'; el.style.position = 'fixed'; document.body.append(el); }
-    const k = devicePixelRatio || 1;   // the window manager's rectangles are in screen pixels
+    const k = wmScale();   // the window manager's rectangles are in its layout coordinates
     Object.assign(el.style, { left: r[0] / k + 'px', top: r[1] / k + 'px', width: r[2] / k + 'px', height: r[3] / k + 'px', zIndex: 7000 });
   });
   bus.on('lock', (on) => S.send('shell:locked', on));

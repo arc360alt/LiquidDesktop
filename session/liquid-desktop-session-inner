@@ -1,31 +1,34 @@
 #!/bin/sh
-# Starts the Electron part of the session. Uses, in order: $LIQUID_ELECTRON, the Electron bundled in a
+# Starts the Electron part of the session, inside LiquidDesktop's compositor (which runs this with WAYLAND_DISPLAY,
+# DISPLAY for Xwayland and LIQUID_WM_SOCKET set). Uses, in order: $LIQUID_ELECTRON, the Electron bundled in a
 # development checkout (node_modules), then the system's electron43 / electron.
 HERE="$1"
-# a private bus (started by dbus-run-session, or the nested test session) also needs our display for the
-# services it starts, such as the desktop portal used by Flatpak apps
-command -v dbus-update-activation-environment >/dev/null && dbus-update-activation-environment \
-  DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE XCURSOR_PATH GDK_BACKEND QT_QPA_PLATFORM >/dev/null 2>&1
+# the session's bus (and systemd, for services it starts: the desktop portals Flatpak apps and screen sharing use)
+# needs our displays: the portals' windows and screen capture go through the compositor
+VARS="WAYLAND_DISPLAY DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE XCURSOR_PATH GDK_BACKEND QT_QPA_PLATFORM"
+if command -v dbus-update-activation-environment >/dev/null; then
+  # shellcheck disable=SC2086
+  if [ -z "$LIQUID_NESTED_SESSION" ]; then dbus-update-activation-environment --systemd $VARS >/dev/null 2>&1
+  else dbus-update-activation-environment $VARS >/dev/null 2>&1; fi
+fi
 ELECTRON=""
 for E in "$LIQUID_ELECTRON" "$HERE/node_modules/electron/dist/electron" "$(command -v electron43)" "$(command -v electron)"; do
   [ -n "$E" ] && [ -x "$E" ] && { ELECTRON="$E"; break; }
 done
 [ -n "$ELECTRON" ] || { echo "liquid-desktop: Electron not found (install electron43)" >&2; exit 1; }
 
-# LiquidDesktop is the window manager and the whole interface: when it crashed (the GPU driver taking it down
-# during a display change, say) the session used to end on the spot. It's started again instead — a few times,
-# not forever. Apps keep running: X hands their windows back and the new window manager takes them in again.
-# Not restarted: a normal quit / log out (0), "another window manager is running" (3), a session that is being
-# ended (killed by SIGHUP/SIGINT/SIGTERM), or an X server that is gone.
+# LiquidDesktop is the window manager and the whole interface: when it crashes it's started again — a few times,
+# not forever. Apps keep running: the compositor keeps their windows and tells the new window manager about them.
+# Not restarted: a normal quit / log out (0), a session that is being ended (killed by SIGHUP/SIGINT/SIGTERM), or a
+# compositor that is gone.
 LOG="${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/crashes.log"
-XSOCK="/tmp/.X11-unix/X$(printf '%s' "${DISPLAY#*:}" | cut -d. -f1)"
 CRASHES=0
 while :; do
   T0=$(date +%s)
   "$ELECTRON" "$HERE" --session
   CODE=$?
   case "$CODE" in 0|3|129|130|143) exit "$CODE" ;; esac
-  [ -S "$XSOCK" ] || exit "$CODE"
+  [ -n "$LIQUID_WM_SOCKET" ] && [ -S "$LIQUID_WM_SOCKET" ] || exit "$CODE"
   [ $(( $(date +%s) - T0 )) -gt 120 ] && CRASHES=0
   CRASHES=$((CRASHES + 1))
   MSG="$(date -u +%Y-%m-%dT%H:%M:%SZ) [session] LiquidDesktop exited unexpectedly (code $CODE)"

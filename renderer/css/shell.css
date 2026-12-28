@@ -245,7 +245,7 @@
 /* ---------------------------------------------------------------- widgets */
 .widget { border-radius: 24px; color: var(--on-glass); overflow: hidden; position: relative; }
 /* Widgets are Control Center's glass: the same tint (--glass-a), as strong a blur as the compositor gives Control
-   Center (picom's dual_kawase at strength 7), its shadow and rim, and no milky sheen on top. On the desktop they blur
+   Center (the compositor's dual Kawase blur), its shadow and rim, and no milky sheen on top. On the desktop they blur
    the wallpaper in the page itself (desktop.js adds the edge refraction); in Notification Center the compositor does. */
 .widget.glass {
   --widget-blur: 40px;

@@ -15,12 +15,13 @@ npm start            # the desktop inside a normal window, for testing
 |---|---|
 | `npm start` | Windowed test mode. Power actions only quit or restart LiquidDesktop, never your computer. |
 | `npm run dev` | Same, with DevTools open. |
-| `npm run nested` | The real **desktop session** (window manager, compositor, native Linux apps) in a window. Uses rootful Xwayland on Wayland (GPU-accelerated), Xephyr otherwise (software, slow). |
-| `npm run nested:dual` | The nested session with **two monitors**, to try multi-monitor support (one window that LiquidDesktop treats as two monitors side by side). Sizes and layout: `npm run nested:dual -- 1440x900 1024x768 below`. While it runs, `tools/nested-dual.sh unplug`, `plug` or `swap` (the main monitor) in another terminal. |
-| `npm run nested:x11` | The desktop session in a window **on X11** (also from inside LiquidDesktop itself), using Xephyr — it offers to install it. Inside LiquidDesktop it uses a separate test profile, so your settings aren't touched. `-- --dual` for two monitors, `-- --fresh` for a first-login test profile, `-- --my-profile` for your own settings. Ctrl+Shift gives the window the whole keyboard. |
+| `npm run nested` | The real **desktop session** (its Wayland compositor, the window manager, native Linux apps) in a window, on any desktop: Wayland or X11, including inside LiquidDesktop itself, on your GPU. Inside LiquidDesktop it uses a separate test profile, so your settings aren't touched. `-- 1280x800` for another size, `-- --dual` for two monitors, `-- --fresh` for a first-login test profile, `-- --my-profile` for your own settings, `-- --soft` for software rendering. |
+| `npm run nested:dual` | The nested session with **two monitors** (each its own window), to try multi-monitor support: `npm run nested:dual -- 1440x900 1024x768`. Close the second window to unplug it. |
+| `npm run test:wayland` | Starts the whole session **headless** (no screen needed: over SSH, in CI), takes screenshots into `wl-test/` and checks the log for errors. `-- --app xterm` starts Linux apps, `-- --open settings` built-in ones; `tools/wl-test.sh --help` for the rest. |
+| `npm run build:compositor` | Builds the session's compositor ([compositor/](compositor/)) for running from this folder. |
 | `npm run local-install` | Installs **this folder as it is now** (uncommitted changes included) as your real LiquidDesktop, instead of the version on GitHub — on Arch it builds the `liquid-desktop-git` package from it. Takes install.sh options (`-- --minimal`, `-- --dry-run`). |
 | `npm run web` | Browser preview at http://localhost:5173 (files, terminal and hardware are mocked). |
-| `npm run install-session` | Adds “LiquidDesktop” to your login screen (X11). |
+| `npm run install-session` | Adds “LiquidDesktop” to your login screen (a Wayland session). |
 | `npm run shots` | Renders the desktop offscreen and saves screenshots to `shots/`. |
 | `npm run shots:site` | Takes the website's screenshots (desktop, apps, Control Center, Launchpad, Spotlight, Settings, Mission Control) from a fresh profile, past the Setup Assistant, into `shots/` — or `SHOTS_DIR=../Lumen-Website/public/shots npm run shots:site` to put them straight into the website. |
 
@@ -42,7 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/instal
 | Fedora | `dnf`, then `/opt/liquid-desktop` |
 | openSUSE | `zypper`, then `/opt/liquid-desktop` |
 
-On every distro it also builds the **Liquid Glass compositor** (picom v13 with [tools/picom/liquid-glass.patch](tools/picom/liquid-glass.patch)) into `/usr/local/lib/liquid-desktop/picom`, installing what that build needs. If the build fails, LiquidDesktop still runs with your distro's picom (plain blur), and the next update tries again. Updates (`liquid-desktop-update`, or Settings) rebuild it only when the patch changed, so existing installs get the glass by updating.
+LiquidDesktop is a **Wayland session** with its own compositor ([compositor/](compositor/), wlroots + SceneFX). The Arch package builds it; on other distros the installer builds it into `/usr/local/lib/liquid-desktop/liquid-compositor`, installing what that build needs, and fetches and builds wlroots 0.20 and SceneFX 0.5 into it when the distro doesn't have them. Updates (`liquid-desktop-update`, or Settings) rebuild it only when its source changed.
 
 Run it as your normal user (it asks for sudo). Options go after `sh -s --`:
 
@@ -50,13 +51,12 @@ Run it as your normal user (it asks for sudo). Options go after `sh -s --`:
 curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --uninstall   # remove it
 curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --minimal     # skip Control Center helpers
 curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --dry-run     # just show what it would do
-curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --no-glass    # keep the distro's picom
 ```
 
 Running the same one-liner again updates LiquidDesktop. On Arch you can also build by hand:
 `git clone https://github.com/arc360alt/LiquidDesktop && cd LiquidDesktop && yay -Bi packaging/arch`.
 
-Then log out and choose **LiquidDesktop** on your login screen. (No login screen yet? `sudo pacman -S sddm && sudo systemctl enable sddm`, or run it with `startx` — the installer prints both.) It also installs:
+Then log out and choose **LiquidDesktop** on your login screen. (No login screen yet? `sudo pacman -S sddm && sudo systemctl enable sddm`, or log in on a text console and run `liquid-desktop-session` — the installer prints both.) It also installs:
 
 | Command | |
 |---|---|
@@ -175,8 +175,8 @@ main/                  Electron main process (Node)
   preload/             the bridges each kind of page gets (preload.js exposes the system as window.sys)
   helpers/             programs started as their own process: the Terminal's PTY bridge, the AirPods bridge,
                        Files' admin helper, Time Machine's copier
-  session/             the X11 desktop: window manager (wm.js), session, compositor glass, idle/lock, tray,
-                       notifications, polkit, file dialogs, global menus, clipboard history, screen recording
+  session/             the desktop session: window manager (wm.js), the compositor connection, session, glass,
+                       idle/lock, tray, notifications, polkit, file dialogs, global menus, clipboard, recording
   login/               login screen (greetd greeter, SDDM theme), fingerprint unlock
   hardware/            sound devices, battery & power, displays, input, sensors, drives, RGB, printers
   connectivity/        Bluetooth, AirPods, phone (KDE Connect), Phone Mirroring, VPN, Home Assistant
@@ -196,9 +196,10 @@ renderer/              the web UI (one app, loaded as several layers: see render
     addons/            addon host and the addons' menu bar items & widgets
     wallpaper/         procedural and animated ASCII wallpapers
     apps/              one file per built-in app (apps/index.js lists them); settings/ is Settings and its panes
-session/               X11 session launcher, display-manager entry, compositor config, cursors
+compositor/            liquid-compositor: the session's Wayland compositor (C, wlroots + SceneFX), runs Xwayland
+session/               Wayland session launcher, display-manager entry, cursors
 packaging/             Arch package, login screen themes, desktop entries, portal
-tools/                 screenshot harness, browser preview server, nested test sessions, picom build
+tools/                 screenshot harnesses, browser preview server, nested and headless test sessions
 ```
 
 Built-in apps call `registerApp({ id, name, size, open(win, args), menus })`. Anything an app needs from the
@@ -206,26 +207,39 @@ system goes through `api` in `renderer/js/core/sys.js`.
 
 ## Running as your real desktop
 
-`npm run install-session` adds “LiquidDesktop” to your login screen (X11); try it first with `npm run nested`.
+`npm run install-session` adds “LiquidDesktop” to your login screen (a Wayland session); try it first with
+`npm run nested`.
 
-In a session, the web UI is still the whole interface. Electron's main process adds a small X11 window
-manager written in JavaScript ([main/session/wm.js](main/session/wm.js)) that turns the web UI into a real desktop:
+In a session, the web UI is still the whole interface. The screen is drawn by LiquidDesktop's own Wayland
+compositor ([compositor/](compositor/), C on wlroots and SceneFX), which does the mechanics: drawing, input,
+monitors, Xwayland for X11 apps. Every decision stays in JavaScript: a window manager in Electron's main process
+([main/session/wm.js](main/session/wm.js)) tells it over a socket where each window goes, and turns the web UI
+into a real desktop:
 
 - **Layers.** The same web app is loaded as a *desktop* layer (wallpaper, widgets, icons) at the bottom and
   a transparent *shell* layer (menu bar, Dock, popovers) on top. Only the shell's interactive parts take
   clicks; everything else passes through.
-- **Every Linux app gets the macOS chrome.** Normal app windows are reparented into a frame whose title
-  bar (traffic lights, title, tiling menu) is drawn by [renderer/frame.html](renderer/frame.html). Apps
-  that draw their own title bar (GTK header bars) are left unframed.
+- **Every Linux app gets the macOS chrome.** Apps that ask for server-side decorations (most X11 apps, Qt,
+  many Wayland apps) get a title bar (traffic lights, title, tiling menu) drawn by
+  [renderer/frame.html](renderer/frame.html), which the compositor attaches on top of them. Apps that draw
+  their own title bar (GTK header bars) are left as they are.
 - **Built-in apps are real windows** (`?layer=app`), stacked, focused and tiled like any other.
-- **Blur.** [picom](session/picom.conf) is the compositor. The WM places an invisible, click-through
-  window behind each glass surface; picom blurs what's behind those, with matching rounded corners.
-  This is a real blur of other apps' windows, done on the GPU. picom also draws window shadows and rounded corners.
+- **Blur.** The shell reports its glass surfaces to the window manager, and the compositor blurs what's behind
+  each (SceneFX), with matching rounded corners: a real blur of other apps' windows, on the GPU. It also draws
+  window shadows and rounded corners. With Settings › Appearance › Glass refraction on, the edge of the glass
+  bends what's behind it like a lens (a shader added to SceneFX:
+  [compositor/subprojects/packagefiles](compositor/subprojects/packagefiles); `LIQUID_GLASS_REFRACTION=0.5`
+  makes it weaker, `2` stronger).
+- **Global menus.** An app's own menus (File, Edit, View…) appear in the menu bar: X11 apps through the AppMenu
+  registrar, native Wayland apps through the compositor (KDE's appmenu protocol for Qt/KDE apps, gtk_shell1 for
+  GTK apps, which then hide their in-window menu bar). Settings › Menu Bar turns it off.
+- **Android apps** (Waydroid) connect straight to the compositor, which shows each as a window of its own.
 - **Window management:** click-to-focus, drag/resize (title bar, edges, or Alt+drag anywhere),
   edge tiling with a preview, maximize/full screen, minimize to the Dock, Spaces, Mission Control with live
-  thumbnails, Alt+Tab, and global shortcuts. Standard EWMH/ICCCM hints are supported, so ordinary apps behave.
+  thumbnails, Alt+Tab, and global shortcuts. xdg-shell, layer-shell and (through Xwayland) EWMH/ICCCM are
+  supported, so ordinary apps behave.
 
 Known limits (0.2):
-- It's an X11 session. On Wayland, use `npm run nested` or the testing window.
+- Mirroring displays isn't supported in the session yet (a mirrored layout is extended instead).
 - Notifications from Linux apps (D-Bus `org.freedesktop.Notifications`) are not shown yet.
 - Edit-menu commands in the menu bar reach built-in apps only; native apps use their own menus/shortcuts.

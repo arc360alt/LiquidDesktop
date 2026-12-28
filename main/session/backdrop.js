@@ -1,15 +1,16 @@
 // Liquid Glass in a session: what's behind each glass surface of the shell (the Dock, Control Center, menus…).
 //
-// The shell is a see-through window over everything else, and picom blurs what's under its glass. Refraction needs
-// more than picom can give: its custom shaders only ever see the window they draw, never what's behind it. So the
+// The shell is a see-through window over everything else, and the compositor blurs what's under its glass.
+// Refraction needs more than that blur gives: the bend at the glass's edge pulls in what's beside it. So the
 // pixels behind each glass surface are put together here — the desktop, then every window on it, bottom to top —
 // and handed to the shell, which bends them through the glass's edge itself (renderer/js/wm/glassrim.js). The middle
-// of the glass stays picom's live blur; only the refracting rim uses these pictures, so they don't have to be live:
+// of the glass stays the compositor's live blur; only the refracting rim uses these pictures, so they don't have to be live:
 // they're taken again whenever a window moves or a glass surface appears, and once a second while there's glass —
 // and only sent on when they changed.
 //
-// Everything is in screen pixels. The pictures are BGRA, premultiplied (what Chromium and the X server give).
-const { screen } = require('electron');
+// The pictures are in the shell's own pixels (its monitor's scale times the compositor's layout coordinates, which
+// is what renderer/js/wm/glassrim.js draws in), BGRA, premultiplied (what Chromium and the compositor give).
+const { nativeImage } = require('electron');
 
 const MARGIN = 56;       // around each glass surface: the refraction bends in what's just outside it, and the shell blurs
 const IDLE_MS = 1000;    // how often while there's glass on screen (window contents change without telling us)
@@ -20,7 +21,9 @@ function createBackdrop({ wm, shells, desktops, appWindows }) {
   const last = new Map();   // shell webContents id → Map(area key → the picture sent last)
   let timer = null, busy = false, again = false;
 
-  const scale = () => screen.getPrimaryDisplay().scaleFactor || 1;
+  let k = 1;                // pixels per layout point of the shell being served (its monitor's scale)
+  const scale = () => k;
+  let pics = new Map();     // window id → its picture from the compositor, for one tick
   const inter = (a, b) => {
     const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y), r = Math.min(a.x + a.w, b.x + b.w), btm = Math.min(a.y + a.h, b.y + b.h);
     return r > x && btm > y ? { x, y, w: r - x, h: btm - y } : null;
@@ -40,16 +43,20 @@ function createBackdrop({ wm, shells, desktops, appWindows }) {
     return fit.toBitmap();
   }
 
-  // a native window's pixels, straight from the X server (its frame: title bar and contents)
-  function grabX(w, part) {
-    return withTimeout(new Promise((res) => {
-      wm.X.GetImage(2, w.frame, part.x - w.x, part.y - w.y, part.w, part.h, 0xffffffff, (err, im) => {
-        if (err || !im || im.data.length < part.w * part.h * 4) return res(null);
-        const d = im.data.subarray(0, part.w * part.h * 4);
-        if (im.depth !== 32) for (let i = 3; i < d.length; i += 4) d[i] = 255;   // no alpha channel: opaque
-        res(d);
-      });
-    }));
+  // a native window's pixels, drawn by the compositor (title bar and contents), cut to part of the screen
+  async function grabX(w, part) {
+    if (!pics.has(w.id)) pics.set(w.id, withTimeout(wm.capture(w)));
+    const pic = await pics.get(w.id);
+    if (!pic || !w.w) return null;
+    // (the picture is at the window's own buffer scale: cut the part out, then bring it to the shell's pixels)
+    const f = pic.w / (w.w * k);
+    const ox = Math.round((part.x - w.x * k) * f), oy = Math.round((part.y - w.y * k) * f);
+    const pw = Math.max(1, Math.round(part.w * f)), ph = Math.max(1, Math.round(part.h * f));
+    if (ox < 0 || oy < 0 || ox + pw > pic.w || oy + ph > pic.h) return null;
+    const out = Buffer.alloc(pw * ph * 4);
+    for (let y = 0; y < ph; y++) pic.data.copy(out, y * pw * 4, ((oy + y) * pic.w + ox) * 4, ((oy + y) * pic.w + ox + pw) * 4);
+    if (pw === part.w && ph === part.h) return out;
+    return nativeImage.createFromBitmap(out, { width: pw, height: ph }).resize({ width: part.w, height: part.h }).toBitmap();
   }
 
   // src over dst, premultiplied
@@ -75,12 +82,12 @@ function createBackdrop({ wm, shells, desktops, appWindows }) {
     const layers = [];
     for (const bw of desktops()) {
       if (!bw || bw.isDestroyed() || !bw.isVisible()) continue;
-      const b = bw.getBounds();
-      layers.push({ bw, rect: { x: Math.round(b.x * k), y: Math.round(b.y * k), w: Math.round(b.width * k), h: Math.round(b.height * k) } });
+      const b = wm.ours.get(wm.keyOf(bw))?.rect || wm.prim();
+      layers.push({ bw, rect: { x: Math.round(b.x * k), y: Math.round(b.y * k), w: Math.round(b.w * k), h: Math.round(b.h * k) } });
     }
     for (const w of wm.stack) {
       if (w.minimized || w.hidden || w.space !== wm.space || !w.w || !w.h) continue;
-      const rect = { x: w.x, y: w.y, w: w.w, h: w.h };
+      const rect = { x: Math.round(w.x * k), y: Math.round(w.y * k), w: Math.round(w.w * k), h: Math.round(w.h * k) };
       layers.push(w.kind === 'app' && appWindows.get(w.id) ? { bw: appWindows.get(w.id), rect } : { x11: w, rect });
     }
     // all grabbed at once, then laid down in order
@@ -98,9 +105,11 @@ function createBackdrop({ wm, shells, desktops, appWindows }) {
   function areasFor(xid) {
     const s = wm.shells?.get(xid);
     if (!s || !s.blurLocal?.length) return [];
-    let boxes = s.blurLocal.map((g) => {
-      const x = Math.max(0, g.x - MARGIN), y = Math.max(0, g.y - MARGIN);
-      return { x, y, w: Math.min(s.w, g.x + g.w + MARGIN) - x, h: Math.min(s.h, g.y + g.h + MARGIN) - y };
+    // (the glass is reported in layout points; the pictures are in the shell's pixels)
+    const sw = s.w * k, sh = s.h * k, M = MARGIN * k;
+    let boxes = s.blurLocal.map((q) => ({ x: q.x * k, y: q.y * k, w: q.w * k, h: q.h * k })).map((g) => {
+      const x = Math.max(0, Math.floor(g.x - M)), y = Math.max(0, Math.floor(g.y - M));
+      return { x, y, w: Math.min(sw, Math.ceil(g.x + g.w + M)) - x, h: Math.min(sh, Math.ceil(g.y + g.h + M)) - y };
     }).filter((b) => b.w > 0 && b.h > 0);
     for (let merged = true; merged;) {
       merged = false;
@@ -113,17 +122,20 @@ function createBackdrop({ wm, shells, desktops, appWindows }) {
         }
       }
     }
-    return boxes.map((b) => ({ ...b, ox: s.ox, oy: s.oy }));
+    return boxes.map((b) => ({ ...b, ox: Math.round(s.ox * k), oy: Math.round(s.oy * k) }));
   }
 
   async function tick() {
     timer = null;
     if (busy) { again = true; return; }
     busy = true;
+    pics = new Map();
     let anyGlass = false;
     try {
       for (const [id, { bw, xid }] of want) {
         if (!bw || bw.isDestroyed()) { want.delete(id); continue; }
+        const sh = wm.shells?.get(xid);
+        k = (sh && wm.monAt(sh.ox + 1, sh.oy + 1)?.scale) || 1;
         const areas = areasFor(xid);
         if (!areas.length) continue;
         anyGlass = true;

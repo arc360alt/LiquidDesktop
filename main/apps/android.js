@@ -1,9 +1,11 @@
 // Android apps through Waydroid (Settings › Android).
 //
-// Waydroid shows Android on a Wayland display, and the LiquidDesktop session is X11. liquid-wl-bridge
-// (bridge/main.c) is a Wayland display whose windows are ordinary X11 windows, so with Waydroid's multi-window
-// mode every Android app gets its own LiquidDesktop window (macOS title bar, Dock icon…). The other way, one
-// window with all of Android in it, runs inside cage (see getTitle/getClass in main/session/wm.js).
+// Waydroid shows Android on a Wayland display, and the LiquidDesktop session is one: Waydroid draws straight into
+// LiquidDesktop's compositor. With Waydroid's multi-window mode every Android app gets its own LiquidDesktop window
+// (macOS title bar, Dock icon…); the compositor deals with what's odd about Android's windows — cropping them to
+// their content, zooming instead of resizing, hiding the keyboard and desktop windows (compositor/android.c). The
+// other way, one window with all of Android in it, is Android's own desktop window. Outside the session (the testing
+// window) Android runs inside cage, a one-app Wayland compositor whose window goes on your own desktop.
 //
 // Root work (installing, the container service, uninstalling) goes through sudo with the password Settings
 // asked for (main/apps/appstore.js); progress is sent to the page as "android:progress".
@@ -21,13 +23,15 @@ const run = (cmd, args, timeout = 15000) => new Promise((res) => execFile(cmd, a
 const broadcast = (ch, msg) => { for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && wc.getType() !== 'webview') wc.send(ch, msg); };
 const offFile = () => path.join(app.getPath('userData'), 'android-off');
 
-// apps started from here shouldn't inherit Electron's internals, and must not think the session is Wayland
+// apps started from here shouldn't inherit Electron's internals (WAYLAND_DISPLAY stays: in the session it's the
+// compositor's, which Waydroid draws into)
 function userEnv() {
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k === 'CHROME_DESKTOP') delete env[k];
-  delete env.WAYLAND_DISPLAY;
   return env;
 }
+const compositor = () => require('../session/compositor');
+const inSession = () => compositor().inSession();
 
 /* ------------------------------------------------------------------ status */
 function binderOk() {
@@ -48,7 +52,7 @@ async function status() {
   const session = /Session:\s*RUNNING/i.test(st.out);
   return {
     captionsHidden: captionsHidden(),
-    installed, initialized, cage: which('cage'), binder: binderOk(), restartNeeded: restartNeeded(),
+    installed, initialized, cage: inSession() || which('cage'), binder: binderOk(), restartNeeded: restartNeeded(),
     nvidia: exists('/proc/driver/nvidia'),
     gapps: /GAPPS/i.test(c),
     arm: armStatus(c), cpu: cpuVendor(),
@@ -221,69 +225,28 @@ async function setOn(on) {
 }
 
 /* ------------------------------------------------------------------ Android's windows */
-// Two ways to show Android, both ordinary X11 windows the window manager frames:
-//  • separate windows (default): liquid-wl-bridge (bridge/main.c) is the Wayland display, and Waydroid's
-//    multi-window mode gives every Android app its own window, each one a LiquidDesktop window of its own
-//  • one window: cage (a one-app Wayland compositor) shows Android's whole screen in a single window
-const BRIDGE_SOCKET = 'liquid-android';
-let host = null, sessionUp = null;   // host: the running bridge or cage process
+// In the session Waydroid is a client of LiquidDesktop's compositor like any other app:
+//  • separate windows (default): Waydroid's multi-window mode gives every Android app its own window, each one a
+//    LiquidDesktop window of its own; Android's desktop window (all apps in one) is hidden until it's asked for
+//  • one window: Android's desktop window, shown
+// Outside the session: cage (a one-app Wayland compositor) shows Android's whole screen in a single window.
+let host = null, sessionUp = null;   // host: the running Android session (or cage)
 let lastBridgeError = '';
 const multiWindow = () => /persist\.waydroid\.multi_windows\s*=\s*true/i.test(cfg());
 
-// The bridge: built with the package (bridge/liquid-wl-bridge); from a source checkout it's built on demand
-async function bridgeBinary() {
-  const root = path.join(__dirname, '..', '..', 'bridge');
-  const packaged = path.join(root, 'liquid-wl-bridge');
-  if (exists(packaged)) return packaged;
-  const built = path.join(root, 'build', 'liquid-wl-bridge');
-  const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
-  const stale = mtime(built) < Math.max(mtime(path.join(root, 'main.c')), mtime(path.join(root, 'meson.build')));
-  if (!stale) return built;
-  if (!which('meson') || !exists(path.join(root, 'main.c'))) return exists(built) ? built : null;
-  if (!exists(path.join(root, 'build', 'build.ninja'))) await run('meson', ['setup', path.join(root, 'build'), root, '--buildtype=release'], 120000);
-  await run('meson', ['compile', '-C', path.join(root, 'build')], 300000);
-  return exists(built) ? built : null;
+// Tells the compositor how to show Android's windows (compositor/ipc.c: android-zoom, android-croptop,
+// android-desktop), and keeps the zoom it reports when a window is resized (remembered per app for next time).
+let listening = false;
+function toCompositor() {
+  const c = compositor().get();
+  if (!c) return false;
+  for (const [appId, z] of Object.entries(loadZooms())) c.send('android-zoom', compositor().hex(appId), z);
+  // Android's title bars are reduced to a 1px strip (see hideCaptions): crop that off too
+  c.send('android-croptop', captionsHidden() ? 1 : 0);
+  if (!listening) { listening = true; c.on('zoom', (m) => saveZoom(m.appId, Number(m.zoom))); }
+  return true;
 }
-
-async function startBridge() {
-  const bin = await bridgeBinary();
-  if (!bin) { lastBridgeError = 'liquid-wl-bridge isn’t installed: update LiquidDesktop'; return null; }
-  return new Promise((resolve) => {
-    // a stale socket from a bridge that didn't exit cleanly would block the name
-    const rt = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`;
-    for (const f of [BRIDGE_SOCKET, BRIDGE_SOCKET + '.lock']) { try { fs.rmSync(path.join(rt, f), { force: true }); } catch { /* none */ } }
-    const p = spawn(bin, ['--socket', BRIDGE_SOCKET, '--no-activate', '--crop-to-content', '--verbose'], { env: userEnv(), stdio: ['pipe', 'pipe', 'pipe'], detached: true });
-    p.stdin.on('error', () => {});
-    // tell it each app's remembered zoom, and the title-bar height if it's known already
-    for (const [app, z] of Object.entries(loadZooms())) p.stdin.write(`zoom ${app} ${z}\n`);
-    // Android's title bars are reduced to a 1px strip (see hideCaptions): crop that off too
-    if (captionsHidden()) p.stdin.write('crop-top 1\n');
-
-    // what Android's windows send (sizes…), for working out window-size problems: ~/.local/state/liquid-desktop/android-bridge.log
-    let log = null;
-    try {
-      const dir = path.join(process.env.XDG_STATE_HOME || path.join(HOME, '.local/state'), 'liquid-desktop');
-      fs.mkdirSync(dir, { recursive: true });
-      log = fs.createWriteStream(path.join(dir, 'android-bridge.log'));
-    } catch { /* no log */ }
-    let done = false;
-    const finish = (ok) => { if (!done) { done = true; resolve(ok ? p : null); } };
-    p.stdout.on('data', (d) => {
-      const t = String(d);
-      if (/WAYLAND_DISPLAY=/.test(t)) finish(true);
-      // the window was resized: that app's new zoom, remembered for next time
-      for (const m of t.matchAll(/^zoom (\S+) ([\d.]+)$/gm)) saveZoom(m[1], Number(m[2]));
-    });
-    p.stderr.on('data', (d) => {
-      log?.write(d);
-      const err = String(d).split('\n').filter((l) => l.startsWith('liquid-wl-bridge:')).pop();
-      if (err) lastBridgeError = err.replace(/^liquid-wl-bridge:\s*/, '');
-    });
-    p.on('exit', () => finish(false));
-    p.on('error', () => finish(false));
-    setTimeout(() => finish(false), 8000);
-  });
-}
+const showDesktop = (on) => { const c = compositor().get(); if (c) c.send('android-desktop', on ? 1 : 0); };
 
 // several opens at once (two app icons clicked quickly) share one start
 let starting = null;
@@ -297,7 +260,7 @@ function openWindow(full = true) {
   return p;
 }
 async function showFullUi() {
-  toBridge('allow-desktop 1');   // asked for: the bridge shows Android's desktop window (otherwise it's hidden)
+  showDesktop(true);   // asked for: the compositor shows Android's desktop window (otherwise it's hidden)
   if (await (sessionUp || waitForSession(5))) execFile('waydroid', ['show-full-ui'], { env: hostEnv() }, () => {});
 }
 async function openWindowNow(full) {
@@ -320,21 +283,16 @@ waydroid session start & S=$!
 i=0; until waydroid status 2>/dev/null | grep -q 'Session:.*RUNNING'; do sleep 1; i=$((i+1)); [ $i -ge 90 ] && break; done
 ${showDesktop ? 'waydroid show-full-ui' : ''}
 wait $S`;
-  let bridge = null;
-  if (multiWindow()) {
-    bridge = await startBridge().catch((e) => { lastBridgeError = e.message; return null; });
-    // separate windows were asked for but can't work: say why, then show Android in one window instead
-    if (!bridge) broadcast('android:error', `Android apps can’t open in separate windows (${lastBridgeError || 'the window bridge didn’t start'}), so Android opens in one window.`);
-  }
-  if (bridge) {
-    host = bridge;
-    host.mode = 'windows';
-    if (full) toBridge('allow-desktop 1');
-    const sess = spawn('sh', ['-c', startup(full)], { env: { ...env, WAYLAND_DISPLAY: BRIDGE_SOCKET }, stdio: 'ignore', detached: true });
-    host.session = sess;
+  if (inSession()) {
+    // Waydroid draws into the compositor (WAYLAND_DISPLAY is its socket)
+    if (!toCompositor()) throw new Error('Android’s windows can’t open: the compositor isn’t answering.');
+    const separate = multiWindow();
+    showDesktop(full || !separate);
+    host = spawn('sh', ['-c', startup(full || !separate)], { env, stdio: 'ignore', detached: true });
+    host.mode = separate ? 'windows' : 'window';
   } else {
     if (!which('cage')) throw new Error('Android’s window can’t open: cage is missing. Reinstall Android in Settings › Android.');
-    // cage draws into one X11 window; no client-side decorations (LiquidDesktop frames the window)
+    // cage shows Android's whole screen in one window on your desktop
     host = spawn('cage', ['-d', '--', 'sh', '-c', startup(true)], { env, stdio: 'ignore', detached: true });
     host.mode = 'window';
   }
@@ -352,7 +310,7 @@ wait $S`;
   broadcast('android:changed');
   return true;
 }
-const hostEnv = () => (host?.mode === 'windows' ? { ...userEnv(), WAYLAND_DISPLAY: BRIDGE_SOCKET } : userEnv());
+const hostEnv = () => userEnv();
 // Android is up: the session runs AND Android has finished starting (apps asked to open before that are ignored)
 async function waitForSession(secs) {
   const until = Date.now() + secs * 1000;
@@ -366,7 +324,7 @@ async function waitForSession(secs) {
 function killHost(sig) {
   const h = host;
   if (!h) return;
-  for (const p of [h.session, h]) if (p) { try { process.kill(-p.pid, sig); } catch { /* gone */ } }
+  try { process.kill(-h.pid, sig); } catch { /* gone */ }
 }
 async function stopWindow() {
   await run('waydroid', ['session', 'stop'], 20000);
@@ -461,7 +419,6 @@ async function offerHideCaptions() {
 }
 
 /* ------------------------------------------------------------------ zoom */
-const toBridge = (line) => { try { if (host?.mode === 'windows' && host.stdin?.writable) host.stdin.write(line + '\n'); } catch { /* gone */ } };
 // zoom per app: the window drawn bigger (or smaller), same shape, same layout inside
 const zoomsFile = () => path.join(app.getPath('userData'), 'android-zoom.json');
 function loadZooms() { try { return JSON.parse(fs.readFileSync(zoomsFile(), 'utf8')) || {}; } catch { return {}; } }
@@ -478,7 +435,7 @@ function zoomApp(appId, how) {
   const cur = loadZooms()[appId] || 1;
   let z = how === 'in' ? ZOOM_STEPS.find((x) => x > cur + 0.01) || cur : how === 'out' ? [...ZOOM_STEPS].reverse().find((x) => x < cur - 0.01) || cur : 1;
   saveZoom(appId, z);
-  toBridge(`zoom ${appId} ${z}`);
+  compositor().get()?.send('android-zoom', compositor().hex(appId), z);
   return z;
 }
 

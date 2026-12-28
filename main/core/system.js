@@ -510,8 +510,8 @@ function liveSession() {
 function rendering() {
   const osRel = readFile('/etc/os-release') || '';
   const id = (osRel.match(/^ID="?([^"\n]+)"?/m) || [])[1] || '';
-  // nested: a test session in a window (tools/nested.sh), software because its X server (Xephyr) has no GPU, not
-  // because drivers are missing
+  // nested: a test session in a window (tools/nested.sh), software because it was asked for there, not because
+  // drivers are missing
   return { software: process.env.LIQUID_SOFTWARE_RENDERING === '1', nested: process.env.LIQUID_NESTED_SOFTWARE === '1', osId: id.toLowerCase(), live: liveSession().live };
 }
 
@@ -533,8 +533,12 @@ async function renderingInfo() {
     systemSoftware: /^\s*(export\s+)?(LIQUID_SOFTWARE_RENDERING|LIBGL_ALWAYS_SOFTWARE)\s*=\s*"?1"?/m.test(env),
     lumenGraphics: fs.existsSync('/usr/bin/lumen-graphics'),
     // for Settings › Developer › Performance: the screens' refresh rates and how the compositor was started
-    refresh: (() => { try { return require('electron').screen.getAllDisplays().map((d) => Math.round(d.displayFrequency || 0)); } catch { return []; } })(),
-    picomArgs: process.env.LIQUID_PICOM_ARGS || '',
+    refresh: (() => {
+      const c = require('../session/compositor').get();
+      if (c) return c.outputs.filter((o) => o.enabled).map((o) => Math.round(o.refresh || 0));
+      try { return require('electron').screen.getAllDisplays().map((d) => Math.round(d.displayFrequency || 0)); } catch { return []; }
+    })(),
+    picomArgs: process.env.LIQUID_COMPOSITOR_ARGS || '',
   };
 }
 function setRendering(choice) {
@@ -836,13 +840,16 @@ function register({ getWindow, mode }) {
     if (map[action]) return run('systemctl', [map[action]]);
   });
   // the whole screen as an image (session: every monitor's pixels; testing window: just this window)
-  // Every monitor, put together as they're arranged (one picture as big as the whole X screen, in its pixels).
-  // Also says where each monitor is in it, so the screenshot tool can show/crop the part of the monitor it's on.
+  // Every monitor, put together as they're arranged (one picture of the whole screen), at the sharpest monitor's
+  // scale (`scale`: picture pixels per layout point). Also says where each monitor is in it, so the screenshot tool
+  // can show/crop the part of the monitor it's on.
   const captureLayout = async () => {
     if (mode !== 'session') {
       const img = await getWindow().webContents.capturePage(), s = img.getSize();
       return { img, monitors: [{ x: 0, y: 0, w: s.width, h: s.height, primary: true }] };
     }
+    const C = require('../session/compositor').get();
+    if (C) return captureOutputs(C);
     const { desktopCapturer, screen, nativeImage } = require('electron');
     const pd = screen.getPrimaryDisplay();
     const mons = screen.getAllDisplays().map((d) => {
@@ -880,11 +887,52 @@ function register({ getWindow, mode }) {
     }
     return { img: nativeImage.createFromBitmap(out, { width: W, height: H }), monitors: mons };
   };
+  // the compositor's pictures of its monitors (compositor/output.c: drawn as they are on screen)
+  const captureOutputs = async (C) => {
+    const { nativeImage } = require('electron');
+    const mons = C.monitors();
+    if (!mons.length) throw new Error('Nothing to capture');
+    const S = Math.max(1, ...mons.map((m) => m.scale || 1));
+    const pics = await Promise.all(mons.map((m) => C.capture('output', m.name)));
+    const W = Math.round(Math.max(...mons.map((m) => m.x + m.w)) * S), H = Math.round(Math.max(...mons.map((m) => m.y + m.h)) * S);
+    const placed = mons.map((m) => ({ id: m.name, primary: !!m.primary, x: Math.round(m.x * S), y: Math.round(m.y * S), w: Math.round(m.w * S), h: Math.round(m.h * S) }));
+    if (mons.length === 1 && pics[0] && pics[0].w === W && pics[0].h === H) return { img: nativeImage.createFromBitmap(pics[0].data, { width: W, height: H }), monitors: placed, scale: S };
+    // copy each monitor's pixels into place (BGRA rows; anything between monitors stays transparent)
+    const out = Buffer.alloc(W * H * 4);
+    pics.forEach((pic, i) => {
+      if (!pic) return;
+      const m = placed[i];
+      let bmp = pic.data;
+      if (pic.w !== m.w || pic.h !== m.h) bmp = nativeImage.createFromBitmap(pic.data, { width: pic.w, height: pic.h }).resize({ width: m.w, height: m.h, quality: 'best' }).toBitmap();
+      const row = m.w * 4;
+      for (let y = 0; y < m.h && m.y + y < H; y++) bmp.copy(out, ((m.y + y) * W + m.x) * 4, y * row, y * row + Math.min(row, (W - m.x) * 4));
+    });
+    return { img: nativeImage.createFromBitmap(out, { width: W, height: H }), monitors: placed, scale: S };
+  };
   const captureScreen = async () => (await captureLayout()).img;
   // How bright the screen is in a rect (screen pixels), 0–1: what's behind a glass panel that's about to open, so
   // its text can be dark over a white window and light over a dark one. A small picture of that monitor: fast.
   h('sys:backdropLuma', async (rect) => {
     if (mode !== 'session' || !rect) return null;
+    // in a session: the compositor's picture of that monitor, looked at every few pixels
+    const C = require('../session/compositor').get();
+    if (C) {
+      const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+      const mons = C.monitors();
+      const m = mons.find((o) => cx >= o.x && cx < o.x + o.w && cy >= o.y && cy < o.y + o.h) || mons.find((o) => o.primary) || mons[0];
+      const pic = m && await C.capture('output', m.name);
+      if (!pic) return null;
+      const sx = pic.w / m.w, sy = pic.h / m.h;
+      const x0 = Math.max(0, Math.floor((rect.x - m.x) * sx)), y0 = Math.max(0, Math.floor((rect.y - m.y) * sy));
+      const x1 = Math.min(pic.w, Math.ceil((rect.x + rect.w - m.x) * sx)), y1 = Math.min(pic.h, Math.ceil((rect.y + rect.h - m.y) * sy));
+      const step = Math.max(1, Math.round(Math.min(x1 - x0, y1 - y0) / 120));
+      let sum = 0, n = 0;
+      for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) {
+        const i = (y * pic.w + x) * 4;   // BGRA
+        sum += (0.0722 * pic.data[i] + 0.7152 * pic.data[i + 1] + 0.2126 * pic.data[i + 2]) / 255; n++;
+      }
+      return n ? sum / n : null;
+    }
     const { desktopCapturer, screen } = require('electron');
     const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
     const d = screen.getAllDisplays().find((x) => { const k = x.scaleFactor || 1, b = x.bounds; return cx >= b.x * k && cx < (b.x + b.width) * k && cy >= b.y * k && cy < (b.y + b.height) * k; }) || screen.getPrimaryDisplay();
@@ -921,8 +969,8 @@ function register({ getWindow, mode }) {
   h('sys:screenshot', async (opts) => (await saveShot(await captureScreen(), opts)).file);
   // (opts.layout: also where each monitor is in the picture)
   h('sys:capture', async (opts) => {
-    const { img, monitors } = await captureLayout();
-    return opts?.layout ? { url: img.toDataURL(), monitors } : img.toDataURL();
+    const { img, monitors, scale } = await captureLayout();
+    return opts?.layout ? { url: img.toDataURL(), monitors, scale: scale || 1 } : img.toDataURL();
   });
   h('sys:saveScreenshot', (dataUrl, opts) => saveShot(dataUrl, opts));
 
@@ -1062,7 +1110,12 @@ function register({ getWindow, mode }) {
   h('clip:write', (t) => { clipboard.writeText(String(t)); return true; });
   h('clip:read', () => clipboard.readText());
   // Screen Time: seconds since the last key press or mouse move (it stops counting while you're away)
-  h('sys:idleTime', () => require('electron').powerMonitor.getSystemIdleTime());
+  // (in a session the compositor knows: it gets every key press and pointer movement)
+  h('sys:idleTime', async () => {
+    const c = require('../session/compositor').get();
+    const r = c ? await c.request('idletime') : null;
+    return r ? Math.floor(r.idle / 1000) : require('electron').powerMonitor.getSystemIdleTime();
+  });
 
   // the terminal's output goes back to the window that asked for it (in a session every app is its own window)
   ipcMain.handle('pty:create', (e, opts) => { try { return createPty(e.sender, opts); } catch (err) { return { __error: String(err.message || err) }; } });
@@ -1080,7 +1133,8 @@ function register({ getWindow, mode }) {
     fs.mkdirSync(app.getPath('userData'), { recursive: true });
     fs.writeFileSync(path.join(app.getPath('userData'), 'cursor-theme'), `${theme} ${size}\n`);
     if (mode !== 'session') return { scope: 'window' };
-    if (which('xrdb')) { const c = spawn('xrdb', ['-merge']); c.stdin.end(`Xcursor.theme: ${theme}\nXcursor.size: ${size}\n`); }
+    // X11 apps (through Xwayland) read it from the X resources; GTK apps from XSETTINGS and gsettings
+    if (which('xrdb') && process.env.DISPLAY) { const c = spawn('xrdb', ['-merge']); c.on('error', () => {}); c.stdin.end(`Xcursor.theme: ${theme}\nXcursor.size: ${size}\n`); }
     require('../session/appthemes').writeXsettings();   // cursor + GTK theme for GTK apps
     app.emit('liquid-cursor-changed', theme, size);
     return { scope: 'session' };

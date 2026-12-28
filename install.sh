@@ -10,15 +10,15 @@
 #   • Debian, Ubuntu, Mint, Pop!_OS…               → apt  + install to /opt/liquid-desktop
 #   • Fedora, Nobara…                               → dnf  + install to /opt/liquid-desktop
 #   • openSUSE                                      → zypper + install to /opt/liquid-desktop
-# On every family it also builds LiquidDesktop's Liquid Glass compositor (picom with tools/picom/liquid-glass.patch)
-# into /usr/local/lib/liquid-desktop/picom. If that build fails, the desktop still works with the distro's picom
-# (plain blur instead of the refracting glass). Updating rebuilds it only when the patch changed.
+# LiquidDesktop is a Wayland session with its own compositor (compositor/, liquid-compositor). The Arch package
+# builds it; elsewhere it's built into /usr/local/lib/liquid-desktop/liquid-compositor (with wlroots and SceneFX
+# fetched and built in when the distro doesn't have them). Updating rebuilds it only when its source changed.
 #
 # Options (after `sh -s --` when piping, e.g. `curl … | sh -s -- --uninstall`):
 #   --update      update an existing install to the latest version (same as installing again)
 #   --uninstall   remove LiquidDesktop
 #   --minimal     skip the optional Control Center helpers (Wi-Fi, volume, brightness, Bluetooth, media)
-#   --no-glass    don't build the Liquid Glass compositor (use the distro's picom)
+#   --no-glass    (no longer used: the session needs its compositor; kept so old commands still work)
 #   --dry-run     only print what would be done
 # Environment: LIQUID_REPO (git URL), LIQUID_BRANCH (default: main), LIQUID_DISTRO (force arch|debian|fedora|suse)
 # Everything runs inside main(), so when this script is piped from curl the shell reads all of it
@@ -30,13 +30,13 @@ REPO="${LIQUID_REPO:-https://github.com/arc360alt/LiquidDesktop.git}"
 BRANCH="${LIQUID_BRANCH:-main}"
 PREFIX=/opt/liquid-desktop
 GLASS_DIR=/usr/local/lib/liquid-desktop
-ACTION=install MINIMAL="${LIQUID_MINIMAL:-}" NOGLASS="${LIQUID_NO_GLASS:-}" DRY=""
+ACTION=install MINIMAL="${LIQUID_MINIMAL:-}" DRY=""
 for a in "$@"; do
   case "$a" in
     --uninstall|uninstall) ACTION=uninstall ;;
     --update|update|--upgrade) ACTION=update ;;
     --minimal) MINIMAL=1 ;;
-    --no-glass) NOGLASS=1 ;;
+    --no-glass) ;;
     --dry-run) DRY=1 ;;
     -h|--help) sed -n '2,27p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "liquid-desktop installer: ignoring unknown option $a" >&2 ;;
@@ -82,12 +82,12 @@ if [ "$ACTION" = uninstall ]; then
     say "Removing $PREFIX…"
     run sudo rm -rf "$PREFIX"
     run sudo rm -f /usr/local/bin/liquid-desktop /usr/local/bin/liquid-desktop-session /usr/local/bin/liquid-desktop-nested /usr/local/bin/liquid-desktop-update \
-      /usr/share/xsessions/liquid-desktop.desktop /usr/share/applications/liquid-desktop.desktop
+      /usr/share/wayland-sessions/liquid-desktop.desktop /usr/share/xsessions/liquid-desktop.desktop /usr/share/applications/liquid-desktop.desktop
     run sudo rm -rf /usr/share/sddm/themes/liquid-desktop /etc/sddm.conf.d/zz-liquid-desktop.conf /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal \
       /usr/share/applications/liquid-desktop-files.desktop /usr/local/bin/liquid-desktop-open
   fi
   if [ -d "$GLASS_DIR" ]; then
-    say "Removing the Liquid Glass compositor ($GLASS_DIR)…"
+    say "Removing the compositor ($GLASS_DIR)…"
     run sudo rm -rf "$GLASS_DIR"
   fi
   say "LiquidDesktop has been removed. (Your settings stay in ~/.config/LiquidDesktop.)"
@@ -117,7 +117,7 @@ install_arch() {
   fi
   if [ -z "$MINIMAL" ]; then
     say "Installing Control Center helpers…"
-    run sudo pacman -S --needed --noconfirm --asdeps networkmanager wireplumber brightnessctl bluez-utils playerctl upower xorg-xwayland mesa-utils flatpak pacman-contrib archlinux-appstream-data xorg-xinput kvantum sassc udisks2 || true
+    run sudo pacman -S --needed --noconfirm --asdeps networkmanager wireplumber brightnessctl bluez-utils playerctl upower xorg-xwayland xdg-desktop-portal-wlr mesa-utils flatpak pacman-contrib archlinux-appstream-data xorg-xinput kvantum sassc udisks2 || true
     # power modes (Settings › Battery); on its own, since it conflicts with tlp and that mustn't stop the rest
     run sudo pacman -S --needed --noconfirm --asdeps power-profiles-daemon || true
   fi
@@ -130,7 +130,7 @@ install_generic() {
     debian)
       say "Installing dependencies with apt…"
       run sudo apt-get update
-      run sudo apt-get install -y git nodejs npm picom python3 xdg-utils xserver-xorg-core x11-xserver-utils xsettingsd \
+      run sudo apt-get install -y git nodejs npm python3 xdg-utils xwayland xsettingsd xdg-desktop-portal xdg-desktop-portal-wlr \
         libnss3 libgtk-3-0 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 libdrm2
       # the ALSA library was renamed on newer Ubuntu/Debian
       run sudo apt-get install -y libasound2t64 2>/dev/null || run sudo apt-get install -y libasound2
@@ -138,14 +138,22 @@ install_generic() {
       ;;
     fedora)
       say "Installing dependencies with dnf…"
-      run sudo dnf install -y git nodejs npm picom python3 xdg-utils xorg-x11-server-Xorg xrdb xsettingsd nss gtk3 mesa-libgbm alsa-lib libXScrnSaver libXtst
+      run sudo dnf install -y git nodejs npm python3 xdg-utils xorg-x11-server-Xwayland xsettingsd xdg-desktop-portal xdg-desktop-portal-wlr nss gtk3 mesa-libgbm alsa-lib libXScrnSaver libXtst
       [ -z "$MINIMAL" ] && { run sudo dnf install -y NetworkManager wireplumber brightnessctl bluez playerctl upower glx-utils flatpak udisks2 || true; }
       ;;
     suse)
       say "Installing dependencies with zypper…"
-      run sudo zypper --non-interactive install git nodejs npm picom python3 xdg-utils xorg-x11-server mozilla-nss gtk3-tools libgtk-3-0 libgbm1 alsa
+      run sudo zypper --non-interactive install git nodejs npm python3 xdg-utils xwayland xdg-desktop-portal xdg-desktop-portal-wlr mozilla-nss gtk3-tools libgtk-3-0 libgbm1 alsa
       [ -z "$MINIMAL" ] && { run sudo zypper --non-interactive install NetworkManager wireplumber brightnessctl bluez playerctl upower Mesa-demo-x flatpak udisks2 || true; }
       ;;
+  esac
+  # screen recording (Super+Shift+R, Control Center › Record) needs it, so it isn't optional; on its own, so a
+  # release without the package only loses recording, not the rest of the install
+  say "Installing wf-recorder (screen recording)…"
+  case "$FAMILY" in
+    debian) run sudo apt-get install -y wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
+    fedora) run sudo dnf install -y wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
+    suse)   run sudo zypper --non-interactive install wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
   esac
   fetch
   say "Installing JavaScript dependencies and Electron (this takes a minute)…"
@@ -167,8 +175,9 @@ install_generic() {
   run sudo ln -sf "$PREFIX/session/liquid-desktop-greeter" /usr/local/bin/liquid-desktop-greeter
   say "Adding LiquidDesktop to the login screen…"
   if [ -z "$DRY" ]; then
-    sed "s#/usr/bin/#/usr/local/bin/#g" "$WORK/LiquidDesktop/packaging/liquid-desktop.xsession.desktop" > "$WORK/xsession.desktop"
-    sudo install -Dm644 "$WORK/xsession.desktop" /usr/share/xsessions/liquid-desktop.desktop
+    sed "s#/usr/bin/#/usr/local/bin/#g" "$WORK/LiquidDesktop/packaging/liquid-desktop.wayland-session.desktop" > "$WORK/session.desktop"
+    sudo install -Dm644 "$WORK/session.desktop" /usr/share/wayland-sessions/liquid-desktop.desktop
+    sudo rm -f /usr/share/xsessions/liquid-desktop.desktop   # the X11 session older versions installed
     sudo install -Dm644 "$WORK/LiquidDesktop/packaging/liquid-desktop.desktop" /usr/share/applications/liquid-desktop.desktop
     # LiquidDesktop's Open / Save dialogs (desktop portal backend) and Files as the folder opener
     sudo install -Dm644 "$WORK/LiquidDesktop/packaging/liquiddesktop.portal" /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal
@@ -182,7 +191,7 @@ install_generic() {
       sudo install -Dm644 "$WORK/LiquidDesktop/packaging/sddm/zz-liquid-desktop.conf" /etc/sddm.conf.d/zz-liquid-desktop.conf
     fi
   else
-    printf '    $ sudo install … /usr/share/xsessions/liquid-desktop.desktop\n'
+    printf '    $ sudo install … /usr/share/wayland-sessions/liquid-desktop.desktop\n'
   fi
   BIN=/usr/local/bin
 }
@@ -203,62 +212,60 @@ pkg_install() {
   for p in "$@"; do $PM "$p" >/dev/null 2>&1 || warn "  couldn't install $p"; done
 }
 
-install_glass() {
-  [ -n "$NOGLASS" ] && { say "Skipping the Liquid Glass compositor (--no-glass)."; return 0; }
+install_compositor() {
+  # the Arch package builds and installs it itself (/usr/lib/liquid-desktop/liquid-compositor)
+  [ "$FAMILY" = arch ] && return 0
   SRC_DIR="$WORK/LiquidDesktop"
-  PATCH="$SRC_DIR/tools/picom/liquid-glass.patch"
-  if [ -z "$DRY" ] && [ ! -f "$PATCH" ]; then
-    warn "This version has no Liquid Glass patch; keeping the distro's picom."
-    return 0
-  fi
-  # rebuild only when the patch, the build script or the machine changed, and the installed one still runs
+  # rebuild only when its source, the build script or the machine changed, and the installed one still runs
   # (a distro upgrade can take away a library it was linked against)
   STAMP=""
-  [ -z "$DRY" ] && STAMP="$(cat "$PATCH" "$SRC_DIR/tools/build-picom.sh" | sha256sum | cut -d' ' -f1) $(uname -m)"
-  if [ -z "$DRY" ] && [ -x "$GLASS_DIR/picom" ] && [ "$(cat "$GLASS_DIR/picom.stamp" 2>/dev/null)" = "$STAMP" ] \
-     && "$GLASS_DIR/picom" --version >/dev/null 2>&1; then
-    say "The Liquid Glass compositor is up to date."
+  [ -z "$DRY" ] && STAMP="$(find "$SRC_DIR/compositor" "$SRC_DIR/tools/build-compositor.sh" -type f -not -path '*/build/*' | sort | xargs cat | sha256sum | cut -d' ' -f1) $(uname -m)"
+  if [ -z "$DRY" ] && [ -x "$GLASS_DIR/liquid-compositor" ] && [ "$(cat "$GLASS_DIR/liquid-compositor.stamp" 2>/dev/null)" = "$STAMP" ] \
+     && "$GLASS_DIR/liquid-compositor" --version >/dev/null 2>&1; then
+    say "The compositor is up to date."
     return 0
   fi
 
-  say "Installing what building the Liquid Glass compositor needs…"
+  say "Installing what building the compositor needs…"
   case "$FAMILY" in
-    arch)   pkg_install git base-devel meson ninja pkgconf libconfig libev uthash pcre2 dbus libepoxy pixman libx11 libxcb \
-              xcb-util xcb-util-image xcb-util-renderutil mesa ;;
-    debian) pkg_install git build-essential meson ninja-build pkg-config libconfig-dev libev-dev uthash-dev libpcre2-dev \
-              libdbus-1-dev libepoxy-dev libpixman-1-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-composite0-dev \
-              libxcb-damage0-dev libxcb-glx0-dev libxcb-image0-dev libxcb-present-dev libxcb-randr0-dev libxcb-render0-dev \
-              libxcb-render-util0-dev libxcb-shape0-dev libxcb-util-dev libxcb-xfixes0-dev libxcb-sync-dev libxext-dev \
-              libgl-dev libegl-dev ;;
-    fedora) pkg_install git gcc meson ninja-build pkgconf libconfig-devel libev-devel uthash-devel pcre2-devel dbus-devel \
-              libepoxy-devel pixman-devel libX11-devel libxcb-devel xcb-util-devel xcb-util-image-devel \
-              xcb-util-renderutil-devel mesa-libGL-devel mesa-libEGL-devel ;;
-    suse)   pkg_install git gcc meson ninja pkgconf libconfig-devel libev-devel uthash-devel pcre2-devel dbus-1-devel \
-              libepoxy-devel libpixman-1-0-devel libX11-devel libxcb-devel xcb-util-devel xcb-util-image-devel \
-              xcb-util-renderutil-devel Mesa-libGL-devel Mesa-libEGL-devel ;;
+    debian) pkg_install git build-essential meson ninja-build pkg-config cmake libwayland-dev wayland-protocols libxkbcommon-dev \
+              libinput-dev libpixman-1-dev libdrm-dev libgbm-dev libegl-dev libgles-dev libvulkan-dev glslang-tools libseat-dev \
+              libudev-dev libdisplay-info-dev hwdata libxcb1-dev libxcb-icccm4-dev libxcb-render-util0-dev libxcb-res0-dev \
+              libxcb-composite0-dev libxcb-xfixes0-dev libxcb-ewmh-dev xwayland ;;
+    fedora) pkg_install git gcc meson ninja-build pkgconf cmake wayland-devel wayland-protocols-devel libxkbcommon-devel libinput-devel \
+              pixman-devel libdrm-devel mesa-libgbm-devel mesa-libEGL-devel mesa-libGLES-devel vulkan-loader-devel glslang \
+              libseat-devel systemd-devel libdisplay-info-devel hwdata libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel \
+              xorg-x11-server-Xwayland ;;
+    suse)   pkg_install git gcc meson ninja pkgconf cmake wayland-devel wayland-protocols-devel libxkbcommon-devel libinput-devel \
+              libpixman-1-0-devel libdrm-devel libgbm-devel Mesa-libEGL-devel Mesa-libGLESv2-devel vulkan-devel glslang-devel \
+              libseat-devel libudev-devel libdisplay-info-devel hwdata libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xwayland ;;
   esac
 
-  say "Building the Liquid Glass compositor (picom + LiquidDesktop's glass pass, about a minute)…"
+  say "Building the compositor (a few minutes the first time: it may build wlroots and SceneFX too)…"
   if [ -n "$DRY" ]; then
-    printf '    $ LIQUID_PICOM_SRC=%s LIQUID_PICOM_DEST=%s sh %s\n' "$WORK/picom" "$WORK/picom-out" "$SRC_DIR/tools/build-picom.sh"
-    printf '    $ sudo install -Dm755 %s %s\n' "$WORK/picom-out/picom" "$GLASS_DIR/picom"
+    printf '    $ LIQUID_COMPOSITOR_BUILD=%s LIQUID_COMPOSITOR_DEST=%s sh %s\n' "$WORK/cbuild" "$WORK/cout" "$SRC_DIR/tools/build-compositor.sh"
+    printf '    $ sudo install -Dm755 %s %s\n' "$WORK/cout/liquid-compositor" "$GLASS_DIR/liquid-compositor"
     return 0
   fi
-  if ! LIQUID_PICOM_SRC="$WORK/picom" LIQUID_PICOM_DEST="$WORK/picom-out" sh "$SRC_DIR/tools/build-picom.sh" >"$WORK/picom-build.log" 2>&1 \
-     || ! "$WORK/picom-out/picom" --version >/dev/null 2>&1; then
-    cp "$WORK/picom-build.log" "${TMPDIR:-/tmp}/liquid-desktop-picom-build.log" 2>/dev/null || true
-    tail -n 15 "$WORK/picom-build.log" | sed 's/^/    /' >&2
-    warn "The Liquid Glass compositor didn't build (full log: ${TMPDIR:-/tmp}/liquid-desktop-picom-build.log)."
-    warn "LiquidDesktop still works, with the distro's picom (plain blur). Updating later tries again."
-    return 0
+  if ! LIQUID_COMPOSITOR_BUILD="$WORK/cbuild" LIQUID_COMPOSITOR_DEST="$WORK/cout" sh "$SRC_DIR/tools/build-compositor.sh" >"$WORK/compositor-build.log" 2>&1 \
+     || ! "$WORK/cout/liquid-compositor" --version >/dev/null 2>&1; then
+    cp "$WORK/compositor-build.log" "${TMPDIR:-/tmp}/liquid-desktop-compositor-build.log" 2>/dev/null || true
+    tail -n 15 "$WORK/compositor-build.log" | sed 's/^/    /' >&2
+    if [ -x "$GLASS_DIR/liquid-compositor" ]; then
+      warn "The compositor didn't build (full log: ${TMPDIR:-/tmp}/liquid-desktop-compositor-build.log); keeping the one installed before."
+      return 0
+    fi
+    die "The compositor didn't build (full log: ${TMPDIR:-/tmp}/liquid-desktop-compositor-build.log). LiquidDesktop's session needs it; the desktop still runs in a window (liquid-desktop)."
   fi
-  sudo install -Dm755 "$WORK/picom-out/picom" "$GLASS_DIR/picom"
-  echo "$STAMP" | sudo tee "$GLASS_DIR/picom.stamp" >/dev/null
-  say "Installed the Liquid Glass compositor to $GLASS_DIR/picom."
+  sudo install -Dm755 "$WORK/cout/liquid-compositor" "$GLASS_DIR/liquid-compositor"
+  echo "$STAMP" | sudo tee "$GLASS_DIR/liquid-compositor.stamp" >/dev/null
+  # the picom that X11 versions built isn't used any more
+  sudo rm -f "$GLASS_DIR/picom" "$GLASS_DIR/picom.stamp"
+  say "Installed the compositor to $GLASS_DIR/liquid-compositor."
 }
 
 if [ "$FAMILY" = arch ]; then install_arch; else install_generic; fi
-install_glass
+install_compositor
 
 # ---------------------------------------------------------------- next steps
 DM=""
@@ -282,7 +289,7 @@ else
     fedora) echo "      • sudo dnf install sddm && sudo systemctl enable sddm — then reboot and pick LiquidDesktop" ;;
     suse)   echo "      • sudo zypper install sddm && sudo systemctl enable sddm — then reboot and pick LiquidDesktop" ;;
   esac
-  echo "      • or start it from a TTY with startx:  echo 'exec $BIN/liquid-desktop-session' > ~/.xinitrc && startx"
+  echo "      • or start it from a TTY: log in on the console and run  $BIN/liquid-desktop-session"
 fi
 echo "    Try it in a window:  liquid-desktop        Full session in a window:  liquid-desktop-nested"
 echo "    Remove it later:     curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/install.sh | sh -s -- --uninstall"

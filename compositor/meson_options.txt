@@ -1,0 +1,1 @@
+option('system_scenefx', type: 'boolean', value: false, description: 'Use the system SceneFX (no Liquid Glass refraction)')

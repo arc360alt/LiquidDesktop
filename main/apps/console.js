@@ -85,11 +85,10 @@ function logFiles() {
   const list = [
     [path.join(ud, 'crashes.log'), 'LiquidDesktop crashes'],
     [path.join(ud, 'displays.log'), 'Displays (monitor changes)'],
-    [cacheDir('picom.log'), 'Compositor (picom)'],
+    [cacheDir('compositor.log'), 'Compositor'],
     [cacheDir('session.log'), 'Session'],
     [cacheDir('kdeconnect.log'), 'Phone (KDE Connect)'],
     [path.join(ud, 'android-bridge.log'), 'Android'],
-    [path.join(HOME, '.local/share/xorg/Xorg.0.log'), 'X server'],
     [path.join(HOME, '.xsession-errors'), 'X session errors'],
   ];
   // anything else LiquidDesktop or the session script wrote
@@ -138,11 +137,13 @@ async function report(dest) {
   add(`LiquidDesktop ${app.getVersion()} · Electron ${process.versions.electron} · Chromium ${process.versions.chrome}`);
   add(`Kernel: ${os.release()} · ${os.arch()} · ${os.cpus()[0]?.model || '?'} × ${os.cpus().length} · ${(os.totalmem() / 2 ** 30).toFixed(1)} GiB`);
   try { add('System: ' + (fs.readFileSync('/etc/os-release', 'utf8').match(/^PRETTY_NAME="?([^"\n]+)/m)?.[1] || '?')); } catch { /* none */ }
-  add(`Session: ${process.env.XDG_SESSION_TYPE || '?'} · ${process.env.XDG_CURRENT_DESKTOP || '?'} · display ${process.env.DISPLAY || '?'}`);
+  add(`Session: ${process.env.XDG_SESSION_TYPE || '?'} · ${process.env.XDG_CURRENT_DESKTOP || '?'} · Wayland ${process.env.WAYLAND_DISPLAY || '-'} · Xwayland ${process.env.DISPLAY || '-'}`);
   try { add('Rendering: ' + fs.readFileSync(path.join(app.getPath('userData'), 'rendering'), 'utf8').trim()); } catch { /* default */ }
   const gl = which('glxinfo') ? await run('glxinfo', ['-B'], { timeout: 5000 }) : null;
   if (gl?.ok) add(gl.out.split('\n').filter((l) => /renderer string|version string|Vendor/i.test(l)).map((l) => '  ' + l.trim()).join('\n'));
-  if (which('xrandr')) { const x = await run('xrandr', ['--listmonitors'], { timeout: 4000 }); if (x.ok) add('Monitors:\n' + x.out.trim().split('\n').map((l) => '  ' + l).join('\n')); }
+  // the monitors as the compositor has them
+  { const c = require('../session/compositor').get(); const r = c ? await c.request('outputs') : null;
+    if (r?.outputs?.length) add('Monitors:\n' + r.outputs.map((o) => `  ${o.name}${o.primary ? ' (main)' : ''}: ${o.enabled ? `${o.width}x${o.height}@${o.refresh} at ${o.x},${o.y}, scale ${o.scale}` : 'off'} — ${o.label}`).join('\n')); }
   for (const f of logFiles()) {
     sec(`${f.name} (${f.path}, last 200 lines)`);
     try { const { text } = await readLog(f.path, 128 * 1024); add(text.trimEnd().split('\n').slice(-200).join('\n')); } catch (e) { add('(couldn’t read: ' + e.message + ')'); }
@@ -150,7 +151,7 @@ async function report(dest) {
   sec('Errors since this computer started (journalctl -p 3 -b)');
   try { const q = await query({ source: 'errors', limit: 300 }); for (const e of q.entries) add(`${new Date(e.t).toISOString()} ${e.ident}[${e.pid ?? ''}]: ${e.msg}`); if (q.note) add(q.note); } catch (e) { add(e.message); }
   sec('LiquidDesktop and compositor messages this boot');
-  try { const q = await query({ source: 'boot', grep: 'liquid|picom|electron', limit: 300 }); for (const e of q.entries) add(`${new Date(e.t).toISOString()} ${e.ident}[${e.pid ?? ''}]: ${e.msg}`); } catch (e) { add(e.message); }
+  try { const q = await query({ source: 'boot', grep: 'liquid|electron', limit: 300 }); for (const e of q.entries) add(`${new Date(e.t).toISOString()} ${e.ident}[${e.pid ?? ''}]: ${e.msg}`); } catch (e) { add(e.message); }
   sec('Crashes in the last 30 days');
   try { const c = await crashes(); if (!c.available) add('coredumpctl isn’t available'); for (const x of c.list.slice(0, 40)) add(`${new Date(x.t).toISOString()} ${x.exe} (pid ${x.pid}, signal ${x.sig})`); } catch (e) { add(e.message); }
   const text = lines.join('\n') + '\n';

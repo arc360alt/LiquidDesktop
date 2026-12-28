@@ -1,31 +1,20 @@
 // Display configuration: lists every connected monitor with its modes, and changes resolution,
 // refresh rate, scale, rotation, position, primary and on/off per monitor.
-//   • X11 session  → xrandr (settings are saved and re-applied at the next login)
+//   • LiquidDesktop session → its compositor (compositor/output.c): the whole layout in one atomic change, each
+//     monitor at its own scale (settings are saved and put back at the next login)
 //   • Testing window → monitors are only listed (preview); the host desktop's displays are never changed
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
+const compositor = require('../session/compositor');
 
 const run = (cmd, args) => new Promise((res) => execFile(cmd, args, { timeout: 6000 }, (err, out, errOut) => res({ ok: !err, out: String(out || ''), err: String(errOut || (err && err.message) || '') })));
 const has = (bin) => (process.env.PATH || '').split(':').some((d) => { try { fs.accessSync(path.join(d, bin), fs.constants.X_OK); return true; } catch { return false; } });
 const SAVED = () => path.join(app.getPath('userData'), 'displays.json');
-// Per-display scale on X11 (like Cinnamon's fractional scaling): X has one scale for everything, so LiquidDesktop
-// and the apps draw at the biggest scale any display wants (G, the ui-scale file: main/main.js, the session
-// script's Xft.dpi), and a display set lower is rendered bigger and shrunk to fit (xrandr --scale G/its scale).
-// The arrangement is in logical points (a 3840-wide display at 200% is 1920 wide), like macOS; the framebuffer is
-// logical × G. With every display at 100% nothing is transformed, exactly as before.
-const UI_SCALE = () => path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'), 'ui-scale');
-function currentG() { try { const v = parseInt(fs.readFileSync(UI_SCALE(), 'utf8'), 10); return v >= 75 && v <= 300 ? v / 100 : 1; } catch { return 1; } }
-function writeG(g) {
-  const pct = Math.round(g * 100);
-  fs.mkdirSync(path.dirname(UI_SCALE()), { recursive: true });
-  if (pct === 100) fs.rmSync(UI_SCALE(), { force: true }); else fs.writeFileSync(UI_SCALE(), pct + '\n');
-}
-const quarter = (v) => Math.round(v * 4) / 4;
 
 function backend() {
-  if (process.argv.includes('--session') && has('xrandr')) return 'x11';   // our own X11 session
+  if (compositor.inSession()) return 'wayland';   // our own session: the compositor owns the monitors
   return 'preview';   // running in a window on another desktop: show the monitors, change nothing
 }
 
@@ -53,6 +42,7 @@ async function listHyprland() {
   }));
 }
 
+// the host desktop's monitors under X11, read-only (testing window)
 async function listX11() {
   const r = await run('xrandr', ['--query']);
   const out = [];
@@ -62,7 +52,7 @@ async function listX11() {
     if (head) {
       cur = head[2] === 'connected' ? {
         name: head[1], label: head[1], enabled: !!head[4], primary: !!head[3], x: +head[6] || 0, y: +head[7] || 0, width: +head[4] || 0, height: +head[5] || 0,
-        refresh: 0, scale: 1, rotation: { normal: 0, left: 90, inverted: 180, right: 270 }[head[8] || 'normal'], raw: [], fbW: +head[4] || 0, fbH: +head[5] || 0, modeW: 0, modeH: 0,
+        refresh: 0, scale: 1, rotation: { normal: 0, left: 90, inverted: 180, right: 270 }[head[8] || 'normal'], raw: [],
       } : null;
       if (cur) out.push(cur);
       continue;
@@ -73,31 +63,32 @@ async function listX11() {
         const rate = parseFloat(tok);
         if (!rate) continue;
         cur.raw.push({ w: +mode[1], h: +mode[2], r: rate });
-        if (tok.includes('*')) { cur.refresh = Math.round(rate * 100) / 100; cur.modeW = +mode[1]; cur.modeH = +mode[2]; }
+        if (tok.includes('*')) cur.refresh = Math.round(rate * 100) / 100;
       }
     }
   }
-  const G = currentG();
-  for (const d of out) {
-    d.modes = groupModes(d.raw); delete d.raw;
-    if (d.enabled && d.modeW) {
-      // the mode it runs at, and its scale: G over how much it's being supersampled (framebuffer extent / mode)
-      const [rw] = d.rotation % 180 ? [d.modeH, d.modeW] : [d.modeW, d.modeH];
-      const k = rw ? d.fbW / rw : 1;
-      d.width = d.modeW; d.height = d.modeH;
-      d.scale = Math.max(1, quarter(G / (k || 1)));
-      d.x = Math.round((d.x / G) * 100) / 100; d.y = Math.round((d.y / G) * 100) / 100;   // logical points (kept exact enough that × G lands on the pixel)
-    } else if (d.rotation === 90 || d.rotation === 270) [d.width, d.height] = [d.height, d.width];
-    delete d.fbW; delete d.fbH; delete d.modeW; delete d.modeH;
-  }
+  for (const d of out) { d.modes = groupModes(d.raw); delete d.raw; }
   return out;
+}
+
+// The compositor's outputs: modes in pixels, the position in logical points (a 3840-wide monitor at 200 % is
+// 1920 wide), like macOS arranges them.
+async function listWayland() {
+  const C = compositor.get();
+  if (!C) return [];
+  const r = await C.request('outputs');
+  return (r?.outputs || []).map((o) => ({
+    name: o.name, label: o.label || o.name, enabled: !!o.enabled, primary: !!o.primary, x: o.x, y: o.y, width: o.width, height: o.height,
+    refresh: Math.round((o.refresh || 0) * 100) / 100, scale: o.scale || 1, rotation: o.rotation || 0, physW: o.physW || 0, physH: o.physH || 0,
+    modes: groupModes((o.modes || []).map((m) => ({ w: m[0], h: m[1], r: m[2] }))),
+  }));
 }
 
 async function list() {
   const b = backend();
   let displays = [];
   try {
-    if (b === 'x11') displays = await listX11();
+    if (b === 'wayland') displays = await listWayland();
     else if (process.env.HYPRLAND_INSTANCE_SIGNATURE && has('hyprctl')) displays = await listHyprland();   // read-only
     else if (process.env.DISPLAY && has('xrandr')) displays = await listX11();                             // read-only
   } catch { displays = []; }
@@ -114,12 +105,14 @@ const save = (list) => {
 };
 
 /**
- * Every monitor at once, in ONE xrandr call: one mode set for the whole layout (one call per monitor made the
- * screen blank and re-light several times, and could fail half way with monitors left overlapping).
- * list: [{ name, width, height, refresh, rotation, x, y, enabled, primary }]
+ * Every monitor at once, in ONE change: the compositor tests the whole layout with the graphics driver first and
+ * applies it only if all of it works (a mode a monitor can't do leaves everything as it was).
+ * list: [{ name, width, height, refresh, rotation, x, y, enabled, primary, scale }]
  */
 async function applyAll(list) {
-  if (backend() !== 'x11') return { ok: false, err: 'Display changes are made in the LiquidDesktop session. In a testing window your own desktop keeps control of its monitors.' };
+  if (backend() !== 'wayland') return { ok: false, err: 'Display changes are made in the LiquidDesktop session. In a testing window your own desktop keeps control of its monitors.' };
+  const C = compositor.get();
+  if (!C) return { ok: false, err: 'The compositor isn’t answering.' };
   const on = list.filter((c) => c.enabled !== false);
   if (!on.length) return { ok: false, err: 'At least one display has to stay on.' };
   // the layout starts at 0,0 and exactly one display is the main one
@@ -128,49 +121,19 @@ async function applyAll(list) {
   let seen = false;
   const fixed = list.map((c) => {
     const o = { ...c };
-    if (o.enabled !== false) { o.x = Math.round((o.x - minX) * 100) / 100; o.y = Math.round((o.y - minY) * 100) / 100; o.primary = !!o.primary && !seen; if (o.primary) seen = true; } else o.primary = false;
+    if (o.enabled !== false) { o.x = Math.round(o.x - minX); o.y = Math.round(o.y - minY); o.primary = !!o.primary && !seen; if (o.primary) seen = true; } else o.primary = false;
     return o;
   });
-  // Only what changed is sent (NVIDIA's driver re-programs every output it's told about, and a full mode set
-  // of all monitors at once hung its display engine), and never two at a time.
   if (busy) return { ok: false, err: 'Still applying the previous display change. Try again in a few seconds.' };
   busy = true;
   try {
-    const now = (await listX11()).reduce((m, d) => (m[d.name] = d, m), {});
-    const args = [];
-    // the scale everything draws at, and how much each display is supersampled to look like its own scale
-    const G = Math.max(1, ...fixed.filter((c) => c.enabled !== false).map((c) => +c.scale || 1));
-    const Gnow = currentG();
-    const scaling = G !== 1 || Gnow !== 1 || Object.values(now).some((d) => d.enabled && (d.scale || 1) !== Gnow);
-    const scaleChanged = G !== Gnow || fixed.some((c) => c.enabled !== false && now[c.name] && (+c.scale || 1) !== (now[c.name].scale || 1));
-    const off = fixed.filter((c) => c.enabled === false && now[c.name]?.enabled);
-    for (const c of off) args.push('--output', c.name, '--off');
-    for (const c of fixed.filter((x) => x.enabled !== false)) {
-      const d = now[c.name] || {};
-      const modeChanged = !d.enabled || d.width !== c.width || d.height !== c.height || (c.refresh && Math.abs((d.refresh || 0) - c.refresh) > 0.05) || (d.rotation || 0) !== (c.rotation || 0);
-      const posChanged = Math.abs(d.x - c.x) > 0.02 || Math.abs(d.y - c.y) > 0.02;
-      const primChanged = !!d.primary !== !!c.primary && c.primary;
-      if (!modeChanged && !posChanged && !primChanged && !scaleChanged) continue;
-      const a = ['--output', c.name];
-      if (modeChanged) {
-        a.push('--mode', `${c.width}x${c.height}`);
-        if (c.refresh) a.push('--rate', String(c.refresh));
-        a.push('--rotate', { 0: 'normal', 90: 'left', 180: 'inverted', 270: 'right' }[c.rotation || 0]);
-      }
-      if (scaling) { const k = G / (+c.scale || 1); a.push('--scale', `${k}x${k}`); }
-      a.push('--pos', `${Math.round(c.x * G)}x${Math.round(c.y * G)}`);
-      if (c.primary) a.push('--primary');
-      args.push(...a);
-    }
-    if (!args.length) { save(fixed); return { ok: true, unchanged: true }; }
-    const r = await run('xrandr', args);
-    if (r.ok) save(fixed);
-    // a new overall scale: LiquidDesktop and apps pick it up at the next login (the displays are already right)
-    let relogin = false;
-    if (r.ok && G !== Gnow) { writeG(G); relogin = true; }
-    // give the driver time to finish before anything else touches the screens
-    await new Promise((res) => setTimeout(res, 1500));
-    return { ...r, relogin, scale: G };
+    // NAME EN W H HZ X Y SCALE ROT PRIMARY, one monitor after another (compositor/output.c, output_configure)
+    const spec = fixed.map((c) => [c.name, c.enabled === false ? 0 : 1, c.width | 0, c.height | 0, (+c.refresh || 0).toFixed(3), c.x | 0, c.y | 0,
+      (+c.scale || 1).toFixed(3), c.rotation | 0, c.primary ? 1 : 0].join(' ')).join(';');
+    const r = await C.request('output-set', spec);
+    const ok = !!r?.ok;
+    if (ok) save(fixed);
+    return { ok, err: ok ? '' : (r?.err || 'The compositor didn’t answer.'), relogin: false, scale: 1 };
   } finally { busy = false; }
 }
 let busy = false;
@@ -182,11 +145,12 @@ async function apply(name, cfg) {
 }
 const readSaved = () => { try { return JSON.parse(fs.readFileSync(SAVED(), 'utf8')); } catch { return {}; } };
 
-/** Session start: put back what the user chose last time (X11 only) — in one go, and only if it differs. */
+/** Session start: put back what the user chose last time — in one go, and only if it differs. */
 async function restoreSaved() {
-  if (backend() !== 'x11') return;
+  if (backend() !== 'wayland') return;
   const saved = readSaved();
   const { displays } = await list();
+  known = new Set(displays.map((d) => d.name));   // (hotplug: what's new from here on)
   if (!displays.some((d) => saved[d.name])) return;
   const want = displays.map((d) => ({ ...d, ...(saved[d.name] ? slim(saved[d.name]) : {}) }));
   const same = (a, b) => a.enabled === b.enabled && (!a.enabled || (a.width === b.width && a.height === b.height && a.x === b.x && a.y === b.y
@@ -196,17 +160,11 @@ async function restoreSaved() {
 }
 
 /* ------------------------------------------------------------------ plugging monitors in and out */
-// Every output, connected or not, with where it is if it's on (a monitor that was unplugged keeps its CRTC — and
-// the screen keeps its size — until someone turns it off; a bare X server doesn't do that, nor turn a new one on).
+/** Every monitor the compositor has (connected ones: an unplugged monitor is gone from it). */
 async function outputs() {
-  const r = await run('xrandr', ['--query']);
-  const out = [];
-  for (const line of r.out.split('\n')) {
-    const m = line.match(/^(\S+) (connected|disconnected)( primary)?\s*(?:(\d+)x(\d+)\+(\d+)\+(\d+))?/);
-    if (m) out.push({ name: m[1], connected: m[2] === 'connected', primary: !!m[3], enabled: !!m[4], w: +m[4] || 0, h: +m[5] || 0, x: +m[6] || 0, y: +m[7] || 0, hasModes: false });
-    else if (out.length && /^\s+\d+x\d+/.test(line)) out[out.length - 1].hasModes = true;
-  }
-  return out;
+  const C = compositor.get();
+  const r = C ? await C.request('outputs') : null;
+  return (r?.outputs || []).map((o) => ({ name: o.name, connected: true, primary: !!o.primary, enabled: !!o.enabled, w: o.lw, h: o.lh, x: o.x, y: o.y, hasModes: (o.modes || []).length > 0 }));
 }
 const OPTS_KEY = '__options';
 const options = () => ({ connect: 'extend', ...(readSaved()[OPTS_KEY] || {}) });
@@ -219,58 +177,34 @@ function setOptions(o) {
 }
 
 /**
- * A monitor was plugged in or out (main/session/session.js, on the X server's RandR events, once they've settled):
- *  - unplugged but still switched on → switched off, so the screen shrinks back and nothing is drawn for it
- *  - plugged in and off → the layout you chose for it before (Settings › Displays), else, like a Mac, the desktop
- *    extends onto it, to the right (or it mirrors, or stays off: Settings › Displays › When a display is connected).
- *    One you turned off yourself stays off.
- * Everything in ONE xrandr call. Returns what was done (for the log), or null when nothing needed doing.
+ * A monitor was plugged in (main/session/session.js, when the compositor reports a change). The compositor has
+ * already turned it on, extended to the right, like a Mac; here it gets the layout you chose for it before
+ * (Settings › Displays), or is turned off if that's what Settings › Displays › When a display is connected says.
+ * (Mirroring isn't offered by the compositor: a monitor set to mirror extends instead.) One you turned off
+ * yourself stays off. Returns what was done (for the log), or null when nothing needed doing.
  */
-let hotplugBusy = false;
+let hotplugBusy = false, known = null;
 async function hotplug() {
-  if (backend() !== 'x11' || hotplugBusy || busy) return null;
+  if (backend() !== 'wayland' || hotplugBusy || busy) return null;
   hotplugBusy = true;
   try {
-    const outs = await outputs();
-    const saved = readSaved(), opt = options();
-    const G = currentG();
-    const on = outs.filter((o) => o.connected && o.enabled);
-    const args = [], did = [];
-    for (const o of outs.filter((x) => !x.connected && x.enabled)) { args.push('--output', o.name, '--off'); did.push(`${o.name} unplugged: off`); }
-    const fresh = outs.filter((o) => o.connected && !o.enabled && o.hasModes && saved[o.name]?.enabled !== false);
-    if (fresh.length && opt.connect !== 'off') {
-      const prim = on.find((o) => o.primary) || on[0];
-      let right = on.reduce((m, o) => Math.max(m, o.x + o.w), 0);
-      for (const o of fresh) {
-        const sv = saved[o.name];
-        if (sv && sv.enabled && sv.width && sv.height) {
-          const k = G / (sv.scale || 1);
-          args.push('--output', o.name, '--mode', `${sv.width}x${sv.height}`, ...(sv.refresh ? ['--rate', String(sv.refresh)] : []),
-            '--rotate', { 0: 'normal', 90: 'left', 180: 'inverted', 270: 'right' }[sv.rotation || 0], ...(G !== 1 || k !== 1 ? ['--scale', `${k}x${k}`] : []), '--pos', `${Math.round(sv.x * G)}x${Math.round(sv.y * G)}`);
-          did.push(`${o.name} plugged in: its saved layout`);
-        } else if (opt.connect === 'mirror' && prim) {
-          args.push('--output', o.name, '--auto', '--same-as', prim.name);
-          did.push(`${o.name} plugged in: mirroring ${prim.name}`);
-        } else {
-          // to the right of everything that's on, at its best mode (--auto), lined up with the top
-          args.push('--output', o.name, '--auto', ...(G !== 1 ? ['--scale', `${G}x${G}`] : []), '--pos', `${right}x0`);   // at 100%, among displays drawn at G
-          did.push(`${o.name} plugged in: extended to the right`);
-          right += 1;   // the next one goes after it: its width isn't known before the mode is set, so a second pass places it
-        }
-      }
-      if (!on.length && !outs.some((o) => o.primary)) args.push('--output', fresh[0].name, '--primary');
-    }
-    if (!args.length) return null;
-    const r = await run('xrandr', args);
-    // a second fresh monitor was put at a placeholder spot: now that widths are known, line them up
-    if (fresh.length > 1 && r.ok) {
-      const now = await outputs();
-      let x = 0; const fix = [];
-      for (const o of now.filter((q) => q.connected && q.enabled).sort((a, b) => a.x - b.x)) { if (o.x !== x) fix.push('--output', o.name, '--pos', `${x}x${o.y}`); x += o.w; }
-      if (fix.length) await run('xrandr', fix);
-    }
-    await new Promise((res) => setTimeout(res, 1500));   // let the driver finish before anything draws for the new layout
-    return { ok: r.ok, did, args, err: r.ok ? null : r.err.trim() };
+    const { displays } = await list();
+    const before = known || new Set(displays.map((d) => d.name));
+    known = new Set(displays.map((d) => d.name));
+    const fresh = displays.filter((d) => !before.has(d.name));
+    if (!fresh.length) return null;
+    const saved = readSaved(), opt = options(), did = [];
+    const want = displays.map((d) => {
+      if (!fresh.includes(d)) return d;
+      const sv = saved[d.name];
+      if (sv && sv.width && sv.height) { did.push(`${d.name} plugged in: its saved layout`); return { ...d, ...slim(sv) }; }
+      if (opt.connect === 'off') { did.push(`${d.name} plugged in: kept off`); return { ...d, enabled: false, primary: false }; }
+      did.push(`${d.name} plugged in: extended to the right`);
+      return d;
+    });
+    if (!did.some((x) => !/extended/.test(x))) return { ok: true, did };
+    const r = await applyAll(want);
+    return { ok: r.ok, did, err: r.ok ? null : r.err };
   } finally { hotplugBusy = false; }
 }
 

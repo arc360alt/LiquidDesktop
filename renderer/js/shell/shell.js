@@ -260,7 +260,7 @@ function onMediaKey(e) {
   if (kind && mediaKey(kind) !== false) e.preventDefault();
 }
 
-/** Session mode: global shortcuts arrive from the X11 window manager. */
+/** Session mode: global shortcuts arrive from the window manager. */
 export function initSessionShell({ windowMenu }) {
   S.on('session:notify', (n) => notify(n));
   // an Android app couldn't open (Android turned off, not installed…)

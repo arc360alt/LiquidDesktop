@@ -7,6 +7,7 @@ packaging/arch/*.pkg.tar.*
 __pycache__/
 # downloaded by tools/fetch-cursors.sh (CC BY-NC-ND, not ours to commit)
 session/cursors/MacOS-Tahoe-Cursor/
-bridge/build/
+# tools/wl-test.sh's screenshots and logs, when no folder is given
+wl-test/
 packaging/android/no-caption/overlay.keystore
 addonsprompt.md

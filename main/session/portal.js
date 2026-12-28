@@ -239,7 +239,10 @@ async function fixDialogs({ stopOther = false } = {}) {
     const secret = ['kwallet', 'gnome-keyring'].filter(have).join(';');
     fs.mkdirSync(path.dirname(PORTAL_CONF), { recursive: true });
     fs.writeFileSync(PORTAL_CONF, ['# written by LiquidDesktop at login (delete this line to keep your own edits)', '[preferred]', `default=${others};`,
-      secret ? `org.freedesktop.impl.portal.Secret=${secret};` : null, `org.freedesktop.impl.portal.FileChooser=liquiddesktop;${others};`, `org.freedesktop.impl.portal.AppChooser=liquiddesktop;${others};`].filter(Boolean).join('\n') + '\n');
+      secret ? `org.freedesktop.impl.portal.Secret=${secret};` : null, `org.freedesktop.impl.portal.FileChooser=liquiddesktop;${others};`, `org.freedesktop.impl.portal.AppChooser=liquiddesktop;${others};`,
+      // screen sharing and screenshots for apps (browsers, OBS, video calls): xdg-desktop-portal-wlr, which reads
+      // the screen through the compositor's screencopy (GNOME's and KDE's only work with their own compositors)
+      have('wlr') ? 'org.freedesktop.impl.portal.ScreenCast=wlr;' : null, have('wlr') ? 'org.freedesktop.impl.portal.Screenshot=wlr;' : null].filter(Boolean).join('\n') + '\n');
   }
   if (mine(MIMEAPPS)) require('../apps/defaultapps').refresh();   // folders → Files, plus the other Default Apps choices
   // apps opened from LiquidDesktop from now on ask the portal for their dialogs
@@ -247,7 +250,8 @@ async function fixDialogs({ stopOther = false } = {}) {
   if (!/portals/.test(process.env.GDK_DEBUG || '')) process.env.GDK_DEBUG = [process.env.GDK_DEBUG, 'portals'].filter(Boolean).join(',');
   if (fs.existsSync('/usr/lib/qt6/plugins/platformthemes/libqxdgdesktopportal.so')) process.env.QT_QPA_PLATFORMTHEME = 'xdgdesktopportal';
   // the portal: this session's settings, then a fresh start (apps opened from now on get the new dialogs)
-  await run('dbus-update-activation-environment', ['--systemd', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_DESKTOP', 'XDG_SESSION_TYPE', 'DISPLAY', 'XAUTHORITY', 'GTK_USE_PORTAL', 'QT_QPA_PLATFORMTHEME']);
+  // (WAYLAND_DISPLAY: the portals connect to the compositor — screen sharing, the GTK portal's own windows)
+  await run('dbus-update-activation-environment', ['--systemd', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_DESKTOP', 'XDG_SESSION_TYPE', 'WAYLAND_DISPLAY', 'DISPLAY', 'XAUTHORITY', 'GTK_USE_PORTAL', 'QT_QPA_PLATFORMTHEME']);
   await run('systemctl', ['--user', 'restart', 'xdg-desktop-portal.service']);
   log.push('restarted the desktop portal');
   // the other file manager holding the name

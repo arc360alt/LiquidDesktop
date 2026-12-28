@@ -4,7 +4,7 @@
 import { h, $, $$, fileUrl, timeAgo } from '../core/util.js';
 import { api } from '../core/sys.js';
 import { registry } from '../wm/wm.js';
-import { isSession, session as S } from '../core/layer.js';
+import { isSession, session as S, wmScale } from '../core/layer.js';
 import { contextMenu } from './menus.js';
 
 let layerEl = null, target = null, saved = null;
@@ -41,7 +41,7 @@ export async function openClipboard(at) {
   else if (target && 'selectionStart' in target) saved = { start: target.selectionStart, end: target.selectionEnd };
   if (isSession && !at) {
     const p = await S.invoke('wm:pointer').catch(() => null);
-    if (p) at = { x: p.x / (devicePixelRatio || 1) - screenLeft, y: p.y / (devicePixelRatio || 1) - screenTop };
+    if (p) at = { x: p.x / wmScale() - screenLeft, y: p.y / wmScale() - screenTop };
   }
   build(at);
 }

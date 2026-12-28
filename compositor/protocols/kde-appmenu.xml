@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- LiquidDesktop's description (MIT) of the "appmenu" interface KDE's apps and Qt use to say where a window's menu
+     bar is published (a com.canonical.dbusmenu object on the session bus), so a desktop can show it in its own menu
+     bar. Written from the interface's names and wire format, to be compatible with clients that speak it. -->
+<protocol name="kde_appmenu">
+  <interface name="org_kde_kwin_appmenu_manager" version="2">
+    <request name="create">
+      <description summary="the menu object of one surface"/>
+      <arg name="id" type="new_id" interface="org_kde_kwin_appmenu"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+    <request name="release" type="destructor" since="2"/>
+  </interface>
+
+  <interface name="org_kde_kwin_appmenu" version="2">
+    <request name="set_address">
+      <description summary="where the surface's menu bar is: a D-Bus service name and object path"/>
+      <arg name="service_name" type="string"/>
+      <arg name="object_path" type="string"/>
+    </request>
+    <request name="release" type="destructor"/>
+  </interface>
+</protocol>

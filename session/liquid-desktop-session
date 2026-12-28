@@ -1,261 +1,122 @@
 #!/bin/sh
-# LiquidDesktop X11 session. Started by a display manager (liquid-desktop.desktop), by startx/xinit,
-# or nested for testing (tools/xephyr-test.sh). LiquidDesktop itself is the window manager.
+# LiquidDesktop Wayland session. Started by a display manager (liquid-desktop.desktop in wayland-sessions), from a
+# text console, or nested in a window for testing (tools/nested.sh). The screen is drawn by LiquidDesktop's own
+# compositor (compositor/, liquid-compositor), which starts LiquidDesktop inside it; LiquidDesktop is the window
+# manager and the whole interface. X11 apps run through Xwayland, started the first time one needs it.
 HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+PROFILE_DIR="${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}"
 export XDG_CURRENT_DESKTOP=LiquidDesktop
 export XDG_SESSION_DESKTOP=LiquidDesktop
-export XDG_SESSION_TYPE=x11
-export GDK_BACKEND=x11
-export QT_QPA_PLATFORM=xcb
-export GTK_CSD=0
-# LiquidDesktop's cursors, for the desktop itself and every app started in the session
-# the cursor theme chosen in Settings › Mouse (macOS Tahoe by default, LiquidCursor if it wasn't downloaded)
-CUR_FILE="${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/cursor-theme"
+export XDG_SESSION_TYPE=wayland
+# apps on Wayland where they can, X11 (Xwayland) where they can't
+export GDK_BACKEND=wayland,x11
+export QT_QPA_PLATFORM="wayland;xcb"
+export MOZ_ENABLE_WAYLAND=1
+export ELECTRON_OZONE_PLATFORM_HINT=auto
+export CLUTTER_BACKEND=wayland
+export _JAVA_AWT_WM_NONREPARENTING=1
+unset GTK_CSD
+# the cursor theme chosen in Settings › Mouse (macOS Tahoe by default, LiquidCursor if it wasn't downloaded), for
+# the compositor and every app started in the session
+CUR_FILE="$PROFILE_DIR/cursor-theme"
 [ -r "$CUR_FILE" ] && read -r SAVED_THEME SAVED_SIZE < "$CUR_FILE"
 DEFAULT_CURSOR=LiquidCursor; [ -d "$HERE/session/cursors/MacOS-Tahoe-Cursor/cursors" ] && DEFAULT_CURSOR=MacOS-Tahoe-Cursor
 export XCURSOR_THEME="${XCURSOR_THEME_OVERRIDE:-${SAVED_THEME:-$DEFAULT_CURSOR}}"
 export XCURSOR_SIZE="${SAVED_SIZE:-48}"
 export XCURSOR_PATH="$HERE/session/cursors:$HOME/.local/share/icons:$HOME/.icons:/usr/share/icons:/usr/share/pixmaps"
-unset ELECTRON_RUN_AS_NODE WAYLAND_DISPLAY
+unset ELECTRON_RUN_AS_NODE
+# A real login draws on the monitors (DRM): a display left over from another desktop must not make the compositor
+# open a window on it instead. Nested (tools/nested.sh), the compositor is a window on the desktop it runs in.
+[ "$LIQUID_NESTED_SESSION" = 1 ] || unset WAYLAND_DISPLAY DISPLAY
 
-command -v xsetroot >/dev/null && xsetroot -cursor_name left_ptr || true
-
-# Tell every app about the cursor theme the standard X11 ways. X resources are read by libXcursor
-# (Qt, Chromium, xterm…); XSETTINGS are read by GTK apps and take priority over gtk-3.0/settings.ini.
-# Settings › Displays › Interface size (ui-scale, in percent): LiquidDesktop scales itself with it (main/main.js);
-# other apps get it as the screen's DPI (96 = 100%), which GTK, Qt, Chromium and Electron apps size their text by.
-UI_SCALE="$(tr -dc '0-9' < "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/ui-scale" 2>/dev/null)"
-UI_DPI=""
-[ -n "$UI_SCALE" ] && [ "$UI_SCALE" -ge 75 ] && [ "$UI_SCALE" -le 300 ] && [ "$UI_SCALE" -ne 100 ] && UI_DPI=$((96 * UI_SCALE / 100))
-if command -v xrdb >/dev/null; then
-  printf 'Xcursor.theme: %s\nXcursor.size: %s\n' "$XCURSOR_THEME" "$XCURSOR_SIZE" | xrdb -merge
-  [ -n "$UI_DPI" ] && printf 'Xft.dpi: %s\n' "$UI_DPI" | xrdb -merge
-fi
-if command -v xsettingsd >/dev/null; then
-  XSD_CONF="${XDG_RUNTIME_DIR:-/tmp}/liquid-desktop-xsettingsd.conf"
-  printf 'Gtk/CursorThemeName "%s"\nGtk/CursorThemeSize %s\n' "$XCURSOR_THEME" "$XCURSOR_SIZE" > "$XSD_CONF"
-  [ -n "$UI_DPI" ] && printf 'Xft/DPI %s\n' "$((UI_DPI * 1024))" >> "$XSD_CONF"
-  xsettingsd -c "$XSD_CONF" >/dev/null 2>&1 &
-  XSD=$!
-fi
+log() {
+  echo "liquid-desktop: $*" >&2
+  { mkdir -p "$PROFILE_DIR" && echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [session] $*" >> "$PROFILE_DIR/crashes.log"; } 2>/dev/null
+}
 
 # Your rendering choice (Settings › Developer › Rendering), saved per user, overrides what the system set (e.g.
 # Lumen's /etc/environment when no real GPU driver drives the screen):
-#   hardware  the GPU: the software-rendering variables are dropped, and "--backend xrender" from LIQUID_PICOM_ARGS
-#   software  no GPU: the variables are set
-#   automatic (no file) whatever the system set, plus the llvmpipe check below
-RENDER_CHOICE="$(cat "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/rendering" 2>/dev/null | tr -d '[:space:]')"
-# (Not in a nested session on a server without a GPU, such as Xephyr: "hardware" would draw nothing there.)
+#   hardware  the GPU: the software-rendering variables are dropped
+#   software  no GPU: the compositor draws with Mesa's software renderer and without blur, LiquidDesktop without
+#             the GPU (main/main.js)
+#   automatic (no file) whatever the system set; software when there's no GPU render node at all
+RENDER_CHOICE="$(cat "$PROFILE_DIR/rendering" 2>/dev/null | tr -d '[:space:]')"
 [ "$LIQUID_NESTED_SOFTWARE" = 1 ] && RENDER_CHOICE=software
 case "$RENDER_CHOICE" in
-  hardware)
-    unset LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER LIQUID_SOFTWARE_RENDERING
-    LIQUID_PICOM_ARGS="$(printf ' %s ' "$LIQUID_PICOM_ARGS" | sed 's/ --backend[ =]xrender / /g; s/^ *//; s/ *$//')"
-    export LIQUID_PICOM_ARGS
-    LIQUID_RENDERING_FORCED=1 ;;
-  software)
-    export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LIQUID_SOFTWARE_RENDERING=1
-    case " $LIQUID_PICOM_ARGS " in *" --backend"*) ;; *) LIQUID_PICOM_ARGS="${LIQUID_PICOM_ARGS:+$LIQUID_PICOM_ARGS }--backend xrender" ;; esac
-    export LIQUID_PICOM_ARGS
-    LIQUID_RENDERING_FORCED=1 ;;
+  hardware) unset LIBGL_ALWAYS_SOFTWARE GALLIUM_DRIVER LIQUID_SOFTWARE_RENDERING ;;
+  software) export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LIQUID_SOFTWARE_RENDERING=1 ;;
+  *)
+    if [ -z "$LIQUID_SOFTWARE_RENDERING" ] && [ "$LIBGL_ALWAYS_SOFTWARE" = 1 ]; then LIQUID_SOFTWARE_RENDERING=1; fi
+    if [ -z "$LIQUID_SOFTWARE_RENDERING" ] && ! ls /dev/dri/renderD* >/dev/null 2>&1; then
+      log "no GPU render node (/dev/dri/renderD*): using software rendering"
+      LIQUID_SOFTWARE_RENDERING=1
+    fi ;;
 esac
-
-# Software rendering (no usable GPU): LIQUID_SOFTWARE_RENDERING=1 or LIBGL_ALWAYS_SOFTWARE=1 set by the distro or
-# you, or OpenGL turns out to be llvmpipe (a VM without virgl, a missing driver). LiquidDesktop then draws
-# without the GPU (main/main.js) and picom uses a config without GLX-only features (blur, shaders, GLX vsync).
-if [ -z "$LIQUID_SOFTWARE_RENDERING" ] && [ "$LIBGL_ALWAYS_SOFTWARE" = 1 ]; then LIQUID_SOFTWARE_RENDERING=1; fi
-# what OpenGL / GLX is here (asked once; used for the llvmpipe check and the NVIDIA settings below)
-GLXINFO=""
-[ -z "$LIQUID_SOFTWARE_RENDERING" ] && command -v glxinfo >/dev/null && GLXINFO="$(glxinfo -B 2>/dev/null)"
-if [ -z "$LIQUID_SOFTWARE_RENDERING" ] \
-    && printf '%s\n' "$GLXINFO" | grep -i "renderer string" | grep -qiE "llvmpipe|softpipe|swrast"; then
-  LIQUID_SOFTWARE_RENDERING=1
-  # "hardware" chosen in Settings, but there's no GPU OpenGL at all right now (a driver that didn't load: often an
-  # update that needs a restart, when the kernel module and the driver's libraries differ). GPU drawing would give
-  # a black desktop, so this session draws in software; the saved choice is kept for the next one.
-  if [ -n "$LIQUID_RENDERING_FORCED" ]; then
-    echo "liquid-desktop: Rendering is set to hardware, but OpenGL is software (llvmpipe) — no GPU driver is working (restart after a driver update?): using software rendering this time" >&2
-    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [session] hardware rendering chosen but OpenGL is llvmpipe: software rendering this session" >> "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/crashes.log" 2>/dev/null
-    export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
-  else
-    echo "liquid-desktop: OpenGL is software (llvmpipe): using software rendering" >&2
-  fi
-fi
-[ "$LIQUID_SOFTWARE_RENDERING" = 1 ] && export LIQUID_SOFTWARE_RENDERING || unset LIQUID_SOFTWARE_RENDERING
-
-# NVIDIA's own driver drives the screen (its GLX, not just the driver being loaded: on hybrid laptops the
-# screen is usually driven by the Intel/AMD chip). picom's GLX backend then needs:
-#   --xrender-sync-fence  wait for apps' drawing to finish before using it (otherwise windows show black or
-#                         stale until something else changes them: a black wallpaper, app windows that never appear)
-#   --no-use-damage       redraw whole frames: with NVIDIA's driver, redrawing only changed parts leaves areas
-#                         unrefreshed (the same symptoms); a whole frame costs a discrete GPU next to nothing
-# (glx-no-stencil is gone in picom 11+, and vsync works with NVIDIA's GLX, so those stay as they are.) Both are
-# added to LIQUID_PICOM_ARGS unless it already says otherwise, so a distro's own flags win and nothing doubles up.
-# Without glxinfo (it's in an optional package) the RandR providers tell: "NVIDIA-0" is NVIDIA's driver driving
-# the screen; "NVIDIA-G0" is only a render-offload GPU on a hybrid laptop (the screen is the other chip's).
-LIQUID_NVIDIA=""
-if [ "$LIQUID_SOFTWARE_RENDERING" != 1 ] && { [ "$__GLX_VENDOR_LIBRARY_NAME" = nvidia ] \
-    || printf '%s\n' "$GLXINFO" | grep -qiE "(server glx vendor string|client glx vendor string|OpenGL vendor string):[[:space:]]*NVIDIA" \
-    || { [ -z "$GLXINFO" ] && command -v xrandr >/dev/null && xrandr --listproviders 2>/dev/null | grep -q 'name:NVIDIA-0'; }; }; then
-  LIQUID_NVIDIA=1
-  case " $LIQUID_PICOM_ARGS " in *" --xrender-sync-fence "*) ;; *) LIQUID_PICOM_ARGS="${LIQUID_PICOM_ARGS:+$LIQUID_PICOM_ARGS }--xrender-sync-fence" ;; esac
-  case " $LIQUID_PICOM_ARGS " in *" --use-damage "*|*" --no-use-damage "*) ;; *) LIQUID_PICOM_ARGS="$LIQUID_PICOM_ARGS --no-use-damage" ;; esac
-  export LIQUID_PICOM_ARGS LIQUID_NVIDIA
-  echo "liquid-desktop: NVIDIA driver: picom $LIQUID_PICOM_ARGS" >&2
-  # Several monitors: NVIDIA's GLX syncs to whichever monitor it picks first (often not the main one, or a slower
-  # one), and the whole desktop then stutters. Sync to the main monitor instead (unless you set it yourself).
-  # It's worked out again every time picom starts (sync_to_main below): the main monitor often changes after
-  # login — LiquidDesktop applies your saved display layout — and LiquidDesktop restarts picom when it does.
-  [ -n "$__GL_SYNC_DISPLAY_DEVICE" ] && export LIQUID_SYNC_FIXED=1   # you chose one yourself: kept
-fi
-sync_to_main() {
-  [ -n "$LIQUID_NVIDIA" ] && [ -z "$LIQUID_SYNC_FIXED" ] && command -v xrandr >/dev/null || return 0
-  if [ "$(xrandr --listactivemonitors 2>/dev/null | sed -n 's/^Monitors: //p')" -gt 1 ] 2>/dev/null; then
-    LIQUID_SYNC_OUT="$(xrandr --query 2>/dev/null | awk '/ connected primary [0-9]/ { print $1; exit }')"
-    if [ -n "$LIQUID_SYNC_OUT" ]; then export __GL_SYNC_DISPLAY_DEVICE="$LIQUID_SYNC_OUT"; echo "liquid-desktop: NVIDIA vsync on $LIQUID_SYNC_OUT" >&2; return 0; fi
-  fi
-  unset __GL_SYNC_DISPLAY_DEVICE
-}
-
-# the compositor: real blur behind the glass, rounded corners, shadows. Software rendering, or a picom backend
-# other than glx/egl asked for in LIQUID_PICOM_ARGS (Lumen sets "--backend xrender"): the software config.
-# LIQUID_PICOM_ARGS is always added on top.
-PICOM_CONF="$HERE/session/picom.conf"
-case " $LIQUID_PICOM_ARGS " in
-  *" --backend glx "*|*" --backend=glx "*|*" --backend egl "*|*" --backend=egl "*) ;;
-  *" --backend "*|*" --backend="*) PICOM_CONF="$HERE/session/picom-software.conf" ;;
-esac
-[ "$LIQUID_SOFTWARE_RENDERING" = 1 ] && PICOM_CONF="$HERE/session/picom-software.conf"
-# picom is started and watched by a small loop below. When it can't start with a configuration (GLX features the
-# driver lacks, an NVIDIA option that driver version doesn't take…) the next one is tried, ending with software
-# rendering — before, the session simply ran without a compositor, and the transparent shell layers then covered
-# every monitor in black. When it crashes later (a display change can do that) it's started again; if one
-# configuration keeps crashing, the next one is used. LiquidDesktop also cuts its layers down to what they show
-# while no compositor runs (main/session/wm.js), so a monitor never goes black in the meantime.
-# Its pid is kept in a file: after the monitors are rearranged LiquidDesktop resets it (SIGUSR1, main/session/session.js).
-picom_log() {
-  echo "liquid-desktop: $*" >&2
-  { mkdir -p "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}" \
-    && echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) [picom] $*" >> "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/crashes.log"; } 2>/dev/null
-}
-no_backend() { printf ' %s ' "$1" | sed 's/ --backend[ =][^ ]* / /g; s/^ *//; s/ *$//'; }
-no_nvidia() { printf ' %s ' "$1" | sed 's/ --xrender-sync-fence / /g; s/ --no-use-damage / /g; s/^ *//; s/ *$//'; }
-# configuration N to try, as "config file|arguments"; nothing when there's no such step
-GPU_CONF="$HERE/session/picom.conf"
-picom_variant() {
-  case "$1" in
-    0) echo "$PICOM_CONF|$LIQUID_PICOM_ARGS" ;;
-    # NVIDIA: the GPU config without the extra NVIDIA options (some driver/picom versions refuse the sync fence)
-    1) [ -n "$LIQUID_NVIDIA" ] && [ "$PICOM_CONF" = "$GPU_CONF" ] && echo "$PICOM_CONF|$(no_nvidia "$LIQUID_PICOM_ARGS")" ;;
-    # GPU config, explicitly GLX, without any backend someone asked for
-    2) [ "$PICOM_CONF" = "$GPU_CONF" ] && echo "$PICOM_CONF|$(no_backend "$LIQUID_PICOM_ARGS") --backend glx" ;;
-    # software rendering: no blur, but a working desktop. NVIDIA keeps its sync fence (xrender uses it too), not
-    # --no-use-damage (a GLX workaround). Not tried, as measured on NVIDIA under Xwayland (the nested session):
-    #  - Mesa's GLX/EGL through Zink: picom starts but draws only black (or, with Kopper off, becomes llvmpipe)
-    #  - blur on xrender: the X server does it on the CPU (glamor doesn't accelerate it): 2–6 cores at a few fps
-    3) echo "$HERE/session/picom-software.conf|$(no_backend "$(printf ' %s ' "$LIQUID_PICOM_ARGS" | sed 's/ --no-use-damage / /g')") --backend xrender" ;;
-  esac
-}
-# Liquid Glass: picom with LiquidDesktop's refraction pass, when it's there. It bends and lights what's behind each
-# glass surface, live, on the GPU; the system's picom only blurs it. install.sh builds it into
-# /usr/local/lib/liquid-desktop; tools/build-picom.sh into ~/.local/share/liquid-desktop/bin. When both are there the
-# newer one wins, so an old hand-built copy doesn't hide what an update installed.
-# LIQUID_PICOM=/path/to/picom picks one by hand.
-PICOM_BIN="${LIQUID_PICOM:-}"
-GLASS_PICOM="${XDG_DATA_HOME:-$HOME/.local/share}/liquid-desktop/bin/picom"
-SYSTEM_GLASS_PICOM=/usr/local/lib/liquid-desktop/picom
-if [ -x "$SYSTEM_GLASS_PICOM" ] && { [ ! -x "$GLASS_PICOM" ] || [ "$SYSTEM_GLASS_PICOM" -nt "$GLASS_PICOM" ]; }; then
-  GLASS_PICOM="$SYSTEM_GLASS_PICOM"
-fi
-[ -z "$PICOM_BIN" ] && [ -x "$GLASS_PICOM" ] && PICOM_BIN="$GLASS_PICOM"
-[ -z "$PICOM_BIN" ] && PICOM_BIN=picom
-PICOM_PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/liquid-desktop-picom-$(printf '%s' "$DISPLAY" | tr -c 'A-Za-z0-9' _).pid"
-export LIQUID_PICOM_PIDFILE="$PICOM_PIDFILE"
-picom_supervise() {
-  CUR=""
-  trap '[ -n "$CUR" ] && kill "$CUR" 2>/dev/null; rm -f "$PICOM_PIDFILE"; exit 0' TERM INT HUP
-  V=0; CRASHES=0; TRIED="|"
-  while [ "$V" -le 3 ]; do
-    SPEC="$(picom_variant "$V")"
-    case "$TRIED" in *"|$SPEC|"*) SPEC="" ;; esac   # nothing new to try at this step
-    if [ -z "$SPEC" ]; then V=$((V + 1)); continue; fi
-    CONF="${SPEC%%|*}"; ARGS="${SPEC#*|}"
-    sync_to_main
-    rm -f "$PICOM_PIDFILE.restart"
-    T0=$(date +%s)
-    # shellcheck disable=SC2086
-    "$PICOM_BIN" --config "$CONF" $ARGS &
-    CUR=$!
-    echo "$CUR" > "$PICOM_PIDFILE"
-    wait "$CUR"
-    CODE=$?
-    CUR=""
-    # LiquidDesktop asked for a fresh start (the main monitor changed: vsync follows it); not a crash
-    if [ -e "$PICOM_PIDFILE.restart" ]; then rm -f "$PICOM_PIDFILE.restart"; continue; fi
-    RAN=$(( $(date +%s) - T0 ))
-    if [ "$RAN" -lt 8 ] && [ "$PICOM_BIN" != picom ] && command -v picom >/dev/null; then
-      # the Liquid Glass build doesn't start (an older build after a system update…): the system's picom
-      picom_log "$PICOM_BIN could not start (exit $CODE): using the system's picom (glass without refraction)"
-      PICOM_BIN=picom; V=0; TRIED="|"; CRASHES=0
-      continue
-    fi
-    if [ "$RAN" -lt 8 ]; then
-      picom_log "picom could not start ($(basename "$CONF") $ARGS, exit $CODE): trying the next configuration"
-      TRIED="$TRIED$SPEC|"; V=$((V + 1)); CRASHES=0
-      continue
-    fi
-    [ "$RAN" -gt 600 ] && CRASHES=0
-    CRASHES=$((CRASHES + 1))
-    if [ "$CRASHES" -ge 4 ]; then
-      picom_log "picom keeps exiting ($(basename "$CONF") $ARGS, exit $CODE): trying the next configuration"
-      TRIED="$TRIED$SPEC|"; V=$((V + 1)); CRASHES=0
-    else
-      picom_log "picom exited after ${RAN}s (exit $CODE): starting it again"
-      sleep 1
-    fi
-  done
-  rm -f "$PICOM_PIDFILE" "$PICOM_PIDFILE.restart"
-  picom_log "no picom configuration works here: running without a compositor (no blur or shadows)"
-}
-if command -v "$PICOM_BIN" >/dev/null; then
-  [ "$PICOM_BIN" != picom ] && echo "liquid-desktop: compositor: $PICOM_BIN (Liquid Glass refraction)" >&2
-  picom_supervise &
-  PICOM=$!
-  sleep 0.5
+if [ "$LIQUID_SOFTWARE_RENDERING" = 1 ]; then
+  export LIQUID_SOFTWARE_RENDERING
+  # (the compositor draws with OpenGL ES, which Mesa's llvmpipe provides without a GPU: LIBGL_ALWAYS_SOFTWARE;
+  # LIQUID_SOFTWARE_RENDERING also turns its blur off, too slow on the CPU)
+  export LIBGL_ALWAYS_SOFTWARE=1 WLR_RENDERER_ALLOW_SOFTWARE=1
 else
-  echo "liquid-desktop: picom not found — install it for blur, rounded corners and shadows" >&2
+  unset LIQUID_SOFTWARE_RENDERING
+fi
+# NVIDIA's own driver: wlroots needs its hardware cursor planes turned off there (the pointer is invisible or
+# flickers otherwise), and GBM through NVIDIA's backend
+if [ -e /proc/driver/nvidia/version ] && [ "$LIQUID_SOFTWARE_RENDERING" != 1 ]; then
+  export WLR_NO_HARDWARE_CURSORS="${WLR_NO_HARDWARE_CURSORS:-1}"
+  export GBM_BACKEND="${GBM_BACKEND:-nvidia-drm}" __GLX_VENDOR_LIBRARY_NAME="${__GLX_VENDOR_LIBRARY_NAME:-nvidia}"
+  export LIQUID_NVIDIA=1
 fi
 
-# Flatpak apps (Sober, Steam, Discord…) talk to xdg-desktop-portal, which D-Bus/systemd start for us. Without
-# this session's DISPLAY they get a portal that can't open anything (or one still pointing at an earlier
-# Wayland login) and the app hangs on launch. KDE/GNOME do the same at login.
-PORTAL_VARS="DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE XCURSOR_PATH GDK_BACKEND QT_QPA_PLATFORM GTK_CSD"
-if [ -z "$LIQUID_NESTED_SESSION" ] && [ -n "$DBUS_SESSION_BUS_ADDRESS" ]; then
-  if command -v dbus-update-activation-environment >/dev/null; then
-    # shellcheck disable=SC2086
-    dbus-update-activation-environment --systemd $PORTAL_VARS >/dev/null 2>&1
-  fi
-  if command -v systemctl >/dev/null; then
-    systemctl --user unset-environment WAYLAND_DISPLAY >/dev/null 2>&1
-    # portals left running from an earlier login still use its display: restart on demand with ours
-    systemctl --user stop xdg-desktop-portal.service xdg-desktop-portal-kde.service xdg-desktop-portal-gtk.service \
-      xdg-desktop-portal-gnome.service xdg-desktop-portal-hyprland.service xdg-desktop-portal-wlr.service >/dev/null 2>&1
-  fi
+# The compositor: built by install.sh into /usr/local/lib/liquid-desktop, by the Arch package into
+# /usr/lib/liquid-desktop, by tools/build-compositor.sh into the checkout (compositor/build). LIQUID_COMPOSITOR picks
+# one by hand. When several are there, the newest wins, so an old hand-built copy doesn't hide what an update installed.
+COMPOSITOR="${LIQUID_COMPOSITOR:-}"
+if [ -z "$COMPOSITOR" ]; then
+  for C in "$HERE/compositor/build/liquid-compositor" /usr/local/lib/liquid-desktop/liquid-compositor /usr/lib/liquid-desktop/liquid-compositor \
+      "${XDG_DATA_HOME:-$HOME/.local/share}/liquid-desktop/bin/liquid-compositor" "$(command -v liquid-compositor 2>/dev/null)"; do
+    [ -n "$C" ] && [ -x "$C" ] || continue
+    if [ -z "$COMPOSITOR" ] || [ "$C" -nt "$COMPOSITOR" ]; then COMPOSITOR="$C"; fi
+  done
 fi
-# Which portal backend serves "LiquidDesktop": one that works on X11 (KDE's, else GTK's), never a
-# Wayland-only one (Hyprland, wlroots), which would fail and leave apps waiting.
+if [ -z "$COMPOSITOR" ]; then
+  log "liquid-compositor not found: build it with tools/build-compositor.sh, or run install.sh again"
+  exit 1
+fi
+# extra options from the system or you (Settings › Developer shows them)
+COMPOSITOR_ARGS="$LIQUID_COMPOSITOR_ARGS"
+[ "$LIQUID_SOFTWARE_RENDERING" = 1 ] && COMPOSITOR_ARGS="$COMPOSITOR_ARGS --no-blur"
+[ -n "$LIQUID_WM_DEBUG" ] && COMPOSITOR_ARGS="$COMPOSITOR_ARGS --debug"
+export LIQUID_COMPOSITOR_ARGS="$COMPOSITOR_ARGS"
+# its messages: ~/.cache/liquid-desktop/compositor.log (Console › Log files), the last session's kept as .old
+# (LIQUID_COMPOSITOR_LOG elsewhere: test runs, tools/wl-test.sh, keep theirs apart from your session's)
+CLOG="${LIQUID_COMPOSITOR_LOG:-${XDG_CACHE_HOME:-$HOME/.cache}/liquid-desktop/compositor.log}"
+mkdir -p "$(dirname "$CLOG")" 2>/dev/null
+[ -e "$CLOG" ] && mv -f "$CLOG" "$CLOG.old" 2>/dev/null
+
+# Flatpak apps (Sober, Steam, Discord…) talk to xdg-desktop-portal, which D-Bus/systemd start for us. Portals left
+# running from an earlier login still use its display: they're stopped here, and started again on demand once this
+# session's WAYLAND_DISPLAY is known (session/liquid-desktop-session-inner tells D-Bus and systemd about it).
+if [ -z "$LIQUID_NESTED_SESSION" ] && [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && command -v systemctl >/dev/null; then
+  systemctl --user stop xdg-desktop-portal.service xdg-desktop-portal-kde.service xdg-desktop-portal-gtk.service \
+    xdg-desktop-portal-gnome.service xdg-desktop-portal-hyprland.service xdg-desktop-portal-wlr.service >/dev/null 2>&1
+fi
+# Which portal backend serves "LiquidDesktop": KDE's or GTK's for most things (GNOME's only works inside GNOME
+# Shell), wlroots' for screen sharing and screenshots (it reads the screen through the compositor's screencopy).
 PORTAL_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/xdg-desktop-portal/liquiddesktop-portals.conf"
 if [ ! -e "$PORTAL_CONF" ] || grep -q '^# written by LiquidDesktop' "$PORTAL_CONF" 2>/dev/null; then
   PORTALS=""
-  for P in kde gnome gtk; do [ -e "/usr/share/xdg-desktop-portal/portals/$P.portal" ] && PORTALS="$PORTALS$P;"; done
+  for P in kde gtk; do [ -e "/usr/share/xdg-desktop-portal/portals/$P.portal" ] && PORTALS="$PORTALS$P;"; done
   SECRET=""
   for P in kwallet gnome-keyring; do [ -e "/usr/share/xdg-desktop-portal/portals/$P.portal" ] && SECRET="$SECRET$P;"; done
-  if [ -n "$PORTALS" ]; then
+  WLR=""; [ -e /usr/share/xdg-desktop-portal/portals/wlr.portal ] && WLR=1
+  if [ -n "$PORTALS$WLR" ]; then
     mkdir -p "$(dirname "$PORTAL_CONF")"
     { echo '# written by LiquidDesktop at login (delete this line to keep your own edits)'
       echo '[preferred]'
       echo "default=$PORTALS"
       [ -n "$SECRET" ] && echo "org.freedesktop.impl.portal.Secret=$SECRET"
+      [ -n "$WLR" ] && { echo 'org.freedesktop.impl.portal.ScreenCast=wlr;'; echo 'org.freedesktop.impl.portal.Screenshot=wlr;'; }
       # LiquidDesktop's own Open / Save dialogs (main/session/portal.js), when installed
       if [ -e /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal ]; then
         echo "org.freedesktop.impl.portal.FileChooser=liquiddesktop;$PORTALS"
@@ -274,9 +135,9 @@ if [ -e /usr/share/xdg-desktop-portal/portals/liquiddesktop.portal ]; then
     [ -e "$D/libqxdgdesktopportal.so" ] && { export QT_QPA_PLATFORMTHEME=xdgdesktopportal; break; }
   done
 fi
-# Apps' menus in the menu bar (main/session/appmenu.js): Qt, KDE, Chromium and Electron apps do it on their own; GTK 2/3
-# apps need appmenu-gtk-module. Off when turned off in Settings › Menu Bar (they keep menus in their windows).
-if [ ! -e "${LIQUID_PROFILE:-${XDG_CONFIG_HOME:-$HOME/.config}/LiquidDesktop}/global-menu-off" ]; then
+# Apps' menus in the menu bar (main/session/appmenu.js): Qt, KDE, Chromium and Electron apps do it on their own when
+# they run through Xwayland; GTK 2/3 apps need appmenu-gtk-module. Off when turned off in Settings › Menu Bar.
+if [ ! -e "$PROFILE_DIR/global-menu-off" ]; then
   for M in /usr/lib/gtk-3.0/modules /usr/lib/x86_64-linux-gnu/gtk-3.0/modules /usr/lib64/gtk-3.0/modules; do
     if [ -e "$M/libappmenu-gtk-module.so" ]; then
       case ":$GTK_MODULES:" in *:appmenu-gtk-module:*) ;; *) export GTK_MODULES="${GTK_MODULES:+$GTK_MODULES:}appmenu-gtk-module" ;; esac
@@ -293,10 +154,11 @@ if [ ! -e "$MIMEAPPS" ]; then
     'inode/directory=liquid-desktop-files.desktop' 'x-directory/normal=liquid-desktop-files.desktop' > "$MIMEAPPS"
 fi
 
+# The compositor starts the inner script (LiquidDesktop, restarted if it crashes) once its displays are up, and
+# ends when that does: the session is over.
+# shellcheck disable=SC2086
 if [ -z "$DBUS_SESSION_BUS_ADDRESS" ] && command -v dbus-run-session >/dev/null; then
-  dbus-run-session -- "$HERE/session/liquid-desktop-session-inner" "$HERE"
+  dbus-run-session -- "$COMPOSITOR" $COMPOSITOR_ARGS -- "$HERE/session/liquid-desktop-session-inner" "$HERE" 2>>"$CLOG"
 else
-  "$HERE/session/liquid-desktop-session-inner" "$HERE"
+  "$COMPOSITOR" $COMPOSITOR_ARGS -- "$HERE/session/liquid-desktop-session-inner" "$HERE" 2>>"$CLOG"
 fi
-[ -n "$PICOM" ] && kill $PICOM 2>/dev/null
-[ -n "$XSD" ] && kill $XSD 2>/dev/null

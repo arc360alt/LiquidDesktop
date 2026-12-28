@@ -318,7 +318,7 @@ const render = {
       global == null ? null : h('div.group', row('Show app menus in the menu bar', h('label.toggle', h('input', { type: 'checkbox', checked: global, onchange: async (e) => {
         await api.appmenu.setEnabled(e.target.checked).catch(() => {});
         import('../../shell/shell.js').then(({ shell }) => shell.notify({ app: 'settings', title: 'App menus', body: e.target.checked ? 'Apps you open from now on show their menus in the menu bar.' : 'Apps you open from now on keep their menus in their own windows.' }));
-      } }), h('span')), 'Linux apps’ File, Edit, View… menus appear at the top of the screen, like on a Mac. Works with Qt, KDE, Chrome/Electron apps, and GTK apps when appmenu-gtk-module is installed. Apps that are already open change when they are opened again.')),
+      } }), h('span')), 'Linux apps’ File, Edit, View… menus appear at the top of the screen, like on a Mac. Works with Qt, KDE and Chrome/Electron apps, GNOME-style GTK apps, and other GTK apps when appmenu-gtk-module is installed. Apps that are already open change when they are opened again.')),
     ];
   },
   async display() {
@@ -384,9 +384,9 @@ const render = {
     const tabs = h('div.segmented', ...drafts.map((d) => h('button' + (d.name === displayState.sel ? '.on' : ''), { onclick: () => { displayState.sel = d.name; rerender(); } }, d.name + (d.enabled ? '' : ' (off)'))));
     const actions = () => h('div.row', h('div.label', changed ? h('small', 'You have unapplied changes.') : null),
       h('button.btn', { disabled: !changed, onclick: () => { displayState.drafts = null; rerender(); } }, 'Revert'),
-      h('button.btn.primary', { disabled: !changed || info.backend !== 'x11', onclick: () => applyDisplays(ds, drafts) }, 'Apply'));
+      h('button.btn.primary', { disabled: !changed || info.backend !== 'wayland', onclick: () => applyDisplays(ds, drafts) }, 'Apply'));
 
-    const out = [hero('display', 'Displays', info.backend === 'x11' ? 'Drag the displays to arrange them. Changes are remembered for your next login.'
+    const out = [hero('display', 'Displays', info.backend === 'wayland' ? 'Drag the displays to arrange them. Changes are remembered for your next login.'
       : 'LiquidDesktop is running in a window, so this is a preview: monitors can be changed when you log into the LiquidDesktop session.')];
     if (ds.length) {
       out.push(h('div.group', { style: { padding: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' } }, arr, ds.length > 1 ? tabs : null,
@@ -411,24 +411,24 @@ const render = {
           } }), h('span'))) : null,
           draft.enabled ? row('Resolution', resSel) : null,
           // per-display scale (main/hardware/displays.js): the displays beside it move along as it grows or shrinks
-          draft.enabled && info.backend === 'x11' ? row('Scale', h('select.field.square', { style: { height: '28px', minWidth: '190px' }, onchange: (e) => {
+          draft.enabled && info.backend === 'wayland' ? row('Scale', h('select.field.square', { style: { height: '28px', minWidth: '190px' }, onchange: (e) => {
             const nv = +e.target.value, ov = draft.scale || 1;
             const w = (d, sc) => (d.rotation % 180 ? d.height : d.width) / sc, hgt = (d, sc) => (d.rotation % 180 ? d.width : d.height) / sc;
             const dw = w(draft, nv) - w(draft, ov), dh = hgt(draft, nv) - hgt(draft, ov);
             for (const o of enabled) if (o !== draft) { if (o.x >= draft.x + w(draft, ov) - 1) o.x += dw; else if (o.y >= draft.y + hgt(draft, ov) - 1) o.y += dh; }
             set({ scale: nv });
           } }, ...[1, 1.25, 1.5, 1.75, 2, 2.5, 3].map((v) => h('option', { value: v, selected: (draft.scale || 1) === v }, `${v * 100}%${v === 1 ? ' (default)' : ''}`))),
-            drafts.filter((x) => x.enabled).length > 1 ? 'Each display can have its own size. Displays below the largest scale are drawn sharper and shrunk to fit.' : 'How big everything is drawn on this display.') : null,
+            drafts.filter((x) => x.enabled).length > 1 ? 'Each display has its own size: everything is drawn sharp at the scale of the display it’s on.' : 'How big everything is drawn on this display.') : null,
           draft.enabled ? row('Refresh rate', rateSel) : null,
           draft.enabled ? row('Rotation', rotSel) : null,
-          draft.enabled && info.backend === 'x11' && ds.length > 1 ? row('Main display', h('label.toggle', h('input', { type: 'checkbox', checked: draft.primary, onchange: (e) => {
+          draft.enabled && info.backend === 'wayland' && ds.length > 1 ? row('Main display', h('label.toggle', h('input', { type: 'checkbox', checked: draft.primary, onchange: (e) => {
             if (e.target.checked) for (const o of drafts) o.primary = o === draft;
             set({ primary: e.target.checked || !drafts.some((o) => o !== draft && o.primary) });
           } }), h('span')), 'Holds the Dock, desktop icons and widgets') : null,
           actions()));
     }
     // Interface size: LiquidDesktop drawn bigger (crisp, not stretched), and the DPI other apps size their text by
-    const ui = isSession && !(info.backend === 'x11' && ds.length) ? await api.sys.uiScale?.().catch(() => null) : null;
+    const ui = isSession && !(info.backend === 'wayland' && ds.length) ? await api.sys.uiScale?.().catch(() => null) : null;
     if (ui) {
       const MIN = 100, MAX = 200;
       const label = h('b', { style: { minWidth: '44px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' } });
@@ -454,11 +454,11 @@ const render = {
           apply));
     }
     // plugging in a monitor (main/hardware/displays.js hotplug): extend onto it like a Mac, mirror, or leave it off
-    if (info.backend === 'x11' && api.sys.displayOptions) {
+    if (info.backend === 'wayland' && api.sys.displayOptions) {
       const dopt = await api.sys.displayOptions().catch(() => ({ connect: 'extend' }));
       out.push(h('div.group-title', 'Connecting displays'),
         h('div.group', row('When a display is connected', h('select.field.square', { style: { height: '26px', minWidth: '160px' }, onchange: (e) => api.sys.displayOptions({ connect: e.target.value }) },
-          ...[['extend', 'Extend the desktop'], ['mirror', 'Mirror the main display'], ['off', 'Do nothing']].map(([v, l]) => h('option', { value: v, selected: dopt.connect === v }, l))),
+          ...[['extend', 'Extend the desktop'], ['off', 'Do nothing']].map(([v, l]) => h('option', { value: v, selected: dopt.connect === v || (v === 'extend' && dopt.connect === 'mirror') }, l))),
           'A display you’ve arranged here before gets your layout back. Details of every change are kept in ~/.config/LiquidDesktop/displays.log.')));
     }
     out.push(h('div.group-title', 'Brightness & color'),
@@ -785,11 +785,11 @@ const render = {
       paint();
       return h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', width: '260px' } }, h('small.muted', left), s, h('small.muted', right));
     };
-    const hasTouchpad = dev ? dev.type === 'touchpad' : info.backend !== 'x11' || devs.some((d) => d.type === 'touchpad');
+    const hasTouchpad = dev ? dev.type === 'touchpad' : info.backend !== 'wayland' || devs.some((d) => d.type === 'touchpad');
     const isMouseOnly = dev && dev.type !== 'touchpad';
     const devIcon = (t) => (t === 'touchpad' ? '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 15h18M12 15v4"/></svg>'
       : '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6"/></svg>');
-    const backendNote = info.backend === 'x11' ? 'Settings apply to every connected mouse and trackpad, and to ones you plug in later.'
+    const backendNote = info.backend === 'wayland' ? 'Settings apply to every connected mouse and trackpad, and to ones you plug in later.'
       : 'LiquidDesktop is running in a window, so these settings are saved and take effect the next time you log into the LiquidDesktop session.';
 
     // cursor themes

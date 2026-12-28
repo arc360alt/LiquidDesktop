@@ -1,13 +1,14 @@
 // Screen sleep, auto-lock and the lid (Settings › Lock Screen), in the LiquidDesktop session:
-//  - after a while without keyboard or mouse the display turns off (X DPMS), and the screen locks once the display
+//  - after a while without keyboard or mouse the display turns off (the compositor powers the monitors down), and
+//    the screen locks once the display
 //    has been off for the "require password after" time; optionally the computer sleeps after longer
 //  - apps that play video or present keep the display on: the standard org.freedesktop.ScreenSaver Inhibit service
-//    (browsers, mpv, VLC, Steam… call it), plus anything holding a logind "idle" inhibitor
+//    (browsers, mpv, VLC, Steam… call it), Wayland's idle-inhibit (the compositor counts it), plus anything holding a
+//    logind "idle" inhibitor
 //  - before the computer sleeps (lid, menu, idle) the screen is locked first (logind delay inhibitor), so it never
 //    wakes up unlocked
 //  - closing the lid: Sleep (logind does it, as before), Lock and turn off the display, or Do nothing (we hold
 //    logind's handle-lid-switch inhibitor and act on UPower's LidIsClosed instead)
-// The X server's own blanking (on by default, after 10 minutes) is turned off: this does it instead.
 const { ipcMain, powerMonitor, app } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -19,28 +20,26 @@ let cfg = { ...DEFAULTS };
 try { cfg = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(FILE(), 'utf8')) }; } catch { /* first run */ }
 const save = () => { try { fs.mkdirSync(path.dirname(FILE()), { recursive: true }); fs.writeFileSync(FILE(), JSON.stringify(cfg, null, 2)); } catch { /* read-only */ } };
 
-let dbus, sys, wm, lockScreen, dpms = null;
+let dbus, sys, wm, lockScreen;
 const inhibits = new Map();   // cookie → { sender, app, reason }
 let displayOff = false, offAt = 0, lidClosed = false, lidFd = null, sleepFd = null, lockedForSleep = false;
 
 const onBattery = () => { try { return powerMonitor.isOnBatteryPower(); } catch { return false; } };
 const minutes = (k) => (cfg[k] || 0) * 60;
 
-function setDisplay(on) {
-  if (!dpms) return;
-  try { if (on) dpms.ForceLevel(0); else { dpms.Enable(); dpms.ForceLevel(3); } wm.X.pack_stream.flush?.(); } catch { /* no DPMS */ }
-}
+// (the compositor wakes the monitors itself at the next key press or pointer movement)
+function setDisplay(on) { try { wm.setPower(on); } catch { /* no compositor */ } }
 
 /* ------------------------------------------------------------------ idle */
 let lastIdle = 0;
-function tick() {
-  if (wm.locked === undefined) { /* the shell tells the WM when it locks */ }
-  const idle = powerMonitor.getSystemIdleTime();
+async function tick() {
+  const t = await wm.idleTime();
+  const idle = Math.floor(t.idle / 1000);   // seconds
   const active = idle < lastIdle;   // someone touched the keyboard or mouse since the last tick
   lastIdle = idle;
-  if (active && displayOff) { displayOff = false; offAt = 0; }
+  if (active && displayOff) { displayOff = false; offAt = 0; setDisplay(true); }
   // something wants the screen on (a video, a presentation): nothing happens, whatever the idle time
-  if (inhibits.size) return;
+  if (inhibits.size || t.inhibited) return;
   const offAfter = minutes(onBattery() ? 'displayOffBattery' : 'displayOffAC');
   const sleepAfter = minutes(onBattery() ? 'sleepBattery' : 'sleepAC');
   if (offAfter && idle >= offAfter && !displayOff) { displayOff = true; offAt = Date.now(); setDisplay(false); }
@@ -154,10 +153,7 @@ let lastSender = null;
 async function register({ wm: theWm, lock }) {
   wm = theWm; lockScreen = () => { if (!wm.locked) lock(); };
   try { dbus = require('dbus-next'); } catch { return; }
-  // the X server's own blanking off: we decide when the display sleeps
-  try { wm.X.SetScreenSaver?.(0, 0, 0, 0); } catch { /* */ }
-  await new Promise((res) => wm.X.require('dpms', (err, D) => { dpms = err ? null : D; try { dpms?.SetTimeouts(0, 0, 0); dpms?.Enable(); } catch { /* */ } res(); }));
-  setInterval(() => { try { tick(); } catch (e) { console.error('[idle]', e.message); } }, 5000);
+  setInterval(() => { tick().catch((e) => console.error('[idle]', e.message)); }, 5000);
   powerMonitor.on('on-battery', () => applyLid().catch(() => {}));
   powerMonitor.on('on-ac', () => applyLid().catch(() => {}));
   watchSystem().catch((e) => console.log('[idle] logind/UPower:', e.message));

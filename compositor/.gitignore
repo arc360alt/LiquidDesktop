@@ -1,0 +1,6 @@
+build/
+subprojects/*/
+!subprojects/packagefiles/
+subprojects/packagecache/
+subprojects/libliftoff.wrap
+subprojects/.wraplock

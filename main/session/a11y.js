@@ -42,7 +42,7 @@ async function installOrca() {
   await installPackages({ pacman: ['orca'], apt: ['orca'], dnf: ['orca'] }, 'The screen reader');
   return status();
 }
-/** Sticky / Slow / Bounce Keys: only in a LiquidDesktop session (the window manager owns the X connection). */
+/** Sticky / Slow / Bounce Keys: only in a LiquidDesktop session (its compositor does them). */
 async function keys(o) {
   lastKeys = o;
   if (!wmRef?.setAccessX) return false;
@@ -50,7 +50,13 @@ async function keys(o) {
 }
 
 /** Zoom: where the pointer is, and the display it's on (DIP coordinates, like the shell's). */
-function cursor() {
+async function cursor() {
+  // in a session the compositor knows (Electron's screen can't see the pointer under Wayland)
+  if (wmRef?.pointer) {
+    const p = await wmRef.pointer();
+    const m = p && wmRef.monAt(p.x, p.y);
+    if (p && m) return { x: Math.round(p.x), y: Math.round(p.y), display: { id: m.id, x: m.x, y: m.y, w: m.w, h: m.h, scale: m.scale || 1 } };
+  }
   const p = screen.getCursorScreenPoint();
   const d = screen.getDisplayNearestPoint(p);
   return { x: p.x, y: p.y, display: { id: d.id, x: d.bounds.x, y: d.bounds.y, w: d.bounds.width, h: d.bounds.height, scale: d.scaleFactor } };
@@ -58,6 +64,8 @@ function cursor() {
 /** Zoom: the capture source of every screen (the shell plays it as a video and shows a magnified part of it). */
 async function sources() {
   const s = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+  // (in a session, the compositor's monitors: under Wayland Electron doesn't know where monitors are)
+  if (wmRef?.mons?.length) return s.map((x, i) => { const m = wmRef.mons[i] || wmRef.prim(); return { id: x.id, displayId: m.id, x: m.x, y: m.y, w: m.w, h: m.h, scale: m.scale || 1 }; });
   const displays = screen.getAllDisplays();
   return s.map((x, i) => {
     const d = displays.find((dd) => String(dd.id) === String(x.display_id)) || displays[i] || screen.getPrimaryDisplay();
@@ -74,7 +82,7 @@ function register({ wm } = {}) {
   h('a11y:keys', keys);
   h('a11y:cursor', cursor);
   h('a11y:sources', sources);
-  // the X server forgets AccessX when it restarts; the shell sends the settings again at start-up (a11y:keys)
+  // the compositor forgets them when the session restarts; the shell sends the settings again at start-up (a11y:keys)
   void lastKeys;
 }
 module.exports = { register };

@@ -14,12 +14,29 @@ document.documentElement.dataset.layer = layer;
 if (window.sys?.softwareRendering) document.documentElement.dataset.render = 'software';
 
 /**
- * Is this window (session geometry: screen pixels) on the monitor this page covers? Each monitor has its own menu bar
- * page; the Dock is on the main one. Outside a session there's one screen: always.
+ * Where this page's window is on the whole screen. Under Wayland a window isn't told where it is (screenX and
+ * screenY are always 0), so in a session the main process tells each desktop and shell page the corner of its
+ * monitor (main/session/wm.js, placeLayer); screenX, screenY, screenLeft and screenTop say it again.
+ */
+export const origin = { x: 0, y: 0 };
+if (isSession && session && (layer === 'shell' || layer === 'desktop')) {
+  for (const [k, axis] of [['screenX', 'x'], ['screenLeft', 'x'], ['screenY', 'y'], ['screenTop', 'y']]) {
+    try { Object.defineProperty(window, k, { configurable: true, get: () => origin[axis] }); } catch { /* left as it is */ }
+  }
+  session.on('session:origin', (x, y) => { origin.x = x || 0; origin.y = y || 0; });
+}
+/**
+ * The window manager's units per CSS pixel: 1. The compositor works in layout coordinates, which are the CSS pixels
+ * of every window whatever the scale of the monitor it's on (a 4K monitor at 200 % is 1920 wide).
+ */
+export const wmScale = () => 1;
+
+/**
+ * Is this window (session geometry) on the monitor this page covers? Each monitor has its own menu bar page; the
+ * Dock is on the main one. Outside a session there's one screen: always.
  */
 export function onThisScreen(w) {
   if (!isSession || !w || w.x == null) return true;
-  const dpr = devicePixelRatio || 1;
-  const cx = (w.x + (w.w || 0) / 2) / dpr - (screenX || 0), cy = (w.y + (w.h || 0) / 2) / dpr - (screenY || 0);
+  const cx = w.x + (w.w || 0) / 2 - (screenX || 0), cy = w.y + (w.h || 0) / 2 - (screenY || 0);
   return cx >= 0 && cx < innerWidth && cy >= 0 && cy < innerHeight;
 }

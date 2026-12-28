@@ -1,4 +1,5 @@
-// App themes for Linux apps in the session: a GTK theme (through xsettingsd, which GTK 3 apps follow live)
+// App themes for Linux apps in the session: a GTK theme (through gsettings for Wayland apps and xsettingsd for X11
+// ones under Xwayland; GTK 3 apps follow both live)
 // and a Qt theme (the Kvantum style, through QT_STYLE_OVERRIDE and Kvantum's own config). "Automatic" uses
 // MacTahoe (vinceliuice) in its Light or Dark variant, following LiquidDesktop's appearance. In a testing
 // window nothing is applied, so the desktop it runs on keeps its own themes.
@@ -45,7 +46,7 @@ function resolve(cfg = readCfg()) {
   return { gtk: gtk && gtk !== 'none' && gtkThemes().includes(gtk) ? gtk : null, qt: qt && qt !== 'none' && kvantumThemes().includes(qt) ? qt : null };
 }
 
-/** Rewrites the xsettingsd config (cursor + GTK theme) and tells xsettingsd to reload it. */
+/** Rewrites the xsettingsd config (cursor + GTK theme) and tells xsettingsd to reload it; the same in gsettings. */
 function writeXsettings() {
   if (mode !== 'session') return;
   let cursor = process.env.XCURSOR_THEME || 'MacOS-Tahoe-Cursor', size = process.env.XCURSOR_SIZE || '48';
@@ -54,6 +55,14 @@ function writeXsettings() {
   const lines = [`Gtk/CursorThemeName "${cursor}"`, `Gtk/CursorThemeSize ${Number(size) || 48}`];
   if (gtk) lines.push(`Net/ThemeName "${gtk}"`, `Gtk/ApplicationPreferDarkTheme ${dark ? 1 : 0}`);
   try { fs.writeFileSync(XSD(), lines.join('\n') + '\n'); execFile('pkill', ['-HUP', '-x', 'xsettingsd'], () => {}); } catch { /* no xsettingsd */ }
+  // GTK apps on Wayland have no XSETTINGS: they read org.gnome.desktop.interface (directly, or through the
+  // settings portal), which is where the cursor and theme go too
+  const gs = (k, v) => execFile('gsettings', ['set', 'org.gnome.desktop.interface', k, v], () => {});
+  try {
+    gs('cursor-theme', cursor); gs('cursor-size', String(Number(size) || 48));
+    gs('color-scheme', dark ? 'prefer-dark' : 'prefer-light');
+    if (gtk) gs('gtk-theme', gtk);
+  } catch { /* no gsettings */ }
 }
 
 /* ------------------------------------------------------------------ GTK 4 / libadwaita */

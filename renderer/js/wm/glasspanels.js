@@ -1,7 +1,6 @@
-// An app window's own glass panels — its floating sidebar — for the compositor. LiquidDesktop's picom build
-// refracts and lights the edge of each one, not just the window's own edge (tools/picom/liquid-glass.patch reads
-// _LIQUID_GLASS_RECTS, which the window manager sets from this). The panels are see-through, so the blurred desktop
-// behind the window shows bent at their edges, as in macOS 26.
+// An app window's own glass panels — its floating sidebar — for the window manager (main/session/wm.js,
+// setGlassRects). Under X11, LiquidDesktop's picom build refracted the edge of each one; the Wayland compositor
+// blurs the whole window behind it instead and ignores them, so this only matters to a compositor that refracts.
 // Rectangles are in the window's pixels: x, y, width, height, corner radius each; at most 4.
 import { session as S } from '../core/layer.js';
 

@@ -4,7 +4,7 @@
 // (main/session/wm.js typeText), in the testing window it's inserted into the focused text field.
 import { h, $, $$ } from '../core/util.js';
 import { store } from '../core/store.js';
-import { isSession, session as S } from '../core/layer.js';
+import { isSession, session as S, wmScale } from '../core/layer.js';
 
 let data = null, layerEl = null, target = null, lastText = null, saved = null;
 const textLike = (a) => !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|url|email|)$/.test(a.type)));
@@ -68,7 +68,7 @@ export async function openEmoji(at) {
   if (isSession && !at) {
     // near the pointer (the window manager knows where it is, in screen pixels)
     const p = await S.invoke('wm:pointer').catch(() => null);
-    if (p) at = { x: p.x / (devicePixelRatio || 1) - screenLeft, y: p.y / (devicePixelRatio || 1) - screenTop };
+    if (p) at = { x: p.x / wmScale() - screenLeft, y: p.y / wmScale() - screenTop };
   }
   build(at);
 }

@@ -6,7 +6,7 @@ import { h, $ } from '../core/util.js';
 import { api } from '../core/sys.js';
 import { store } from '../core/store.js';
 import { wm } from '../wm/wm.js';
-import { isSession } from '../core/layer.js';
+import { isSession, wmScale } from '../core/layer.js';
 import { showMenu, closeMenu } from './menus.js';
 
 const ICONS = {
@@ -27,14 +27,15 @@ const ICONS = {
 async function captureAll() {
   const r = await api.sys.capture({ layout: true });
   if (typeof r === 'string') return { url: r, monitors: null, here: null };   // (the browser preview's stand-in)
-  const dpr = isSession ? devicePixelRatio || 1 : 1;
+  // (picture pixels per layout point: the compositor captures at the sharpest monitor's scale)
+  const dpr = isSession ? r.scale || wmScale() : 1;
   let here = { x: 0, y: 0, w: r.monitors[0].w, h: r.monitors[0].h };
   if (isSession) {
     // the monitor this page covers (the main one's shell, or another monitor's own menu bar)
     const cx = (screenX + innerWidth / 2) * dpr, cy = (screenY + innerHeight / 2) * dpr;
     here = r.monitors.find((m) => cx >= m.x && cx < m.x + m.w && cy >= m.y && cy < m.y + m.h) || r.monitors.find((m) => m.primary) || r.monitors[0];
   }
-  return { url: r.url, monitors: r.monitors, here };
+  return { url: r.url, monitors: r.monitors, here, scale: dpr };
 }
 
 let open = false;
@@ -119,7 +120,9 @@ export async function screenshotTool(opts = {}) {
     // the area in image px (= screen px in a session)
     const A = all ? { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }
       : { x: Math.round(here.x + R.x * sx), y: Math.round(here.y + R.y * sy), w: Math.round(R.w * sx), h: Math.round(R.h * sy) };
-    if (kind === 'record') { close(); record(A); return; }
+    // (a recording is made in the compositor's layout coordinates, not the picture's pixels)
+    const S = cap.scale || 1;
+    if (kind === 'record') { close(); record({ x: A.x / S, y: A.y / S, w: A.w / S, h: A.h / S }); return; }
     const c = document.createElement('canvas');
     c.width = Math.max(1, A.w); c.height = Math.max(1, A.h);
     c.getContext('2d').drawImage(img, A.x, A.y, c.width, c.height, 0, 0, c.width, c.height);
@@ -127,9 +130,9 @@ export async function screenshotTool(opts = {}) {
     finish(c.toDataURL('image/png'));
   };
 
-  // windows under the pointer, front to back (session geometry is in screen pixels)
-  const k = isSession ? devicePixelRatio || 1 : 1;
-  const ox = isSession ? here.x : 0, oy = isSession ? here.y : 0;   // (relative to this monitor)
+  // windows under the pointer, front to back (session geometry is in the compositor's layout coordinates)
+  const k = isSession ? wmScale() : 1;
+  const ox = isSession ? here.x / (cap.scale || 1) : 0, oy = isSession ? here.y / (cap.scale || 1) : 0;   // (relative to this monitor)
   const windows = () => [...(wm.mru || wm.windows || [])].filter((w) => !w.minimized && (w.space ?? wm.currentSpace) === wm.currentSpace && w.w)
     .map((w) => ({ x: (w.x - ox) / k, y: (w.y - oy) / k, w: w.w / k, h: w.h / k }));
   const winAt = (x, y) => windows().find((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) || null;

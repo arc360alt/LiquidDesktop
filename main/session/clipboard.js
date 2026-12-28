@@ -1,8 +1,9 @@
 // Clipboard history (Super+V, or Edit › Clipboard History): everything you copy — text, links, colors, pictures —
 // kept in ~/.local/share/LiquidDesktop/clipboard (history.json plus one PNG per picture), newest first, with pins.
 //
-// In a session the X server says when something new was copied (XFixes SelectSelectionInput on CLIPBOARD), so
-// nothing is polled. In the testing window, text is checked every 1.5 s instead.
+// In a session the compositor reads every new copy itself and sends it here (compositor/input.c), so nothing is
+// polled — and it works even though Wayland only lets the app with the keyboard read the clipboard. In the testing
+// window, text is checked every 1.5 s instead.
 //
 // Left out on purpose: what password managers mark as secret (KeePassXC, KDE: x-kde-passwordManagerHint), and
 // anything copied while history is off. Pasting from history puts the item back on the clipboard and sends the
@@ -138,31 +139,43 @@ async function use(id, { paste = true, plain = false } = {}) {
 }
 
 /* ------------------------------------------------------------------ hearing about copies */
-// XFixes SelectSelectionInput (minor 2) on CLIPBOARD: the server sends XFixesSelectionNotify (the extension's
-// first event) whenever an app takes the clipboard. The x11 module doesn't wrap this request, so it's packed here.
-function watchX(theWm) {
+// The compositor's { mime, text } or { mime, file } (a picture, as a PNG in the runtime directory), or { secret }
+// for what a password manager marked as not to be kept.
+function fromCompositor(m) {
+  if (!data.enabled || !m || m.secret) return;
+  if (m.text != null) {
+    const text = String(m.text);
+    if (!text.trim()) return;
+    const sig = 't:' + crypto.createHash('sha1').update(text).digest('hex');
+    if (sig === last) return;
+    last = sig;
+    const html = /html/.test(m.mime || '') ? text.slice(0, MAX_TEXT) : undefined;
+    // (HTML copied: the history shows it as the plain text Electron reads back from it)
+    let plain = text;
+    if (html) { try { plain = clipboard.readText() || text.replace(/<[^>]+>/g, ''); } catch { plain = text.replace(/<[^>]+>/g, ''); } }
+    add({ kind: textKind(plain), text: plain.slice(0, MAX_TEXT), html, sig });
+    return;
+  }
+  if (m.file) {
+    let png;
+    try { png = fs.readFileSync(m.file); } catch { return; } finally { fs.rm(m.file, { force: true }, () => {}); }
+    const img = nativeImage.createFromBuffer(png);
+    if (img.isEmpty()) return;
+    const { width, height } = img.getSize();
+    const sig = 'i:' + crypto.createHash('sha1').update(png).digest('hex');
+    if (sig === last) return;
+    last = sig;
+    const it = { kind: 'image', w: width, h: height, sig };
+    it.id = newId();
+    // (pictures in other formats are kept as PNG)
+    const out = /png/.test(m.mime || '') ? png : img.toPNG();
+    try { fs.mkdirSync(DIR, { recursive: true, mode: 0o700 }); fs.writeFileSync(imgPath(it), out, { mode: 0o600 }); } catch { return; }
+    add(it, true);
+  }
+}
+function watchCompositor(theWm) {
   wm = theWm;
-  const X = wm.X;
-  X.require('fixes', (err, ext) => {
-    if (err || !ext) { console.error('[clipboard] no XFixes, checking every 1.5 s instead'); return poll(); }
-    X.InternAtom(false, 'CLIPBOARD', (e, atom) => {
-      if (e) return poll();
-      let pending = null;
-      X.eventParsers[ext.firstEvent] = (type, seq, extra, code, raw) => {
-        const v = raw.unpack('LLLL');
-        return { type, seq, name: 'XFixesSelectionNotify', window: extra, owner: v[0], selection: v[1], time: v[2] };
-      };
-      X.on('event', (ev) => {
-        if (ev.name !== 'XFixesSelectionNotify' || ev.selection !== atom) return;
-        // let the app finish setting it up, and fold a burst of changes into one
-        clearTimeout(pending);
-        pending = setTimeout(() => { try { capture(); } catch (er) { console.error('[clipboard]', er.message); } }, 120);
-      });
-      X.seq_num++;
-      X.pack_stream.pack('CCSLLL', [ext.majorOpcode, 2, 4, wm.root, atom, 1 /* SetSelectionOwner */ | 2 /* window destroyed */ | 4 /* client closed */]);
-      X.pack_stream.flush();
-    });
-  });
+  wm.on('selection', (m) => { try { fromCompositor(m); } catch (er) { console.error('[clipboard]', er.message); } });
 }
 let polling = null;
 function poll() { if (!polling) polling = setInterval(() => { try { capture(); } catch { /* clipboard busy */ } }, 1500); }
@@ -183,7 +196,7 @@ function register({ wm: theWm } = {}) {
     }
     return { enabled: data.enabled, max: data.max };
   });
-  if (theWm) watchX(theWm); else poll();
+  if (theWm) watchCompositor(theWm); else poll();
 }
 
 module.exports = { register, capture };

@@ -14,18 +14,18 @@
     "nested": "tools/nested.sh",
     "nested:dual": "tools/nested-dual.sh",
     "nested:x11": "tools/nested-x11.sh",
-    "nested:gpu": "tools/nested-x11.sh --gpu",
-    "build:picom": "tools/build-picom.sh",
+    "build:compositor": "tools/build-compositor.sh",
     "install-session": "session/install-session.sh",
     "local-install": "./local-install.sh",
-    "postinstall": "sh tools/fetch-cursors.sh"
+    "postinstall": "sh tools/fetch-cursors.sh",
+    "nested:soft": "tools/nested.sh --soft",
+    "test:wayland": "tools/wl-test.sh"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.2.5",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
-    "dbus-next": "0.10.2",
-    "x11": "2.3.0"
+    "dbus-next": "0.10.2"
   },
   "devDependencies": {
     "electron": "43.8.7"

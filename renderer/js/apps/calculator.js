@@ -4,7 +4,7 @@ import { registerApp } from '../wm/wm.js';
 import { api } from '../core/sys.js';
 
 registerApp({
-  id: 'calculator', name: 'Calculator', size: [300, 470], minSize: [300, 470], resizable: false, overlayContent: true, hideTitle: true, className: 'calc-win',
+  id: 'calculator', name: 'Calculator', size: [300, 496], minSize: [300, 496], resizable: false, overlayContent: true, hideTitle: true, className: 'calc-win',
   keywords: ['math', 'calc'],
   open(win) {
     let cur = '0', acc = null, op = null, fresh = true, exprText = '';

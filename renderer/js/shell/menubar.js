@@ -8,7 +8,7 @@ import { status } from '../core/status.js';
 import { shell } from './shell.js';
 import { catalog } from '../core/catalog.js';
 import { api } from '../core/sys.js';
-import { isSession, session as S, onThisScreen } from '../core/layer.js';
+import { isSession, session as S, onThisScreen, wmScale } from '../core/layer.js';
 import { recordingIndicator } from './recording.js';
 import { itemDef, menubarOrder, editMenubar, editingMenubar, dragMenubarItem } from './menubaritems.js';
 import { HALVES, QUARTERS, ARRANGE, layoutIcon } from '../wm/tiling.js';
@@ -72,7 +72,7 @@ const dbusItems = (winId, list) => list.map((m) => (m.sep ? '-' : {
 }));
 // the app's own menus, or null when it has none (it keeps them in its window, or isn't sharing them)
 function nativeMenus(win) {
-  if (!win || win.kind !== 'native' || !win.appmenu) return null;
+  if (!win || (win.kind !== 'native' && win.kind !== 'csd') || !win.appmenu) return null;
   if (!globalMenus.has(win.id)) { fetchGlobal(win); return null; }
   const list = globalMenus.get(win.id);
   return list.length ? list : null;
@@ -233,7 +233,7 @@ const mbCovered = () => { const w = wm.focused; return !!w && !w.minimized && !!
  */
 function touchesBar(w) {
   if (w.space !== wm.currentSpace || w.minimized || w.fullscreen) return false;
-  const dpr = isSession ? devicePixelRatio || 1 : 1;
+  const dpr = isSession ? wmScale() : 1;
   const ox = isSession ? screenX || 0 : 0, oy = isSession ? screenY || 0 : 0;
   const x = w.x / dpr - ox, y = w.y / dpr - oy, ww = (w.w || 0) / dpr;
   const barH = bar.offsetHeight || 34;
@@ -350,7 +350,7 @@ export function initMenubar() {
 // Left click opens/activates the app, right click shows its menu, middle click is its secondary action.
 function initTray(area) {
   if (!api.tray?.list) return;
-  const dpr = () => (isSession ? devicePixelRatio || 1 : 1);
+  const dpr = () => (isSession ? wmScale() : 1);
   const toMenu = (key, list) => list.map((m) => (m.sep ? '-' : {
     label: m.label, disabled: !m.enabled, checked: m.toggle ? m.checked : undefined,
     submenu: m.children?.length ? toMenu(key, m.children) : undefined,

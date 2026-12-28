@@ -1,6 +1,6 @@
 // LiquidDesktop — Electron entry point.
 //   electron . --windowed   the whole desktop inside one normal window (for testing)
-//   electron . --session    the real desktop on an X11 display (see main/session/session.js)
+//   electron . --session    the real desktop, inside LiquidDesktop's Wayland compositor (see main/session/session.js)
 //   electron . --greeter    the login screen, run by greetd (see main/login/greeter.js)
 const { app, BrowserWindow, screen, session } = require('electron');
 // before anything starts a program: they mustn't inherit Electron's own connections (see the file)
@@ -39,13 +39,21 @@ if (softwareRendering) {
 }
 process.env.LIQUID_SOFTWARE_RENDERING = softwareRendering ? '1' : '';
 if (mode === 'session') {
-  // the session is an X11 window manager, so Chromium must talk X11 even if a Wayland socket is around
-  app.commandLine.appendSwitch('ozone-platform', 'x11');
-  delete process.env.WAYLAND_DISPLAY;
+  // the session runs inside LiquidDesktop's own Wayland compositor (compositor/): Chromium talks Wayland to it, so
+  // the window manager can tell our windows apart and every monitor is drawn at its own scale
+  app.commandLine.appendSwitch('ozone-platform', 'wayland');
+  // (fractional scales such as 150 % drawn sharp, not at 200 % and shrunk; DISPLAY stays set: it's Xwayland's, for
+  // the X11 apps LiquidDesktop starts)
+  app.commandLine.appendSwitch('enable-features', 'WaylandFractionalScaleV1');
   // Chromium gives up when its GPU process crashed a few times in a row ("GPU process isn't usable. Goodbye.") and
   // takes the whole process — here the whole desktop — with it. NVIDIA's driver can crash it a few times in a row
   // while monitors are rearranged; restarting it again is what's wanted.
   if (!softwareRendering) app.commandLine.appendSwitch('disable-gpu-process-crash-limit');
+  // Chromium redraws only the changed part of a window and reuses an older buffer for the rest ("partial swap").
+  // Under a CSS backdrop-filter that older buffer is what gets blurred: the desktop widgets' glass showed blurred
+  // leftovers of their own content (the clock face, a calendar's red day) instead of the wallpaper, coming and going
+  // as the clock ticked. Whole redraws keep the backdrop right; the compositor composites every frame anyway.
+  app.commandLine.appendSwitch('ui-disable-partial-swap');
   // A mistake in the main process must not end the session (by default Electron puts up an error dialog over
   // the desktop): log it to crashes.log and carry on.
   process.on('uncaughtException', (err) => {
@@ -57,13 +65,8 @@ if (mode === 'session') {
       require('fs').appendFileSync(path.join(dir, 'crashes.log'), line + '\n');
     } catch { /* not writable */ }
   });
-  // Settings › Displays › Interface size (main/core/system.js): everything LiquidDesktop draws, scaled crisply.
-  // The window manager works in screen pixels and converts with the display's scaleFactor.
-  try {
-    const cfg = path.join(process.env.LIQUID_PROFILE || path.join(process.env.XDG_CONFIG_HOME || path.join(require('os').homedir(), '.config'), 'LiquidDesktop'), 'ui-scale');
-    const pct = parseInt(require('fs').readFileSync(cfg, 'utf8'), 10);
-    if (pct >= 75 && pct <= 300 && pct !== 100) app.commandLine.appendSwitch('force-device-scale-factor', String(pct / 100));
-  } catch { /* 100%: not set */ }
+  // (Interface size is each monitor's own scale under Wayland: Settings › Displays sets it in the compositor, and
+  // Chromium draws every window crisply at the scale of the monitor it's on — nothing to force here)
 }
 app.setName('LiquidDesktop');
 
@@ -96,8 +99,9 @@ app.on('web-contents-created', (_e, wc) => {
 });
 
 app.whenReady().then(async () => {
-  // tools/nested-dual.sh: one nested X screen treated as several monitors (does nothing unless it's set)
-  if (process.env.LIQUID_FAKE_MONITORS) require('./session/fakescreens').install();
+  // LIQUID_FAKE_MONITORS: several monitors to try multi-monitor layouts with (does nothing unless it’s set)
+  // (in a session the compositor makes them real monitors itself: compositor/output.c)
+  if (process.env.LIQUID_FAKE_MONITORS && mode !== 'session') require('./session/fakescreens').install();
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, details) => {
     // Accessibility › Zoom: the shell (or the whole desktop in a window) plays a picture of the screen to magnify it.
     // Only LiquidDesktop's own page, only video — app windows, websites and microphones still get no.

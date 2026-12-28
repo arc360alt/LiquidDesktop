@@ -9,7 +9,7 @@ import { showMenu } from './menus.js';
 import { attachLens } from '../core/theme.js';
 import { api } from '../core/sys.js';
 import { shell } from './shell.js';
-import { isSession, session as S, onThisScreen } from '../core/layer.js';
+import { isSession, session as S, onThisScreen, wmScale } from '../core/layer.js';
 
 let wrap, dock, items, tip;
 const launching = new Map();   // id → { start, had }
@@ -113,7 +113,7 @@ function dockItem(id, { special } = {}) {
     let watch = null;
     const stillHeld = async () => {
       if (!isSession) return;
-      try { const p = await S.invoke('wm:pointer'); if (p && p.button === false) up({ type: 'pointerup', clientX: p.x / (devicePixelRatio || 1), clientY: p.y / (devicePixelRatio || 1) }); } catch { /* ask again */ }
+      try { const p = await S.invoke('wm:pointer'); if (p && p.button === false) up({ type: 'pointerup', clientX: p.x / wmScale() - screenX, clientY: p.y / wmScale() - screenY }); } catch { /* ask again */ }
     };
     const move = (ev) => {
       if (ev.buttons === 0) { up({ type: 'pointerup', clientX: ev.clientX, clientY: ev.clientY }); return; }
@@ -298,7 +298,7 @@ export function dockHidden() { return wrap?.classList.contains('hidden') || wrap
 // smart hide: is a window on this desktop in the Dock's space? (window geometry comes in screen pixels in a session)
 function overlapped() {
   if (!dock) return false;
-  const k = isSession ? devicePixelRatio || 1 : 1;
+  const k = isSession ? wmScale() : 1;
   const r = dock.getBoundingClientRect();
   const top = innerHeight - (store.get('dockSize') + 22), left = r.left - 4, right = r.right + 4;
   return wm.windows.some((w) => !w.minimized && (w.space ?? wm.currentSpace) === wm.currentSpace && w.w && w.h
@@ -325,8 +325,9 @@ async function pointerOnDock() {
   try {
     const p = await S.invoke('wm:pointer');
     if (!p) return false;
-    const k = devicePixelRatio || 1, r = dock.getBoundingClientRect();
-    return p.x / k >= r.left && p.x / k <= r.right && p.y / k >= r.top - 8;
+    const k = wmScale(), r = dock.getBoundingClientRect();
+    const x = p.x / k - screenX, y = p.y / k - screenY;
+    return x >= r.left && x <= r.right && y >= r.top - 8;
   } catch { return false; }
 }
 function concealDock(delay = 0) {

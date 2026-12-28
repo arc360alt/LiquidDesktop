@@ -1,5 +1,5 @@
-// Development only: makes LiquidDesktop treat one X screen as several monitors, so multi-monitor support can be
-// tried in a nested session (tools/nested-dual.sh), where the X server can only have one real output.
+// Development only: makes Electron's screen module report several monitors in the testing window. (In a session
+// LIQUID_FAKE_MONITORS is read by the compositor instead, which makes them real outputs: compositor/output.c.)
 //   LIQUID_FAKE_MONITORS="1280x800+0+0,1280x800+1280+0"    monitors in screen pixels; the first is the main one
 //                                                           (or mark it with a *: "1280x800+0+0,*1280x800+1280+0")
 //   LIQUID_FAKE_MONITORS="@/path/to/file"                   the same, read from a file, and again whenever it

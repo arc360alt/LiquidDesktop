@@ -4,7 +4,7 @@ import { sym } from '../core/icons.js';
 import { store } from '../core/store.js';
 import { status } from '../core/status.js';
 import { api } from '../core/sys.js';
-import { isSession } from '../core/layer.js';
+import { isSession, wmScale } from '../core/layer.js';
 import { attachLens, theme } from '../core/theme.js';
 import { shell } from './shell.js';
 import { prompt, showMenu } from './menus.js';
@@ -39,6 +39,7 @@ let anchored = false;
 
 // panel: the glass box (stays still); grid: what's in it, which scrolls (so the glass rim and blur don't scroll away)
 let panel = null, grid = null, mediaTimer = null, offStatus = null;
+let closingPanel = null;   // the last panel, while it fades out (see toggleControlCenter)
 // Edit Controls: the controls you can add, in their own glass panel beside Control Center (like the Mac's)
 let addPanel = null, addKids = null;
 // recording the screen right now (main/session/recorder.js): the Record button turns into Stop
@@ -573,11 +574,22 @@ export function toggleControlCenter(view, opts = {}) {
   // What's behind it: over a white window its light text was unreadable (and dark text over a dark one), so it
   // switches to dark text on whiter glass — or light text on darker glass. The screen is looked at once, as it
   // opens (asked before the panel is drawn, so it isn't in the picture).
-  if (isSession && api.sys.backdropLuma) {
-    const dpr = devicePixelRatio || 1, x = Math.max(0, innerWidth - (parseFloat(panel.style.right) || 8) - 322), y = 36;
+  // Opened again while the last one is still fading out: that one is in the picture, and its glass (whiter for dark
+  // text, darker for light) flipped the verdict on every click. What was behind it hasn't changed: keep its look.
+  if (closingPanel) {
+    for (const c of ['cc-on-light', 'cc-on-dark']) panel.classList.toggle(c, closingPanel.classList.contains(c));
+    panel.lookFrom = closingPanel.lookFrom || closingPanel;   // (its look may still be on its way)
+  } else if (isSession && api.sys.backdropLuma) {
+    const dpr = wmScale(), x = Math.max(0, innerWidth - (parseFloat(panel.style.right) || 8) - 322), y = 36;
     const p0 = panel;
     api.sys.backdropLuma({ x: Math.round((screenX + x) * dpr), y: Math.round((screenY + y) * dpr), w: Math.round(322 * dpr), h: Math.round((Math.min(innerHeight, 760) - y) * dpr) })
-      .then((l) => { if (l == null || panel !== p0) return; p0.classList.toggle('cc-on-light', l > 0.62); p0.classList.toggle('cc-on-dark', l < 0.22); })
+      .then((l) => {
+        if (l == null) return;
+        for (const el of [p0, panel?.lookFrom === p0 ? panel : null]) {
+          if (!el) continue;
+          el.classList.toggle('cc-on-light', l > 0.62); el.classList.toggle('cc-on-dark', l < 0.22);
+        }
+      })
       .catch(() => {});
   }
   document.body.append(panel);
@@ -612,7 +624,8 @@ function close() {
   const p = panel; panel = null;
   sideRender(false);
   p.classList.add('closing');
-  setTimeout(() => p.remove(), 200);
+  closingPanel = p;
+  setTimeout(() => { p.remove(); if (closingPanel === p) closingPanel = null; }, 200);
   clearInterval(mediaTimer); offStatus?.();
   document.removeEventListener('mousedown', outside);
 }

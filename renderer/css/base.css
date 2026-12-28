@@ -129,7 +129,7 @@
 :root[data-glass='tinted'] { --glass-a0: 0.55; --panel-a0: 0.75; --glass-blur: 34px; }
 :root[data-theme='dark'][data-glass='tinted'] { --glass-a0: 0.55; --panel-a0: 0.75; }
 :root[data-reduce-transparency='true'] { --glass-a0: 0.92; --panel-a0: 0.95; --sidebar-a0: 0.95; --win-alpha0: 1; --pane-a0: 1; --tint-up: 0 !important; --tint-dn: 0 !important; --wtint-up: 0 !important; --wtint-dn: 0 !important; }
-/* No GPU (software rendering, main/main.js): there's no real blur (picom's xrender backend can't, and CSS blur on the
+/* No GPU (software rendering, main/main.js): there's no real blur (the compositor runs without it, and CSS blur on the
    CPU is very slow), so glass is drawn mostly solid instead of see-through: same colours and shapes, no blur. */
 :root[data-render='software'] { --glass-a0: 0.9; --panel-a0: 0.94; --sidebar-a0: 0.94; --win-alpha0: 1; --pane-a0: 1; --glass-blur: 0px; --tint-up: 0 !important; --tint-dn: 0 !important; --wtint-up: 0 !important; --wtint-dn: 0 !important; }
 :root[data-render='software'] *, :root[data-render='software'] *::before, :root[data-render='software'] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
@@ -339,7 +339,7 @@ select.field { padding-right: 26px; -webkit-appearance: none; appearance: none;
 :root[data-layer='shell'] :is(#wallpaper, #wallpaper-next, #widget-layer, #desk-icons, #spaces, #night-shift) { display: none; }
 :root[data-layer='desktop'] :is(#menubar, #dock-wrap, #toasts) { display: none; }
 :root[data-layer='app'] :is(#wallpaper, #wallpaper-next, #widget-layer, #desk-icons, #menubar, #dock-wrap, #toasts, #night-shift, #boot) { display: none; }
-/* app windows are real windows: the compositor (picom) rounds their corners and draws their shadows */
+/* app windows are real windows: the compositor rounds their corners and draws their shadows */
 :root[data-layer='app'] { --radius-win: 22px; }
 :root[data-layer='app'] .win, :root[data-layer='app'] .win.focused { box-shadow: none; animation: none; }
 /* the menu bar sits over app windows too, so give it a light frosted material */
@@ -351,13 +351,19 @@ select.field { padding-right: 26px; -webkit-appearance: none; appearance: none;
 /* (Control Center's controls are each their own glass, outside .glass: ~15 CSS blurs of an empty window per frame) */
 :root[data-layer='shell'] .cc-tahoe .cc-mod, :root[data-layer='shell'] .cc-tahoe .cc-edit-btn, :root[data-layer='shell'] .cc-tahoe .cc-reset,
 :root[data-layer='shell'] .cc-tahoe .cc-add-head { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-/* menus open over other shell glass (the Apps launcher, Spotlight…), which picom's blur underneath can't see:
+/* menus open over other shell glass (the Apps launcher, Spotlight…), which the compositor's blur underneath can't see:
    they blur what's behind them inside the shell themselves (cheap: menus are small and short-lived) */
 :root[data-layer='shell'] .menu.glass { -webkit-backdrop-filter: blur(28px) saturate(1.8) !important; backdrop-filter: blur(28px) saturate(1.8) !important; }
 
 /* the lock screen draws its own wallpaper, so its glass can blur in-page even in a session */
 #lock .pw, #lock .l-actions button { background: rgba(255, 255, 255, 0.2); }
 :root #lock .glass, :root[data-layer='shell'] #lock .glass {
+  -webkit-backdrop-filter: blur(22px) saturate(1.7) !important; backdrop-filter: blur(22px) saturate(1.7) !important;
+}
+
+/* the screenshot and recording overlay (renderer/js/shell/screenshot.js) shows a still picture of the screen, which
+   covers the compositor's blur: its toolbars blur that picture in the page instead (not without a GPU: solid there) */
+:root:not([data-render='software']) #shot-layer .glass {
   -webkit-backdrop-filter: blur(22px) saturate(1.7) !important; backdrop-filter: blur(22px) saturate(1.7) !important;
 }
 

@@ -15,28 +15,27 @@ pkgname=liquid-desktop-git
 _name=liquid-desktop
 pkgver=0.4.0
 pkgrel=1
-pkgdesc='A Liquid Glass desktop environment written in JavaScript (Electron UI, X11 window manager, picom compositor)'
-arch=('any')
+pkgdesc='A Liquid Glass desktop environment written in JavaScript (Electron UI and window manager, its own Wayland compositor)'
+arch=('x86_64' 'aarch64')   # the compositor is native code
 url='https://github.com/arc360alt/LiquidDesktop'
 license=('MIT' 'CC-BY-NC-ND-4.0')   # LiquidDesktop is MIT; the bundled macOS Tahoe cursors are CC BY-NC-ND
 _repo="${LIQUID_REPO:-https://github.com/arc360alt/LiquidDesktop.git#branch=main}"
 
 depends=(
   'electron43'          # runs the UI and the window manager
-  'picom'               # compositor: blur behind glass, rounded corners, shadows
+  'wlroots0.20'         # liquid-compositor (compositor/): the session's Wayland compositor
+  'libinput' 'libxkbcommon' 'pixman' 'libdrm' 'mesa' 'seatd' 'libxcb' 'xcb-util-wm'
+  'xorg-xwayland'       # X11 apps in the session
+  'xdg-desktop-portal-wlr'  # screen sharing and screenshots for apps (portals)
   'python'              # tiny PTY bridge for the Terminal app
-  'xorg-server'         # the session is an X11 session
   'xdg-utils'           # opening files with other apps
   'ttf-font'
-  'xsettingsd'          # tells GTK apps which cursor theme to use
-  'xorg-xrdb'           # …and libXcursor (Qt, Chromium) via X resources
-  'xorg-xinput'         # mouse & trackpad settings in the session
+  'xsettingsd'          # tells GTK apps under Xwayland which cursor theme to use
   'kvantum'             # Qt apps in the MacTahoe theme (Settings › Appearance › App Themes)
   'sassc'               # builds MacTahoe's GTK 4 / libadwaita version
-  'wlroots0.20'         # liquid-wl-bridge: Android (Waydroid) apps as their own windows
   'udisks2'             # USB drives in Files: opening (mounting) and ejecting
   'android-tools'       # adb: Android app window sizes and desktop settings (Settings › Android)
-  'ffmpeg'              # screen recording (Super+Shift+R, Control Center › Record)
+  'wf-recorder'         # screen recording (Super+Shift+R, Control Center › Record)
 )
 optdepends=(
   'power-profiles-daemon: power modes (Settings › Battery)'
@@ -56,8 +55,6 @@ optdepends=(
   'scrcpy: Phone Mirroring (the app can install it)'
   'android-tools: Phone Mirroring (adb)'
   'networkmanager-openvpn: OpenVPN configurations in Settings › VPN (WireGuard needs nothing extra)'
-  'xorg-xwayland: run the session nested in a window on Wayland (liquid-desktop-nested)'
-  'xorg-server-xephyr: run the session nested in a window on X11'
   'mesa-utils: GPU detection for the nested session'
   'xfce4-terminal: a native terminal for Linux apps that need one'
   'flatpak: install apps from Flathub in the App Store'
@@ -76,18 +73,22 @@ optdepends=(
   "greetd: LiquidDesktop's own (web) login screen"
   "cage: runs LiquidDesktop's own login screen"
   "xorg-xinit: starting X11 sessions from LiquidDesktop's own login screen (startx)"
+  'xorg-xrdb: the cursor theme for X11 apps that read X resources'
 )
 backup=('etc/sddm.conf.d/zz-liquid-desktop.conf')
 install=liquid-desktop.install
-makedepends=('git' 'npm' 'nodejs' 'meson' 'wayland-protocols')
+makedepends=('git' 'npm' 'nodejs' 'meson' 'ninja' 'wayland-protocols' 'glslang')
 provides=("$_name")
 conflicts=("$_name")
 options=('!strip' '!debug')
 # the default cursors: "MacOS Tahoe Cursor" by MOYASH (CC BY-NC-ND), installed unmodified from its release
 _cursor=1.2
+# SceneFX (blur, shadows, rounded corners) isn't in Arch's repositories: it's built into the compositor
 source=("$_name::git+$_repo"
+        "scenefx::git+https://github.com/wlrfx/scenefx.git#tag=0.5"
         "MacOS-Tahoe-Cursor-$_cursor.zip::https://github.com/witt-bit/MacOS-Tahoe-Cursor/releases/download/$_cursor/MacOS-Tahoe-Cursor.zip")
 sha256sums=('SKIP'
+            'SKIP'
             '684b80296a0419597f7efeb5c80d3d9527f8a6639d0d98a498e62ed8fa8d8e12')
 noextract=("MacOS-Tahoe-Cursor-$_cursor.zip")
 
@@ -98,15 +99,23 @@ pkgver() {
   printf '%s.r%s.%s' "$v" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
 }
 
+prepare() {
+  # meson uses this checkout instead of downloading it (compositor/subprojects/scenefx.wrap)
+  rm -rf "$_name/compositor/subprojects/scenefx"
+  ln -s "$srcdir/scenefx" "$_name/compositor/subprojects/scenefx"
+  # meson patches only what it downloads itself: the Liquid Glass refraction goes in by hand here
+  patch -Np1 -d "$srcdir/scenefx" < "$_name/compositor/subprojects/packagefiles/scenefx-liquid-glass.patch"
+}
+
 build() {
   cd "$_name"
   # runtime JS dependencies only — Electron itself comes from the electron43 package
   npm ci --omit=dev --no-audit --no-fund --ignore-scripts
   # unpack the cursor theme (checksummed above) into session/cursors/MacOS-Tahoe-Cursor
   LIQUID_CURSOR_ZIP="$srcdir/MacOS-Tahoe-Cursor-$_cursor.zip" sh tools/fetch-cursors.sh
-  # the Wayland-to-X11 bridge Android apps run through (see bridge/main.c)
-  meson setup bridge/build bridge --buildtype=release
-  meson compile -C bridge/build
+  # the session's compositor (compositor/); wlroots from the system, SceneFX built in
+  arch-meson compositor compositor/build -Dwrap_mode=nodownload
+  meson compile -C compositor/build
 }
 
 package() {
@@ -119,7 +128,7 @@ package() {
   # Android (Settings › Android): the overlay that removes Android’s own title bar from app windows
   install -Dm644 packaging/android/LiquidNoCaption.apk "$dest/packaging/android/LiquidNoCaption.apk"
   cp -r node_modules "$dest/"
-  install -Dm755 bridge/build/liquid-wl-bridge "$dest/bridge/liquid-wl-bridge"
+  install -Dm755 compositor/build/liquid-compositor "$dest/liquid-compositor"
   rm -rf "$dest/node_modules/.package-lock.json" "$dest/tools/shot.js"
   chmod 755 "$dest/session/liquid-desktop" "$dest/session/liquid-desktop-session" "$dest/session/liquid-desktop-update" \
             "$dest/session/liquid-desktop-session-inner" "$dest/tools/nested.sh" "$dest/tools/xephyr-test.sh" \
@@ -140,8 +149,8 @@ package() {
   install -Dm644 packaging/liquiddesktop.portal "$pkgdir/usr/share/xdg-desktop-portal/portals/liquiddesktop.portal"
   install -Dm644 packaging/liquid-desktop-files.desktop "$pkgdir/usr/share/applications/liquid-desktop-files.desktop"
 
-  # login screen entry (X11 session)
-  install -Dm644 packaging/liquid-desktop.xsession.desktop "$pkgdir/usr/share/xsessions/liquid-desktop.desktop"
+  # login screen entry (a Wayland session)
+  install -Dm644 packaging/liquid-desktop.wayland-session.desktop "$pkgdir/usr/share/wayland-sessions/liquid-desktop.desktop"
   # app menu entry for the testing window
   install -Dm644 packaging/liquid-desktop.desktop "$pkgdir/usr/share/applications/liquid-desktop.desktop"
 

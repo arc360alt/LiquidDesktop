@@ -1,0 +1,9 @@
+# Used only when the system has no wlroots 0.20 (most distros other than Arch): meson downloads and builds it,
+# linked into liquid-compositor statically, so nothing else gets installed.
+[wrap-git]
+url = https://gitlab.freedesktop.org/wlroots/wlroots.git
+revision = 0.20.3
+depth = 1
+
+[provide]
+dependency_names = wlroots-0.20

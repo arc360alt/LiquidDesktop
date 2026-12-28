@@ -7,7 +7,7 @@ import { wallpaperFor } from '../core/theme.js';
 import { layer, session as S } from '../core/layer.js';
 import { tileMenuItems, ARRANGE, zoneAt } from './tiling.js';
 
-// In session mode each built-in app is its own real window; the X11 WM moves/resizes it.
+// In session mode each built-in app is its own real window; the window manager moves/resizes it.
 const EMBED = layer === 'app';
 
 export const registry = new Map();
@@ -102,7 +102,7 @@ class Win extends Emitter {
   }
 
   focus() {
-    if (EMBED) {   // the X11 WM already raised and focused us on click
+    if (EMBED) {   // the window manager already raised and focused us on click
       this.el.classList.add('focused');
       if (wm.focused !== this) { wm.focused = this; this.emit('focus'); bus.emit('focus', this); }
       return;

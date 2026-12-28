@@ -2,15 +2,15 @@
 //
 // macOS 26's glass bends what's behind it at its edges, like a thick lens: near the rim you see what's just outside
 // the glass, pulled in and split slightly into colours, with light catching the edge. In a session the shell is a
-// see-through window and picom blurs what's under its glass, but picom can't refract (its shaders never see what's
+// see-through window and the compositor blurs what's under its glass, but it doesn't refract (its blur never sees what's
 // behind a window). So the main process sends the pixels behind each glass surface (main/session/backdrop.js), and this
 // draws the rim of every glass surface from them, in WebGL, on one canvas under the whole shell:
-//   1. each new picture is blurred about as much as picom's frost (so rim and middle match)
+//   1. each new picture is blurred about as much as the compositor's frost (so rim and middle match)
 //   2. per surface: a rounded-rectangle bevel (signed distance), its surface normal, Snell's law for the ray through
 //      it — a slightly different index of refraction per colour gives the chromatic fringe — and the blurred
 //      picture read where the bent ray lands, outside the glass
 //   3. a rim light from the top left (and its weaker reflection at the bottom right), and a glint along the edge
-//   4. it fades out towards the middle, where picom's live blur takes over
+//   4. it fades out towards the middle, where the compositor's live blur takes over
 // The glass's own tint and contents are drawn by the page on top, as before. Off with software rendering, Reduce
 // Transparency, or Settings › Appearance › Glass refraction.
 import { session as S } from '../core/layer.js';
@@ -82,7 +82,7 @@ void main() {
   float glint = pow(u, 9.0) * 0.32;
   float light = (lit * face + glint) * (uDark > 0.5 ? 0.55 : 1.0);
   col = col + light * (1.0 - col);                            // screen blend: light brightens, never clips
-  // solid at the edge, fading into picom's live blur towards the middle
+  // solid at the edge, fading into the compositor's live blur towards the middle
   float a = cover * (1.0 - smoothstep(0.3, 1.0, t)) * uAlpha;
   o = vec4(col * a, a);
 }`;
@@ -220,9 +220,8 @@ export function setGlassItems(list) {
 }
 
 export function initGlassRim() {
-  // The compositor refracts the glass now (LiquidDesktop's picom build: live, on the GPU). This older way — the
-  // main process photographs what's behind the glass and the shell bends that — only updates about once a
-  // second; it stays for trying out, with LIQUID_JS_GLASSRIM=1.
+  // Refraction the slow way: the main process photographs what's behind the glass and the shell bends that, about
+  // once a second. The compositor blurs live but doesn't refract; this is for trying out, with LIQUID_JS_GLASSRIM=1.
   if (gl || !S || window.sys?.softwareRendering || !window.sys?.jsGlassRim) return;
   canvas = document.createElement('canvas');
   canvas.id = 'glass-rim';

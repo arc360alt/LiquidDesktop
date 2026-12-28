@@ -1,4 +1,4 @@
-// Session bridge: in session mode the real windows live in the X11 window manager (main/session/wm.js).
+// Session bridge: in session mode the real windows live in the window manager (main/session/wm.js).
 // This swaps the in-page window manager for proxies, so the Dock, menu bar, App Switcher and Mission Control
 // work exactly as in the testing window — just on real windows, native Linux apps included.
 import { wm, registry } from './wm.js';

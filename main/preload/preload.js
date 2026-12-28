@@ -117,7 +117,9 @@ api.flushStorage = () => ipcRenderer.send('storage:flush');
 api.pathOf = (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } };
 // drawn without a GPU (main/main.js): the web UI uses solid glass instead of blurred see-through glass
 api.softwareRendering = process.env.LIQUID_SOFTWARE_RENDERING === '1';
-api.jsGlassRim = process.env.LIQUID_JS_GLASSRIM === '1';   // the old snapshot refraction (renderer/js/wm/glassrim.js)
+api.jsGlassRim = process.env.LIQUID_JS_GLASSRIM === '1';
+api.skipSetup = process.env.LIQUID_SKIP_SETUP === '1';   // test runs: no Setup Assistant (renderer/js/main.js, welcome)
+api.testOpen = (process.env.LIQUID_TEST_OPEN || '').split(',').filter(Boolean);   // test runs: apps to open at start (renderer/js/main.js)   // the old snapshot refraction (renderer/js/wm/glassrim.js)
 // Default settings from the system (a distribution or an administrator): liquid-desktop/defaults.json in the
 // $XDG_CONFIG_DIRS folders (normally just /etc/xdg), e.g. { "terminalFont": "0xProto Nerd Font" }. The first folder
 // with a usable file wins, as XDG lists them most important first; a file that's missing, unreadable, not JSON or not

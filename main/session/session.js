@@ -1,12 +1,13 @@
-// Session mode: LiquidDesktop as the real desktop on an X11 display.
+// Session mode: LiquidDesktop as the real desktop, inside its own Wayland compositor (compositor/).
 //
 //   desktop layer  — the web UI's wallpaper, widgets and desktop icons (bottom of the stack)
 //   app windows    — each built-in web app opens as its own real window
 //   native apps    — any Linux app; its window is put inside a frame drawn by the web UI
 //   shell layer    — the web UI's menu bar, Dock and popovers, on top, shaped to just those parts
 //
-// All of it is the same web app (renderer/index.html) loaded with a different ?layer=.
-const { BrowserWindow, ipcMain, screen, desktopCapturer, app, nativeImage } = require('electron');
+// All of it is the same web app (renderer/index.html) loaded with a different ?layer=. Everything here is in the
+// compositor's layout coordinates, which on Wayland are also Electron's units (no scale factor to convert by).
+const { BrowserWindow, ipcMain, app, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { WindowManager, TB, EDGE } = require('./wm');
@@ -14,42 +15,39 @@ const { WindowManager, TB, EDGE } = require('./wm');
 const INDEX = path.join(__dirname, '..', '..', 'renderer', 'index.html');
 const FRAME = path.join(__dirname, '..', '..', 'renderer', 'frame.html');
 
-const xidOf = (bw) => { const b = bw.getNativeWindowHandle(); return b.length >= 8 ? Number(b.readBigUInt64LE(0)) : b.readUInt32LE(0); };
-
 async function startSession({ preload }) {
-  await require('../hardware/displays').restoreSaved().catch(() => {});
-  require('../hardware/input').watchDevices().catch(() => {});
   const wm = new WindowManager();
   await wm.start();
-  // the session script starts picom alongside us: give it a moment, so the shell windows are made see-through
-  // (Chromium only does that while a compositor runs; see shellEntry in main/session/wm.js for when it still isn't)
-  if (process.env.LIQUID_PICOM_PIDFILE) {
-    const on = await wm.waitForCompositor(3000);
-    if (!on) console.log('[session] no compositor after 3 s: starting without one');
-  }
+  // the compositor is the display server: without it there is no session left to run
+  wm.on('compositor-gone', () => app.exit(1));
+  // which of our windows a BrowserWindow is (see keyOf in main/session/wm.js)
+  const xidOf = (bw) => wm.keyOf(bw);
+  await require('../hardware/displays').restoreSaved().catch(() => {});
+  require('../hardware/input').watchDevices().catch(() => {});
   // apps' own menus in the menu bar: the registrar has to be there before apps start (they look for it then)
   require('./appmenu').register({ wm, resolveIcon: require('../core/system').resolveIcon });
-  require('./clipboard').register({ wm });   // Clipboard History hears about copies from the X server
+  require('./clipboard').register({ wm });   // Clipboard History hears about copies from the compositor
   require('./a11y').register({ wm });   // Accessibility: Sticky / Slow / Bounce Keys go through the window manager
-  const { width: sw, height: sh } = screen.getPrimaryDisplay().bounds;
+  const pm0 = wm.prim(), sw = pm0.w, sh = pm0.h;
   const prefs = { preload, contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true, spellcheck: false };
   const appWindows = new Map();   // session id → BrowserWindow
   const frames = new Map();       // session id → frame BrowserWindow
-  const fixedTitle = (bw, t) => { bw.setTitle(t); bw.on('page-title-updated', (e) => e.preventDefault()); };
+  // where a desktop or shell layer window is (the window manager places it on its monitor)
+  const layerRect = (bw) => wm.ours.get(xidOf(bw))?.rect || wm.prim();
 
   /* ------------------------------------------------------------ layers */
   // every monitor: the main one gets the full desktop + shell below; the others get their own wallpaper and
   // menu bar windows (made in relayout)
   const desktop = new BrowserWindow({ x: 0, y: 0, width: sw, height: sh, frame: false, show: false, resizable: false, skipTaskbar: true,
-    backgroundColor: '#0b1220', type: 'desktop', webPreferences: prefs });
-  fixedTitle(desktop, 'LiquidDesktop Desktop');
+    transparent: true, backgroundColor: '#00000000', hasShadow: false, type: 'desktop', webPreferences: prefs });
   wm.registerOwn(xidOf(desktop), { role: 'desktop' });
+  wm.placeLayer(xidOf(desktop), pm0);
   desktop.loadFile(INDEX, { query: { mode: 'session', layer: 'desktop' } });
 
   const shell = new BrowserWindow({ x: 0, y: 0, width: sw, height: sh, frame: false, show: false, resizable: false, skipTaskbar: true,
     transparent: true, backgroundColor: '#00000000', hasShadow: false, type: 'dock', webPreferences: { ...prefs, autoplayPolicy: 'no-user-gesture-required' } });   // alarms and timers ring from here
-  fixedTitle(shell, 'LiquidDesktop Shell');
   wm.registerOwn(xidOf(shell), { role: 'shell', primary: true });
+  wm.setShellGeometry(xidOf(shell), { ox: pm0.x, oy: pm0.y, w: pm0.w, h: pm0.h });
   const extra = new Map();   // display id → { desktop, bar } on monitors other than the main one
   // Our layer windows are shown at their first paint (ready-to-show). NVIDIA's driver can deliver that late or
   // never for a hidden window (the same thing that made apps need a second click), which left a monitor black
@@ -70,7 +68,7 @@ async function startSession({ preload }) {
   ipcMain.on('shell:bootDone', (e) => { if (e.sender === shell.webContents) bootDone = true; });
   setTimeout(() => { if (!bootDone && !shell.isDestroyed()) { console.warn('[session] start-up screen still up after 25s: taking it down'); bootDone = true; shell.webContents.send('session:hideBoot'); } }, 25000);
   loadShell();
-  if (process.env.LIQUID_DEBUG) for (const bw of [shell, desktop]) bw.webContents.on('console-message', (e) => console.log('[' + bw.getTitle() + ']', e.message));
+  if (process.env.LIQUID_DEBUG) for (const [name, bw] of [['shell', shell], ['desktop', desktop]]) bw.webContents.on('console-message', (e) => console.log('[' + name + ']', e.message));
   // links open in the default browser (Settings › Default Apps): LiquidDesktop's own unless another was picked
   const openLink = (url) => { if (!require('../apps/defaultapps').openUrlExternally(url)) openApp('browser', { url }); };
   shell.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
@@ -132,7 +130,10 @@ async function startSession({ preload }) {
   const SHARED = process.env.LIQUID_SEPARATE_APP_PROCESSES !== '1';
   const APPHOST = path.join(__dirname, '..', '..', 'renderer', 'apphost.html');
   const appUrl = (q) => require('url').pathToFileURL(INDEX).href + '?' + new URLSearchParams({ mode: 'session', layer: 'app', ...q });
-  const appWinOptions = (b, extraPrefs) => ({ ...b, frame: false, transparent: true, backgroundColor: '#00000000', show: false, webPreferences: { ...prefs, ...extraPrefs } });
+  // Every window of ours is transparent, without a shadow, even where its page is opaque (the desktop, title bars):
+  // under Wayland, Chromium gives an opaque frameless window a margin of its own (a shadow and edges to resize it
+  // by) outside the page, which the compositor can't place right. The compositor draws the real shadow.
+  const appWinOptions = (b, extraPrefs) => ({ ...b, frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false, show: false, webPreferences: { ...prefs, ...extraPrefs } });
   let host = null, hostReady = null, openSeq = 0;
   const opening = new Map();   // window name → { options, resolve }
   const appHost = () => {
@@ -205,13 +206,11 @@ async function startSession({ preload }) {
     const waiting = starting.get(appId);
     if (waiting && Date.now() - waiting.at < 15000 && !Object.keys(args || {}).length) {
       if (!waiting.bw) return waiting.id;   // still being made
-      if (!waiting.bw.isDestroyed()) { waiting.show(); waiting.bw.focus(); return waiting.id; }
+      if (!waiting.bw.isDestroyed()) { waiting.show(); wm.activate(waiting.id); return waiting.id; }
     }
     const id = ++appSeq;
     const [w0, h0] = opts.size || [820, 540];
-    // the window manager works in screen pixels, Electron in scaled (DIP) units
-    const k = screen.getPrimaryDisplay().scaleFactor || 1, ap = wm.area();
-    const a = { x: ap.x / k, y: ap.y / k, w: ap.w / k, h: ap.h / k };
+    const a = wm.area();
     const n = appWindows.size % 7;
     const w = Math.min(w0, a.w - 20), h = Math.min(h0, a.h - 20);
     const bounds = { x: Math.round(a.x + (a.w - w) / 2 + n * 26 - 60), y: Math.round(a.y + Math.max(10, (a.h - h) / 3) + n * 26), width: w, height: h };
@@ -230,7 +229,7 @@ async function startSession({ preload }) {
       if (!bw || bw.isDestroyed()) { if (starting.get(appId) === entry) starting.delete(appId); return; }
       appWindows.set(id, bw);
       const xid = xidOf(bw);
-      wm.registerOwn(xid, { role: 'app', id, appId, title, minW: opts.minSize?.[0], minH: opts.minSize?.[1], resizable: opts.resizable, webContents: bw.webContents });
+      wm.registerOwn(xid, { role: 'app', id, appId, title, x: bounds.x, y: bounds.y, minW: opts.minSize?.[0], minH: opts.minSize?.[1], resizable: opts.resizable, webContents: bw.webContents });
       // shown once it's drawn: a new window at its first paint (ready-to-show), a warm one when its app says it's
       // drawn (appwin:painted; its first paint was long ago). With some drivers (NVIDIA) ready-to-show comes late or
       // not at all for a hidden window, which left the app invisible until it was clicked again: so it's also shown
@@ -309,9 +308,7 @@ async function startSession({ preload }) {
   /* ------------------------------------------------------------ frames for native windows */
   wm.on('need-frame', (w, done) => {
     const fb = new BrowserWindow({ x: 0, y: 0, width: Math.max(200, w.w + EDGE * 2), height: TB, frame: false, show: false,
-      backgroundColor: '#f6f6f8', focusable: false, skipTaskbar: true, webPreferences: { ...prefs, webviewTag: false } });
-    fb.setTitle(w.title || 'Window');
-    fb.on('page-title-updated', (e) => e.preventDefault());
+      transparent: true, backgroundColor: '#00000000', hasShadow: false, focusable: false, skipTaskbar: true, webPreferences: { ...prefs, webviewTag: false } });
     const xid = xidOf(fb);
     wm.registerOwn(xid, { role: 'frame', id: w.id });
     frames.set(w.id, fb);
@@ -330,9 +327,9 @@ async function startSession({ preload }) {
   function sendFrame(w) {
     const fb = frames.get(w.id);
     if (fb && !fb.isDestroyed()) {
-      fb.webContents.send('frame:update', { title: w.title, wmClass: w.wmClass || null, focused: wm.focused === w, maximized: !!w.maximized || !!w.tile, fullscreen: !!w.fullscreen });
-      if (fb.getTitle() !== w.title) fb.setTitle(w.title);
-      wm.raiseClient(w);   // the frame repaints after an update: keep the app's content on top
+      const st = { title: w.title, wmClass: w.wmClass || null, focused: wm.focused === w, maximized: !!w.maximized || !!w.tile, fullscreen: !!w.fullscreen };
+      const key = JSON.stringify(st);
+      if (key !== fb.__sent) { fb.__sent = key; fb.webContents.send('frame:update', st); }
     }
   }
 
@@ -355,11 +352,10 @@ async function startSession({ preload }) {
   wm.on('edge', (side) => toShell('session:edge', side));
   // the preview is drawn by the shell window on that monitor, in its own coordinates
   wm.on('snap-preview', (r) => {
-    const k = screen.getPrimaryDisplay().scaleFactor || 1;
     for (const bw of [shell, ...bars()]) if (!bw.isDestroyed()) {
-      const b = bw.getBounds(), ox = Math.round(b.x * k), oy = Math.round(b.y * k);
-      const mine = r && r[0] + r[2] / 2 >= ox && r[0] + r[2] / 2 < ox + b.width * k && r[1] + r[3] / 2 >= oy && r[1] + r[3] / 2 < oy + b.height * k;
-      bw.webContents.send('session:snap', mine ? [r[0] - ox, r[1] - oy, r[2], r[3]] : null);
+      const b = layerRect(bw);
+      const mine = r && r[0] + r[2] / 2 >= b.x && r[0] + r[2] / 2 < b.x + b.w && r[1] + r[3] / 2 >= b.y && r[1] + r[3] / 2 < b.y + b.h;
+      bw.webContents.send('session:snap', mine ? [r[0] - b.x, r[1] - b.y, r[2], r[3]] : null);
     }
   });
   wm.on('quit-app', (w) => toShell('session:shortcut', 'quit', w.id));
@@ -387,27 +383,10 @@ async function startSession({ preload }) {
     let img = null;
     if (bw && !bw.isDestroyed()) img = await bw.webContents.capturePage().catch(() => null);
     else {
-      const X = wm.X, W = w.w, H = w.h;
-      if (!W || !H || W * H > 16e6) return null;
-      const out = Buffer.alloc(W * H * 4);
-      const rows = Math.max(1, Math.floor(262144 / W));
-      for (let y = 0; y < H; y += rows) {
-        const hh = Math.min(rows, H - y);
-        const part = await new Promise((res) => X.GetImage(2, w.frame, 0, y, W, hh, 0xffffffff, (e, im) => res(e ? null : im)));
-        if (!part || part.data.length < W * hh * 4) return null;
-        part.data.copy(out, y * W * 4, 0, W * hh * 4);
-        // a window without an alpha channel: the fourth byte is padding, not transparency
-        if (part.depth !== 32) for (let i = y * W * 4 + 3; i < (y + hh) * W * 4; i += 4) out[i] = 255;
-      }
-      // a 24-bit app inside a 32-bit frame: its part of the picture has no real alpha either
-      if (w.frame !== w.client) {
-        const g = await wm.geometry(w.client).catch(() => null);
-        if (g && g.depth !== 32) {
-          const x0 = Math.max(0, g.xPos), y0 = Math.max(0, g.yPos), x1 = Math.min(W, g.xPos + g.width), y1 = Math.min(H, g.yPos + g.height);
-          for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) out[(y * W + x) * 4 + 3] = 255;
-        }
-      }
-      img = nativeImage.createFromBitmap(out, { width: W, height: H });
+      // the compositor draws the window (its title bar and the app) into a picture for us
+      const pic = await wm.capture(w);
+      if (!pic) return null;
+      img = nativeImage.createFromBitmap(pic.data, { width: pic.w, height: pic.h });
     }
     if (!img || img.isEmpty()) return null;
     const sz = img.getSize();
@@ -419,8 +398,8 @@ async function startSession({ preload }) {
     if (minimizeEffect === 'none' || shell.isDestroyed()) return;
     const img = restoring ? null : await grab(w).catch(() => null);
     if (!restoring && !img) return;
-    const k = screen.getPrimaryDisplay().scaleFactor || 1, p = wm.prim();
-    const rect = { x: (w.x - p.x) / k, y: (w.y - p.y) / k, w: w.w / k, h: w.h / k };
+    const p = wm.prim();
+    const rect = { x: w.x - p.x, y: w.y - p.y, w: w.w, h: w.h };
     const req = ++genieSeq;
     toShell('session:genie', { req, id: w.id, rect, img, restore: restoring, effect: minimizeEffect });
     // minimizing: until the first frame is drawn; restoring: until the picture is back where the window goes
@@ -455,15 +434,23 @@ async function startSession({ preload }) {
     if (bw && ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(cmd)) bw.webContents[cmd]();
   });
   handle('wm:typeText', (text) => wm.typeText(String(text).slice(0, 200)));
-  handle('wm:pointer', async () => { const p = await wm.pointer(); return p ? { x: p.rootX, y: p.rootY, button: !!(p.keyMask & 0x100) } : null; });
+  handle('wm:pointer', async () => { const p = await wm.pointer(); return p ? { x: p.rootX, y: p.rootY, button: !!(p.buttons & 1) } : null; });
+  // Mission Control's pictures of the windows (at most 640 × 400 each): our app windows draw themselves, the
+  // compositor draws the others
   handle('wm:thumbnails', async () => {
-    const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 640, height: 400 } });
     const out = {};
-    for (const s of sources) {
-      const xid = Number(s.id.split(':')[1]);
-      const w = wm.byXid.get(xid);
-      if (w) out[w.id] = s.thumbnail.toDataURL();
-    }
+    await Promise.all([...wm.windows.values()].filter((w) => !w.minimized || w.kind === 'app').map(async (w) => {
+      try {
+        const bw = w.kind === 'app' ? appWindows.get(w.id) : null;
+        let img = null;
+        if (bw && !bw.isDestroyed()) img = await bw.webContents.capturePage();
+        else { const pic = await wm.capture(w); if (pic) img = nativeImage.createFromBitmap(pic.data, { width: pic.w, height: pic.h }); }
+        if (!img || img.isEmpty()) return;
+        const sz = img.getSize(), f = Math.min(1, 640 / sz.width, 400 / sz.height);
+        if (f < 1) img = img.resize({ width: Math.round(sz.width * f), quality: 'good' });
+        out[w.id] = img.toDataURL();
+      } catch { /* gone meanwhile */ }
+    }));
     return out;
   });
   // app windows tell the WM about themselves
@@ -530,22 +517,22 @@ async function startSession({ preload }) {
   // screen sleep, auto-lock, lock before sleeping, the lid (Settings › Lock Screen)
   require('./idle').register({ wm, lock: () => toShell('session:shortcut', 'lock') });
   on('shell:windowMenu', (id, x, y, kind, rel) => {
-    // where that is on the whole screen, in pixels: from a title bar its coordinates are relative to the window
-    // (it sits inside the frame container), otherwise to the main monitor's shell
-    const k = screen.getPrimaryDisplay().scaleFactor || 1, p = wm.prim();
+    // where that is on the whole screen: from a title bar its coordinates are relative to the window, otherwise
+    // to the main monitor's shell
+    const p = wm.prim();
     const w = rel && wm.windows.get(id);
-    const ax = w ? w.x + x * k : p.x + x * k, ay = w ? w.y + y * k : p.y + y * k;
+    const ax = w ? w.x + x : p.x + x, ay = w ? w.y + y : p.y + y;
     // the menu is shown by the menu-bar layer of the monitor it's on (before, always the main one's: a window on
     // another monitor got its menu on the main monitor)
     for (const bw of [shell, ...bars()]) {
       if (bw.isDestroyed()) continue;
-      const b = bw.getBounds(), ox = Math.round(b.x * k), oy = Math.round(b.y * k);
-      if (ax >= ox && ax < ox + b.width * k && ay >= oy && ay < oy + b.height * k) {
-        bw.webContents.send('session:windowMenu', id, Math.round((ax - ox) / k), Math.round((ay - oy) / k), kind);
+      const b = layerRect(bw);
+      if (ax >= b.x && ax < b.x + b.w && ay >= b.y && ay < b.y + b.h) {
+        bw.webContents.send('session:windowMenu', id, Math.round(ax - b.x), Math.round(ay - b.y), kind);
         return;
       }
     }
-    toShell('session:windowMenu', id, Math.round((ax - p.x) / k), Math.round((ay - p.y) / k), kind);
+    toShell('session:windowMenu', id, Math.round(ax - p.x), Math.round(ay - p.y), kind);
   });
   // an app window's own menus (right-click, dropdowns): drawn by the menu-bar layer of the monitor the point is on,
   // over everything, so a long menu isn't cut off at the window's edge. The pick goes back to the window.
@@ -554,15 +541,14 @@ async function startSession({ preload }) {
     const id = idOfSender(e);
     const w = id && wm.windows.get(id);
     if (!w || !Array.isArray(items)) return;
-    const k = screen.getPrimaryDisplay().scaleFactor || 1;
-    const ax = w.x + Number(x) * k, ay = w.y + Number(y) * k;
+    const ax = w.x + Number(x), ay = w.y + Number(y);
     let target = shell, lx = 0, ly = 0;
     const p = wm.prim();
-    lx = (ax - p.x) / k; ly = (ay - p.y) / k;
+    lx = ax - p.x; ly = ay - p.y;
     for (const bw of [shell, ...bars()]) {
       if (bw.isDestroyed()) continue;
-      const b = bw.getBounds(), ox = Math.round(b.x * k), oy = Math.round(b.y * k);
-      if (ax >= ox && ax < ox + b.width * k && ay >= oy && ay < oy + b.height * k) { target = bw; lx = (ax - ox) / k; ly = (ay - oy) / k; break; }
+      const b = layerRect(bw);
+      if (ax >= b.x && ax < b.x + b.w && ay >= b.y && ay < b.y + b.h) { target = bw; lx = ax - b.x; ly = ay - b.y; break; }
     }
     if (appMenuShell && appMenuShell !== target && !appMenuShell.isDestroyed()) appMenuShell.webContents.send('session:appMenuClose', id, token - 1);
     appMenuShell = target;
@@ -576,29 +562,26 @@ async function startSession({ preload }) {
       beginMove: () => wm.beginMove(id), beginResize: () => wm.beginResize(id, arg) })[op]?.();
   });
 
-  // resolution / monitor changes: the main desktop + shell follow the primary display, every other display gets
-  // its own wallpaper and menu bar, and the window manager learns where all of them are (in screen pixels)
-  const pxOf = (d) => { const k = d.scaleFactor || 1, b = d.bounds; return { x: Math.round(b.x * k), y: Math.round(b.y * k), w: Math.round(b.width * k), h: Math.round(b.height * k) }; };
-  const makeExtra = (d) => {
-    const b = d.bounds, q = { mode: 'session', secondary: '1' };
-    const dk = new BrowserWindow({ ...b, frame: false, show: false, resizable: false, skipTaskbar: true, backgroundColor: '#0b1220', type: 'desktop', webPreferences: prefs });
-    fixedTitle(dk, 'LiquidDesktop Desktop');
+  // resolution / monitor changes: the main desktop + shell follow the primary monitor, every other monitor gets
+  // its own wallpaper and menu bar, and the window manager knows where all of them are (wm.mons, from the compositor)
+  const makeExtra = (m) => {
+    const b = { x: m.x, y: m.y, width: m.w, height: m.h }, q = { mode: 'session', secondary: '1' };
+    const dk = new BrowserWindow({ ...b, frame: false, show: false, resizable: false, skipTaskbar: true, transparent: true, backgroundColor: '#00000000', hasShadow: false, type: 'desktop', webPreferences: prefs });
     wm.registerOwn(xidOf(dk), { role: 'desktop', primary: false });
     dk.loadFile(INDEX, { query: { ...q, layer: 'desktop' } });
     showLayer(dk);
     const bar = new BrowserWindow({ ...b, frame: false, show: false, resizable: false, skipTaskbar: true, transparent: true, backgroundColor: '#00000000', hasShadow: false, type: 'dock', webPreferences: prefs });
-    fixedTitle(bar, 'LiquidDesktop Shell');
     const bx = xidOf(bar);
     wm.registerOwn(bx, { role: 'shell', primary: false });
     bar.loadFile(INDEX, { query: { ...q, layer: 'shell', boot: '0', login: '0' } });
     showLayer(bar, () => setTimeout(() => wm.setShellInput([], false, bx), 50));
-    recover('desktop ' + d.id, dk, () => dk.loadFile(INDEX, { query: { ...q, layer: 'desktop' } }));
-    recover('menu bar ' + d.id, bar, () => bar.loadFile(INDEX, { query: { ...q, layer: 'shell', boot: '0', login: '0' } }));
+    recover('desktop ' + m.id, dk, () => dk.loadFile(INDEX, { query: { ...q, layer: 'desktop' } }));
+    recover('menu bar ' + m.id, bar, () => bar.loadFile(INDEX, { query: { ...q, layer: 'shell', boot: '0', login: '0' } }));
     return { desktop: dk, bar };
   };
-  // A monitor that went away keeps its windows for a while, hidden: a mode set (NVIDIA's especially) often drops a
-  // monitor and brings it back a moment later, and making and loading two new windows right then — while the
-  // driver was busiest — is what took the whole desktop down. They're reused for the next monitor that appears.
+  // A monitor that went away keeps its windows for a while, hidden: a monitor is often dropped and back a moment
+  // later (a mode set, a dock reconnecting), and making and loading two new windows each time is slow. They're
+  // reused for the next monitor that appears.
   const spares = [];
   const retire = (x) => {
     for (const bw of [x.desktop, x.bar]) if (!bw.isDestroyed()) bw.hide();
@@ -621,104 +604,40 @@ async function startSession({ preload }) {
     }
     return null;
   };
-  // After the monitors were rearranged or changed mode, the compositor is reset (picom: SIGUSR1) once things have
-  // settled: with NVIDIA's driver picom could keep drawing for the old layout, leaving a monitor (or the part of
-  // the screen that moved) black until the next login. The session script writes picom's pid to this file.
-  let compositorTimer;
-  const resetCompositor = () => {
-    clearTimeout(compositorTimer);
-    compositorTimer = setTimeout(() => {
-      try {
-        const pid = parseInt(fs.readFileSync(process.env.LIQUID_PICOM_PIDFILE || '', 'utf8'), 10);
-        if (pid > 1) { process.kill(pid, 'SIGUSR1'); console.log('[session] display layout changed: compositor reset'); dlog('compositor reset (picom SIGUSR1)'); }
-      } catch { /* no picom of ours */ }
-    }, 1500);
-  };
 
-  // NVIDIA with several monitors: picom must sync to the main monitor (session/liquid-desktop-session sets
-  // __GL_SYNC_DISPLAY_DEVICE as it starts picom). The main monitor often changes after picom started — your saved
-  // layout is applied after login — and synced to the other one, everything on the main monitor judders (frames
-  // land at a drifting point of its refresh: dragging windows, animations). When they differ, picom is restarted
-  // (the session script picks the main monitor again; the .restart file tells it this isn't a crash).
-  let syncTimer;
-  const checkVsync = () => {
-    if (process.env.LIQUID_NVIDIA !== '1' || process.env.LIQUID_SYNC_FIXED) return;
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(async () => {
-      try {
-        const pidfile = process.env.LIQUID_PICOM_PIDFILE || '';
-        const pid = parseInt(fs.readFileSync(pidfile, 'utf8'), 10);
-        if (!(pid > 1)) return;
-        const env = fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0');
-        const synced = (env.find((l) => l.startsWith('__GL_SYNC_DISPLAY_DEVICE=')) || '').slice(25);
-        const outs = (await require('../hardware/displays').outputs()).filter((o) => o.enabled);
-        const main = outs.find((o) => o.primary)?.name || '';
-        const want = outs.length > 1 ? main : '';
-        if (synced === want || (outs.length > 1 && !main)) return;
-        fs.writeFileSync(pidfile + '.restart', '');
-        process.kill(pid, 'SIGTERM');
-        console.log(`[session] picom synced to ${synced || 'its own choice'}, main monitor is ${want || 'the only one'}: restarting it`);
-        dlog(`compositor vsync: ${synced || '-'} → ${want || '-'} (picom restarted)`);
-      } catch { /* no picom of ours, or no xrandr */ }
-    }, 2500);
-  };
-
-  let lastLayout = '', lastGeom = '';
+  let lastLayout = '';
   const relayoutNow = () => {
-    const all = screen.getAllDisplays(), pd = screen.getPrimaryDisplay();
-    // in the middle of a mode set the driver can report no monitor, or a 0×0 one, for a moment: wait for the real layout
-    if (!all.length || !pd || !pd.bounds.width || !pd.bounds.height || all.some((d) => !d.bounds.width || !d.bounds.height)) { scheduleRelayout(700); return; }
-    // Only the monitors' places, sizes and scale matter here. The same event also fires when just the work area
-    // changed (which our own _NET_WORKAREA does all the time): redoing everything then was pure load.
-    const key = JSON.stringify([pd.id, all.map((d) => [d.id, d.bounds, d.scaleFactor])]);
-    if (key === lastLayout) { wm.reapplyShellInput(); return; }
+    const all = wm.mons, pd = wm.prim();
+    if (!all.length) return;
+    // only the monitors' places, sizes and scale matter here
+    const key = JSON.stringify([pd.id, all.map((m) => [m.id, m.x, m.y, m.w, m.h, m.scale])]);
+    if (key === lastLayout) return;
     const first = !lastLayout;
     lastLayout = key;
-    const b = pd.bounds;
-    const desc = all.map((d) => `${d.id}${d.id === pd.id ? '*' : ''} ${d.bounds.width}x${d.bounds.height}+${d.bounds.x}+${d.bounds.y}@${d.scaleFactor}`).join(', ');
+    const desc = all.map((m) => `${m.id}${m === pd ? '*' : ''} ${m.w}x${m.h}+${m.x}+${m.y}@${m.scale}`).join(', ');
     console.log('[session] displays:', desc);
     dlog(`layout: ${desc}`);
-    for (const bw of [desktop, shell]) if (!bw.isDestroyed()) bw.setBounds(b);
-    const mons = all.map((d) => ({ ...pxOf(d), id: d.id, primary: d.id === pd.id }));
-    const rw = Math.max(...mons.map((m) => m.x + m.w)), rh = Math.max(...mons.map((m) => m.y + m.h));
-    // the other displays: move their windows, give windows to new ones, put away those of monitors that are gone
-    const want = new Set(all.filter((d) => d.id !== pd.id).map((d) => d.id));
+    wm.placeLayer(xidOf(desktop), pd);
+    wm.setShellGeometry(xidOf(shell), { ox: pd.x, oy: pd.y, w: pd.w, h: pd.h });
+    // the other monitors: move their windows, give windows to new ones, put away those of monitors that are gone
+    const want = new Set(all.filter((m) => m !== pd).map((m) => m.id));
     for (const [id, x] of extra) if (!want.has(id)) { extra.delete(id); retire(x); }
-    for (const d of all) {
-      if (d.id === pd.id) continue;
-      if (!extra.has(d.id)) extra.set(d.id, reuse() || makeExtra(d));
-      const x = extra.get(d.id);
-      for (const bw of [x.desktop, x.bar]) if (!bw.isDestroyed()) bw.setBounds(d.bounds);
-    }
-    wm.setMonitors(mons, rw, rh);
-    checkVsync();
-    const pm = pxOf(pd);
-    wm.setShellGeometry(xidOf(shell), { ox: pm.x, oy: pm.y, w: pm.w, h: pm.h });
-    for (const [id, x] of extra) {
-      const d = all.find((o) => o.id === id), m = pxOf(d);
+    for (const m of all) {
+      if (m === pd) continue;
+      if (!extra.has(m.id)) extra.set(m.id, reuse() || makeExtra(m));
+      const x = extra.get(m.id);
+      if (!x.desktop.isDestroyed()) wm.placeLayer(xidOf(x.desktop), m);
       if (!x.bar.isDestroyed()) wm.setShellGeometry(xidOf(x.bar), { ox: m.x, oy: m.y, w: m.w, h: m.h });
     }
+    if (first) return;
     // windows left on a monitor that's gone come back to one that's there; the others went along with their
     // monitor (wm.setMonitors) and are fitted to it again — maximized / tiled / full-screen ones included
     for (const w of wm.windows.values()) {
-      if (w.x == null || !wm.monAt(w.x + w.w / 2, w.y + 20, true)) { w.x = null; w.y = null; w.maximized = false; w.tile = null; if (w.fullscreen) { w.fullscreen = false; wm.setCardinal(w.client, '_NET_FRAME_EXTENTS', wm.frameExtents(w)); } wm.placeIfNeeded(w); continue; }
+      if (w.x == null || !wm.monAt(w.x + w.w / 2, w.y + 20, true)) { w.x = null; w.y = null; w.maximized = false; w.tile = null; w.fullscreen = false; wm.placeIfNeeded(w); continue; }
       wm.refit(w);
     }
     wm.restack();
     wm.changed();
-    // A mode set (NVIDIA especially) can leave Chromium showing a stale frame: the window still takes clicks but
-    // never repaints, so a dialog that opened meanwhile (Settings' "Keep these display settings?") was invisible
-    // and swallowed every click. Make every window of ours draw a fresh frame, now and once the GPU has settled.
-    // …and the shells' click-through shapes, which Chromium reset when they were resized
-    // (shapes are cheap and re-sent a few times; the repaint is one, once the driver has settled — repainting
-    // every window during a mode set added GPU load right when NVIDIA's driver could least take it)
-    for (const ms of [0, 150, 600, 2000]) setTimeout(() => wm.reapplyShellInput(), ms);
-    if (first) return;
-    setTimeout(() => { for (const bw of BrowserWindow.getAllWindows()) if (!bw.isDestroyed()) bw.webContents.invalidate(); }, 2500);
-    // the monitors themselves moved or changed size (not just the scale): the compositor starts over with them
-    const geom = JSON.stringify(mons.map((m) => [m.id, m.x, m.y, m.w, m.h]));
-    if (geom !== lastGeom) resetCompositor();
-    lastGeom = geom;
   };
   // an error here must not take the session down with it: log it, and try once more when things have settled
   let relayoutTimer, relayoutErrors = 0;
@@ -731,30 +650,19 @@ async function startSession({ preload }) {
   };
   const scheduleRelayout = (ms) => { clearTimeout(relayoutTimer); relayoutTimer = setTimeout(relayout, ms); };
   relayout();
-  lastGeom = JSON.stringify(wm.mons.map((m) => [m.id, m.x, m.y, m.w, m.h]));
-  // While the X server is reconfiguring monitors (RandR events still coming) nothing is resized or created: making
-  // Chromium build new GPU surfaces mid mode set is what crashed its GPU process on NVIDIA and drew garbage on
-  // AMD. Once the changes stop (wm 'randr', ~1 s of quiet): monitors plugged in are turned on / unplugged ones off
-  // (displays.hotplug), then everything is laid out for the result, once.
-  let changing = false;
-  wm.on('randr-start', () => { changing = true; clearTimeout(relayoutTimer); dlog('X server: monitor change started'); });
-  wm.on('randr', async () => {
-    let outs = [];
-    try { outs = await require('../hardware/displays').outputs(); } catch { /* no xrandr */ }
-    dlog('X server: ' + (outs.map((o) => `${o.name} ${o.connected ? 'connected' : 'disconnected'}${o.enabled ? ` ${o.w}x${o.h}+${o.x}+${o.y}` : ' off'}${o.primary ? ' primary' : ''}`).join(', ') || 'no outputs (xrandr missing?)'));
+  // the compositor reports the monitors whenever they change (plugged in, unplugged, Settings › Displays): monitors
+  // plugged in are turned on and unplugged ones off (displays.hotplug), then everything is laid out for the result
+  wm.on('monitors', async (mons) => {
+    dlog('compositor: ' + (wm.outputs || []).map((o) => `${o.name}${o.enabled ? ` ${o.lw}x${o.lh}+${o.x}+${o.y}@${o.scale}` : ' off'}${o.primary ? ' primary' : ''}`).join(', '));
     try {
       const r = await require('../hardware/displays').hotplug();
-      if (r) dlog(`hotplug: ${r.did.join('; ')}${r.ok ? '' : ` — xrandr failed: ${r.err}`}`);
-      // that changed the layout: its own RandR events end in another 'randr', which lays out (and if they never
-      // come, lay out anyway after a while, so nothing stays waiting)
-      if (r && r.ok) { setTimeout(() => { if (changing) { changing = false; scheduleRelayout(300); } }, 6000); return; }
+      if (r) dlog(`hotplug: ${r.did.join('; ')}${r.ok ? '' : ` — failed: ${r.err}`}`);
     } catch (e) { dlog('hotplug failed: ' + e.message); }
-    changing = false;
-    scheduleRelayout(300);
+    void mons;
+    scheduleRelayout(150);
   });
-  for (const ev of ['display-metrics-changed', 'display-added', 'display-removed']) screen.on(ev, () => { if (!changing) scheduleRelayout(1000); });
 
-  app.on('liquid-cursor-changed', () => wm.reloadCursor());
+  app.on('liquid-cursor-changed', (theme, size) => wm.reloadCursor(theme, size));
 
   app.on('before-quit', () => { for (const w of wm.windows.values()) if (w.kind !== 'app') wm.close(w.id); });
   return { wm, shell, desktop, getWindow: () => shell, openApp };

@@ -1,5 +1,5 @@
 // LiquidDesktop boot. The same web app runs as the whole desktop in a window (layer "full"), or — in a real
-// session — as separate layers that the X11 window manager stacks: desktop, shell, and one per app window.
+// session — as separate layers that the window manager stacks: desktop, shell, and one per app window.
 import { $, bus, sleep } from './core/util.js';
 import { logoBadge } from './core/icons.js';
 import { api, isNative } from './core/sys.js';
@@ -131,6 +131,11 @@ async function bootShellSteps() {
   welcome();
   softwareRenderingNotice();
   autoUpdateCheck();
+  // a test run (tools/wl-test.sh --open, LIQUID_TEST_OPEN=settings,files): these apps open once the desktop is up
+  // (:controlcenter opens Control Center, to look at the glass)
+  if (window.sys?.testOpen?.length && !params.get('secondary')) {
+    setTimeout(() => window.sys.testOpen.forEach((id) => (id === ':controlcenter' ? shell.toggleControlCenter?.() : wm.open(id))), 1500);
+  }
 }
 
 // A monitor other than the main one: its own menu bar (menus, status items, Control Center, Notification
@@ -321,6 +326,12 @@ function softwareRenderingNotice() {
 }
 
 function welcome() {
+  // a test run (tools/wl-test.sh, LIQUID_SKIP_SETUP=1): straight to the desktop, as if set up long ago, with no
+  // first-start notices or update check to cover what's being looked at
+  if (window.sys?.skipSetup && !store.get('welcomed')) {
+    store.set('setupDone', true); store.set('welcomed', true); store.set('lastUpdateCheck', Date.now()); store.set('softwareNoticeOff', true);
+    return;
+  }
   if (store.get('welcomed')) { if (!store.get('setupDone')) store.set('setupDone', true); return; }
   // a first start: the Setup Assistant (it marks LiquidDesktop as welcomed when it's done)
   // (not on an installer's live system: that's only there to install the OS — its own installer opens instead)

@@ -1,0 +1,514 @@
+LiquidDesktop's Liquid Glass for SceneFX 0.5 (MIT, like SceneFX). A blur node can be given a refraction strength:
+it's then drawn through glass.frag, a pane of glass with a lens-like rounded rim. Toward the rim the backdrop is seen
+clear (unblurred, saved before the blur), magnified and bent by refraction, with a slight colour fringe, a Fresnel
+sheen and lit edges; where the glass is flat it's the usual blur. A pane that's damaged at all is drawn again whole,
+so the rim never sees stale pixels. Applied by meson (../scenefx.wrap) and by packaging/arch/PKGBUILD.
+SCENEFX_HAS_REFRACTION tells the compositor it's there.
+
+diff --git a/include/render/fx_renderer/fx_renderer.h b/include/render/fx_renderer/fx_renderer.h
+index ba6cc4b..c73a24f 100644
+--- a/include/render/fx_renderer/fx_renderer.h
++++ b/include/render/fx_renderer/fx_renderer.h
+@@ -203,6 +203,7 @@ struct fx_renderer {
+ 		struct blur_shader blur1;
+ 		struct blur_shader blur2;
+ 		struct blur_effects_shader blur_effects;
++		struct glass_shader glass;
+ 	} shaders;
+ 
+ 	struct wl_list buffers; // fx_framebuffer.link
+diff --git a/include/render/fx_renderer/shaders.h b/include/render/fx_renderer/shaders.h
+index f3a2bd5..c73f41f 100644
+--- a/include/render/fx_renderer/shaders.h
++++ b/include/render/fx_renderer/shaders.h
+@@ -176,4 +176,22 @@ struct blur_effects_shader {
+ 
+ bool link_blur_effects_program(struct blur_effects_shader *shader);
+ 
++// Liquid Glass: the blurred backdrop drawn through a pane with a refracting rim (glass.frag)
++struct glass_shader {
++	GLuint program;
++	GLint proj;
++	GLint tex_proj;
++	GLint tex;
++	GLint pos_attrib;
++	GLint alpha;
++	GLint size;
++	GLint position;
++	struct shader_corner_radii radius;
++	GLint tex_size;
++	GLint refraction;
++	GLint sharp;
++};
++
++bool link_glass_program(struct glass_shader *shader);
++
+ #endif
+diff --git a/include/scenefx/render/fx_renderer/fx_offscreen_buffers.h b/include/scenefx/render/fx_renderer/fx_offscreen_buffers.h
+index c3e2e02..f6e1f0d 100644
+--- a/include/scenefx/render/fx_renderer/fx_offscreen_buffers.h
++++ b/include/scenefx/render/fx_renderer/fx_offscreen_buffers.h
+@@ -24,6 +24,8 @@ struct fx_offscreen_buffers {
+ 	struct fx_framebuffer *effects_buffer;
+ 	// Swap buffer used for effects
+ 	struct fx_framebuffer *effects_buffer_swapped;
++	// Liquid Glass: the backdrop before it's blurred, for the sharp, bent view through a pane's rim
++	struct fx_framebuffer *glass_backdrop_buffer;
+ };
+ 
+ void fx_offscreen_buffers_destroy(struct fx_offscreen_buffers *fbos);
+diff --git a/include/scenefx/render/pass.h b/include/scenefx/render/pass.h
+index 0ef3750..8d4dea9 100644
+--- a/include/scenefx/render/pass.h
++++ b/include/scenefx/render/pass.h
+@@ -91,6 +91,7 @@ struct fx_render_blur_pass_options {
+ 	float blur_strength;
+ 	struct fx_corner_fradii corners;
+ 	struct clipped_fregion clipped_region;
++	float refraction;   // Liquid Glass rim (see wlr_scene_blur_set_refraction)
+ };
+ 
+ struct fx_gles_render_pass *fx_get_render_pass(struct wlr_render_pass *render_pass);
+diff --git a/include/scenefx/types/wlr_scene.h b/include/scenefx/types/wlr_scene.h
+index ac1bc49..4169daa 100644
+--- a/include/scenefx/types/wlr_scene.h
++++ b/include/scenefx/types/wlr_scene.h
+@@ -182,6 +182,9 @@ struct wlr_scene_blur {
+ 	bool should_only_blur_bottom_layer;
+ 
+ 	struct linked_node transparency_mask_source;
++
++	// Liquid Glass: how strongly the rounded rim bends the backdrop (0: a plain blur)
++	float refraction;
+ };
+ 
+ /** A scene-graph node telling SceneFX to render the optimized blur */
+@@ -670,6 +673,13 @@ void wlr_scene_blur_set_alpha(struct wlr_scene_blur *blur, float alpha);
+  */
+ void wlr_scene_blur_set_strength(struct wlr_scene_blur *blur, float strength);
+ 
++/**
++ * Liquid Glass: draw the blur as a pane of glass whose rounded rim bends what's behind it, with a slight colour
++ * fringe and a lit edge. 0 (the default) is a plain blur, 1 a full-strength rim.
++ */
++#define SCENEFX_HAS_REFRACTION 1
++void wlr_scene_blur_set_refraction(struct wlr_scene_blur *blur, float refraction);
++
+ /**
+  * Sets the region where to clip the blur.
+  *
+diff --git a/render/fx_renderer/fx_offscreen_buffers.c b/render/fx_renderer/fx_offscreen_buffers.c
+index 8574a05..51180f8 100644
+--- a/render/fx_renderer/fx_offscreen_buffers.c
++++ b/render/fx_renderer/fx_offscreen_buffers.c
+@@ -31,6 +31,10 @@ static void addon_handle_destroy(struct wlr_addon *addon) {
+ 		wlr_buffer_drop(fbos->effects_buffer_swapped->buffer);
+ 		fbos->effects_buffer_swapped = NULL;
+ 	}
++	if (fbos->glass_backdrop_buffer != NULL) {
++		wlr_buffer_drop(fbos->glass_backdrop_buffer->buffer);
++		fbos->glass_backdrop_buffer = NULL;
++	}
+ 
+ 	wl_list_remove(&fbos->link);
+ 	wlr_addon_finish(&fbos->addon);
+diff --git a/render/fx_renderer/fx_pass.c b/render/fx_renderer/fx_pass.c
+index 39b6226..00c5417 100644
+--- a/render/fx_renderer/fx_pass.c
++++ b/render/fx_renderer/fx_pass.c
+@@ -82,6 +82,8 @@ bool fx_render_pass_init_offscreen_buffers(struct wlr_render_pass *render_pass,
+ 			&pass->fx_offscreen_buffers->optimized_blur_buffer, &failed);
+ 	fx_framebuffer_get_or_create_custom(renderer, output->allocator, width, height, false,
+ 			&pass->fx_offscreen_buffers->optimized_no_blur_buffer, &failed);
++	fx_framebuffer_get_or_create_custom(renderer, output->allocator, width, height, false,
++			&pass->fx_offscreen_buffers->glass_backdrop_buffer, &failed);
+ 
+ 	// Bind back to the default buffer
+ 	fx_framebuffer_bind(pass->buffer);
+@@ -1098,6 +1100,91 @@ static struct fx_framebuffer *get_main_buffer_blur(struct fx_gles_render_pass *p
+ 	return fx_options->current_buffer;
+ }
+ 
++// Liquid Glass: the blurred backdrop (a texture as large as the buffer) drawn through the pane's refracting rim
++// (glass.frag), in place of the plain textured quad
++static void add_glass(struct fx_gles_render_pass *pass,
++		const struct fx_render_texture_options *fx_options, float refraction, struct fx_framebuffer *backdrop) {
++	const struct wlr_render_texture_options *options = &fx_options->base;
++	struct fx_renderer *renderer = pass->buffer->renderer;
++	struct fx_texture *texture = fx_get_texture(options->texture);
++	struct glass_shader *shader = &renderer->shaders.glass;
++
++	struct wlr_box dst_box;
++	struct wlr_fbox src_fbox;
++	wlr_render_texture_options_get_src_box(options, &src_fbox);
++	wlr_render_texture_options_get_dst_box(options, &dst_box);
++	float alpha = wlr_render_texture_options_get_alpha(options);
++
++	const struct wlr_box *clip_box = &dst_box;
++	if (!wlr_box_empty(fx_options->clip_box)) {
++		clip_box = fx_options->clip_box;
++	}
++
++	src_fbox.x /= options->texture->width;
++	src_fbox.y /= options->texture->height;
++	src_fbox.width /= options->texture->width;
++	src_fbox.height /= options->texture->height;
++
++	push_fx_debug(renderer);
++	setup_blending(options->blend_mode);
++
++	pixman_region32_t clip_region;
++	if (options->clip) {
++		pixman_region32_init(&clip_region);
++		pixman_region32_copy(&clip_region, options->clip);
++	} else {
++		pixman_region32_init_rect(&clip_region, dst_box.x, dst_box.y, dst_box.width, dst_box.height);
++	}
++	// only the pane itself is drawn
++	pixman_region32_intersect_rect(&clip_region, &clip_region,
++		clip_box->x, clip_box->y, clip_box->width, clip_box->height);
++
++	// (made before anything is bound: making a texture binds it to the active unit)
++	struct wlr_texture *sharp_wlr = backdrop ? fx_texture_from_buffer(&renderer->wlr_renderer, backdrop->buffer) : NULL;
++	struct fx_texture *sharp = sharp_wlr ? fx_get_texture(sharp_wlr) : texture;
++
++	glUseProgram(shader->program);
++	glActiveTexture(GL_TEXTURE0);
++	glBindTexture(texture->target, texture->tex);
++	glTexParameteri(texture->target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++	glTexParameteri(texture->target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++	glTexParameteri(texture->target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++	glTexParameteri(texture->target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++
++	// the unblurred backdrop (the same size as the blurred one), for the clear view through the rim
++	glActiveTexture(GL_TEXTURE1);
++	glBindTexture(sharp->target, sharp->tex);
++	glTexParameteri(sharp->target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++	glTexParameteri(sharp->target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++	glTexParameteri(sharp->target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++	glTexParameteri(sharp->target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++	glActiveTexture(GL_TEXTURE0);
++	glUniform1i(shader->sharp, 1);
++
++	glUniform1i(shader->tex, 0);
++	glUniform1f(shader->alpha, alpha);
++	glUniform2f(shader->size, clip_box->width, clip_box->height);
++	glUniform2f(shader->position, clip_box->x, clip_box->y);
++	uniform_corner_radii_set(&shader->radius, &fx_options->corners);
++	glUniform2f(shader->tex_size, options->texture->width, options->texture->height);
++	glUniform1f(shader->refraction, refraction);
++
++	set_proj_matrix(shader->proj, pass->projection_matrix, &dst_box);
++	set_tex_matrix(shader->tex_proj, options->transform, &src_fbox);
++
++	render(&dst_box, &clip_region, shader->pos_attrib);
++	pixman_region32_fini(&clip_region);
++
++	glActiveTexture(GL_TEXTURE1);
++	glBindTexture(sharp->target, 0);
++	glActiveTexture(GL_TEXTURE0);
++	glBindTexture(texture->target, 0);
++	if (sharp_wlr) {
++		wlr_texture_destroy(sharp_wlr);
++	}
++	pop_fx_debug(renderer);
++}
++
+ void fx_render_pass_add_blur(struct fx_gles_render_pass *pass,
+ 		struct fx_render_blur_pass_options *fx_options) {
+ 	if (pass->fx_offscreen_buffers == NULL) {
+@@ -1113,6 +1200,12 @@ void fx_render_pass_add_blur(struct fx_gles_render_pass *pass,
+ 
+ 	const bool has_strength = fx_options->blur_strength < 1.0;
+ 	struct fx_framebuffer *buffer = pass->fx_offscreen_buffers->optimized_blur_buffer;
++	// Liquid Glass: through a refracting rim, when asked for and nothing else shapes the blur (a transparency
++	// mask, a clipped region). It sees the backdrop unblurred too: saved here, before anything is drawn over it.
++	const bool glass = fx_options->refraction > 0.0f && renderer->shaders.glass.program
++		&& !(fx_options->ignore_transparent && fx_options->tex_options.base.texture)
++		&& !clipped_fregion_is_valid(&fx_options->clipped_region);
++	struct fx_framebuffer *backdrop = NULL;
+ 	TRACY_ZONE_TEXT_f("Use Optimized Blur: %d", fx_options->use_optimized_blur);
+ 	TRACY_ZONE_TEXT_f("Optimized Blur Successfully Used: %d",
+ 			buffer && fx_options->use_optimized_blur);
+@@ -1126,7 +1219,18 @@ void fx_render_pass_add_blur(struct fx_gles_render_pass *pass,
+ 		} else {
+ 			blur_options.current_buffer = pass->buffer;
+ 		}
++		if (glass) {
++			if (blur_options.current_buffer == pass->buffer) {
++				fx_render_pass_read_to_buffer(pass, tex_options->base.clip,
++						pass->fx_offscreen_buffers->glass_backdrop_buffer, pass->buffer);
++				backdrop = pass->fx_offscreen_buffers->glass_backdrop_buffer;
++			} else {
++				backdrop = blur_options.current_buffer;
++			}
++		}
+ 		buffer = get_main_buffer_blur(pass, &blur_options);
++	} else if (glass) {
++		backdrop = pass->fx_offscreen_buffers->optimized_no_blur_buffer;
+ 	}
+ 	if (!buffer) {
+ 		goto finish;
+@@ -1164,7 +1268,11 @@ void fx_render_pass_add_blur(struct fx_gles_render_pass *pass,
+ 	// since we're capturing from the fbo, transform will always be normal
+ 	tex_options->base.transform = WL_OUTPUT_TRANSFORM_NORMAL;
+ 	tex_options->clipped_region = fx_options->clipped_region;
+-	fx_render_pass_add_texture(pass, tex_options);
++	if (glass) {
++		add_glass(pass, tex_options, fx_options->refraction, backdrop);
++	} else {
++		fx_render_pass_add_texture(pass, tex_options);
++	}
+ 
+ 	wlr_texture_destroy(&blur_texture->wlr_texture);
+ 
+diff --git a/render/fx_renderer/fx_renderer.c b/render/fx_renderer/fx_renderer.c
+index 8d0a7b2..fca973d 100644
+--- a/render/fx_renderer/fx_renderer.c
++++ b/render/fx_renderer/fx_renderer.c
+@@ -98,6 +98,7 @@ static inline void free_shaders(struct fx_renderer *renderer) {
+ 	glDeleteProgram(renderer->shaders.blur1.program);
+ 	glDeleteProgram(renderer->shaders.blur2.program);
+ 	glDeleteProgram(renderer->shaders.blur_effects.program);
++	glDeleteProgram(renderer->shaders.glass.program);
+ 	pop_fx_debug(renderer);
+ }
+ 
+@@ -432,6 +433,11 @@ static bool link_shaders(struct fx_renderer *renderer) {
+ 		wlr_log(WLR_ERROR, "Could not link blur2 shader");
+ 		goto error;
+ 	}
++	// (Liquid Glass: optional, a plain blur is drawn instead when it can't be built)
++	if (!link_glass_program(&renderer->shaders.glass)) {
++		wlr_log(WLR_ERROR, "Could not link glass shader: glass is drawn without refraction");
++		renderer->shaders.glass.program = 0;
++	}
+ 	if (!link_blur_effects_program(&renderer->shaders.blur_effects)) {
+ 		wlr_log(WLR_ERROR, "Could not link blur_effects shader");
+ 		goto error;
+diff --git a/render/fx_renderer/shaders.c b/render/fx_renderer/shaders.c
+index 51cfe90..a25c8ed 100644
+--- a/render/fx_renderer/shaders.c
++++ b/render/fx_renderer/shaders.c
+@@ -20,6 +20,7 @@
+ #include "blur1_frag_src.h"
+ #include "blur2_frag_src.h"
+ #include "blur_effects_frag_src.h"
++#include "glass_frag_src.h"
+ 
+ GLuint compile_shader(GLuint type, const GLchar *src) {
+ 	GLuint shader = glCreateShader(type);
+@@ -342,6 +343,30 @@ bool link_blur2_program(struct blur_shader *shader) {
+ 	return true;
+ }
+ 
++bool link_glass_program(struct glass_shader *shader) {
++	GLuint prog;
++	shader->program = prog = link_program(glass_frag_src);
++	if (!shader->program) {
++		return false;
++	}
++	shader->proj = glGetUniformLocation(prog, "proj");
++	shader->tex = glGetUniformLocation(prog, "tex");
++	shader->pos_attrib = glGetAttribLocation(prog, "pos");
++	shader->tex_proj = glGetUniformLocation(prog, "tex_proj");
++	shader->alpha = glGetUniformLocation(prog, "alpha");
++	shader->size = glGetUniformLocation(prog, "size");
++	shader->position = glGetUniformLocation(prog, "position");
++	shader->radius.top_left = glGetUniformLocation(prog, "radius_top_left");
++	shader->radius.top_right = glGetUniformLocation(prog, "radius_top_right");
++	shader->radius.bottom_left = glGetUniformLocation(prog, "radius_bottom_left");
++	shader->radius.bottom_right = glGetUniformLocation(prog, "radius_bottom_right");
++	shader->tex_size = glGetUniformLocation(prog, "tex_size");
++	shader->refraction = glGetUniformLocation(prog, "refraction");
++	shader->sharp = glGetUniformLocation(prog, "sharp");
++
++	return true;
++}
++
+ bool link_blur_effects_program(struct blur_effects_shader *shader) {
+ 	GLuint prog;
+ 	shader->program = prog = link_program(blur_effects_frag_src);
+diff --git a/render/fx_renderer/shaders/glass.frag b/render/fx_renderer/shaders/glass.frag
+new file mode 100644
+index 0000000..baad776
+--- /dev/null
++++ b/render/fx_renderer/shaders/glass.frag
+@@ -0,0 +1,114 @@
++// Liquid Glass (LiquidDesktop, MIT): what's behind a pane seen through a slab of glass with a rounded, lens-like rim.
++// The rim is a convex "squircle" bevel, height (1 - (1 - x)^4)^(1/4) at x = distance inside / bevel width (the profile
++// the open Liquid Glass recreations use, e.g. github.com/DevBehindYou/LiquidLens); each pixel's view ray is refracted
++// through that surface (Snell's law, glass n = 1.5) down to the pane's flat back, so toward the edge the backdrop is
++// magnified and bent, each colour slightly differently. Where the glass is flat it's frosted (the blurred backdrop);
++// in the rim it's clear (the backdrop before blurring), as Apple's is. Light from the top left catches the rim, a
++// fainter reflection the opposite edge, and the glass reflects more of the sky the more it's tilted (Fresnel).
++// Positions are in framebuffer pixels (gl_FragCoord), like corner_alpha.frag; both textures cover the whole buffer.
++
++#ifdef GL_FRAGMENT_PRECISION_HIGH
++precision highp float;
++#else
++precision mediump float;
++#endif
++
++varying vec2 v_texcoord;
++uniform sampler2D tex;     // the backdrop, blurred
++uniform sampler2D sharp;   // the backdrop as it is
++uniform float alpha;
++
++uniform vec2 size;         // the pane
++uniform vec2 position;
++uniform float radius_top_left;
++uniform float radius_top_right;
++uniform float radius_bottom_left;
++uniform float radius_bottom_right;
++
++uniform vec2 tex_size;     // the backdrop's size in pixels
++uniform float refraction;  // 0: a plain blur, 1: full strength
++
++// how far the rim may look inward, in pixels (a pane that is touched is drawn again whole: wlr_scene.c)
++const float MAX_SHIFT = 18.0;
++const float IOR = 1.5;
++
++float corner_radius(vec2 p) {
++	bool left = p.x < size.x * 0.5;
++	bool top = p.y < size.y * 0.5;
++	float r = top ? (left ? radius_top_left : radius_top_right) : (left ? radius_bottom_left : radius_bottom_right);
++	return min(r, min(size.x, size.y) * 0.5);
++}
++
++// signed distance to the pane's rounded outline, negative inside
++float outline(vec2 p) {
++	float r = corner_radius(p);
++	vec2 q = abs(p - size * 0.5) - size * 0.5 + r;
++	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
++}
++
++// the backdrop as it is, softened by a pixel or so (glass is never perfectly clear)
++vec3 clear_at(vec2 uv) {
++	vec2 o = 0.75 / tex_size;
++	return 0.25 * (texture2D(sharp, uv + vec2(o.x, o.y)).rgb + texture2D(sharp, uv + vec2(-o.x, o.y)).rgb
++		+ texture2D(sharp, uv + vec2(o.x, -o.y)).rgb + texture2D(sharp, uv + vec2(-o.x, -o.y)).rgb);
++}
++
++void main() {
++	vec2 p = gl_FragCoord.xy - position;
++	float d = outline(p);
++	if (d > 0.5) {
++		discard;
++	}
++	float cover = clamp(0.5 - d, 0.0, 1.0);   // a smooth edge
++	float inside = max(-d, 0.0);
++
++	// the bevel follows how round the corners are, but stays a narrow band (Apple's is), never past the middle
++	float rmax = max(max(radius_top_left, radius_top_right), max(radius_bottom_left, radius_bottom_right));
++	float bevel = clamp(rmax * 0.6, 6.0, max(min(min(size.x, size.y) * 0.5, 22.0), 6.0));
++
++	// the outline's outward direction, from the slope of the distance
++	vec2 n = vec2(outline(p + vec2(1.0, 0.0)) - outline(p - vec2(1.0, 0.0)),
++		outline(p + vec2(0.0, 1.0)) - outline(p - vec2(0.0, 1.0)));
++	float nl = length(n);
++	n = nl > 0.0 ? n / nl : vec2(0.0);
++
++	// the bevel's slope: steep at the edge, flat from one bevel width in (the glass is as thick as the bevel is wide)
++	float x = clamp(inside / bevel, 0.02, 1.0);
++	float u = 1.0 - x;
++	float u4 = u * u * u * u;
++	float slope = x < 1.0 ? u * u * u * pow(max(1.0 - u4, 1e-4), -0.75) : 0.0;
++	vec3 normal = normalize(vec3(n * slope, 1.0));   // tilts outward toward the edge
++
++	// the view ray, bent where it enters the glass, travels to the flat back below
++	vec3 ray = refract(vec3(0.0, 0.0, -1.0), normal, 1.0 / IOR);
++	vec2 shift = ray.xy / max(-ray.z, 0.25) * bevel * 0.8 * refraction;
++	float sl = length(shift);
++	if (sl > MAX_SHIFT) {
++		shift *= MAX_SHIFT / sl;
++	}
++
++	// 1 at the edge, 0 where the glass is flat: how clear (unfrosted) and how coloured the view is
++	float rim = pow(1.0 - clamp(inside / bevel, 0.0, 1.0), 1.5);
++	float spread = 0.06 * rim;
++	vec2 uv = v_texcoord + shift / tex_size;
++	vec2 uvr = v_texcoord + shift * (1.0 + spread) / tex_size;
++	vec2 uvb = v_texcoord + shift * (1.0 - spread) / tex_size;
++
++	vec3 frosted = vec3(texture2D(tex, uvr).r, texture2D(tex, uv).g, texture2D(tex, uvb).b);
++	// (still a little frosted even at the edge, so what's bent into view doesn't look cut out and pasted on)
++	vec3 clear = mix(vec3(clear_at(uvr).r, clear_at(uv).g, clear_at(uvb).b), frosted, 0.3);
++	vec3 c = mix(frosted, clear, clamp(rim * 1.2, 0.0, 0.75) * min(refraction, 1.0));
++
++	// the more the surface tilts away, the more it reflects (Schlick's Fresnel, F0 = 0.04 for glass)
++	float fresnel = 0.04 + 0.96 * pow(1.0 - normal.z, 5.0);
++	c = mix(c, vec3(1.0), clamp(fresnel * 0.45 * refraction, 0.0, 0.5));
++
++	// light from the top left (y points down here): a bright line along that edge, a fainter one opposite,
++	// and a soft glow on the tilted rim below each
++	vec2 light = normalize(vec2(-0.5, -0.85));
++	float lit = pow(max(dot(n, light), 0.0), 2.0) + 0.45 * pow(max(dot(n, -light), 0.0), 2.0);
++	float line = exp(-inside / 1.2);
++	c += vec3(refraction * (line * (0.10 + 0.50 * lit) + rim * 0.10 * lit));
++
++	gl_FragColor = vec4(min(c, vec3(1.0)), 1.0) * alpha * cover;
++}
+diff --git a/render/fx_renderer/shaders/meson.build b/render/fx_renderer/shaders/meson.build
+index 1bafd4f..de2a804 100644
+--- a/render/fx_renderer/shaders/meson.build
++++ b/render/fx_renderer/shaders/meson.build
+@@ -14,6 +14,7 @@ shaders = [
+ 	'blur1.frag',
+ 	'blur2.frag',
+ 	'blur_effects.frag',
++	'glass.frag',
+ ]
+ 
+ foreach name : shaders
+diff --git a/types/scene/wlr_scene.c b/types/scene/wlr_scene.c
+index 9a9fcc0..607c650 100644
+--- a/types/scene/wlr_scene.c
++++ b/types/scene/wlr_scene.c
+@@ -1179,6 +1179,18 @@ void wlr_scene_blur_set_alpha(struct wlr_scene_blur *blur, float alpha) {
+ 	scene_node_update(&blur->node, NULL);
+ }
+ 
++void wlr_scene_blur_set_refraction(struct wlr_scene_blur *blur, float refraction) {
++	if (refraction < 0.0f) {
++		refraction = 0.0f;
++	}
++	if (blur->refraction == refraction) {
++		return;
++	}
++
++	blur->refraction = refraction;
++	scene_node_update(&blur->node, NULL);
++}
++
+ void wlr_scene_blur_set_strength(struct wlr_scene_blur *blur, float strength) {
+ 	if (blur->strength == strength) {
+ 		return;
+@@ -2229,6 +2241,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+ 			.blur_data = &scene->blur_data,
+ 			.ignore_transparent = mask != NULL,
+ 			.blur_strength = blur->strength,
++			.refraction = blur->refraction,
+ 		};
+ 		fx_render_pass_add_blur(fx_pass, &blur_options);
+ 		break;
+@@ -2898,6 +2911,9 @@ static bool apply_blur_region(struct wlr_scene_node *node, struct blur_data *blu
+ 		const pixman_region32_t *original_damage, pixman_region32_t *blur_padding_region) {
+ 	bool should_compensate_blur = false;
+ 	const int sample_size = blur_data_calc_size(blur_data);
++	// Liquid Glass: the rim looks inward across the pane (glass.frag), so a pane that's touched at all is drawn
++	// again whole, and never sees stale pixels
++	const bool glass = node->type == WLR_SCENE_NODE_BLUR && wlr_scene_blur_from_node(node)->refraction > 0.0f;
+ 
+ 	pixman_region32_t node_visible_region;
+ 	pixman_region32_init(&node_visible_region);
+@@ -2913,6 +2929,9 @@ static bool apply_blur_region(struct wlr_scene_node *node, struct blur_data *blu
+ 	pixman_region32_init(&intersection);
+ 	if (pixman_region32_intersect(&intersection, &expanded_damage, &node_visible_region)) {
+ 		should_compensate_blur = true;
++		if (glass) {
++			pixman_region32_copy(&intersection, &node_visible_region);
++		}
+ 
+ 		// Expand the render damage to re-render surrounding blur nodes
+ 		pixman_region32_union(&render_data->damage, &render_data->damage, &intersection);

@@ -1,6 +1,6 @@
 // Accessibility, the shell's part: Zoom (a lens that follows the pointer and shows what's under it magnified —
 // Super+Alt+8 on and off, Super+Alt+= / − to zoom), the screen reader and the keyboard's AccessX settings sent again
-// at start-up (the X server forgets them), and the Settings pane's switches.
+// at start-up (the compositor forgets them), and the Settings pane's switches.
 import { store } from '../core/store.js';
 import { api } from '../core/sys.js';
 import { h } from '../core/util.js';

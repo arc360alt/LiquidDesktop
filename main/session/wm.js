@@ -386,6 +386,12 @@ class WindowManager extends EventEmitter {
     }
     if (own.role === 'app') {
       let w = this.windows.get(own.id);
+      // (only ever one of ours, of the same app: an id that named another window — a native one — must never hand
+      // that window over to this one; ids all come from nextId, so it shouldn't happen)
+      if (w && !(w.kind === 'app' && w.appId === own.appId)) {
+        if (DEBUG) console.log('[wm] app window', own.id, own.appId, 'has the id of', w.kind, w.id, JSON.stringify(w.title), ': not reused');
+        w = null;
+      }
       if (w) {
         // the same window back on screen as a new Wayland window (Chromium made a new one)
         if (w.cid != null) this.byCid.delete(w.cid);
@@ -396,10 +402,9 @@ class WindowManager extends EventEmitter {
         if (this.focused === w) this.focusClient(w);
         return;
       }
-      w = this.newWindow({ id: own.id, kind: 'app', cid: v.id, appId: own.appId, title: own.title || own.appId,
+      w = this.newWindow({ id: this.windows.has(own.id) ? undefined : own.id, kind: 'app', cid: v.id, appId: own.appId, title: own.title || own.appId,
         x: own.x ?? null, y: own.y ?? null, w: v.w || 800, h: v.h || 500, minW: own.minW || 200, minH: own.minH || 120,
         wc: own.webContents, resizable: own.resizable !== false, ownResizable: own.resizable !== false, hints: sizeHints(v), pid: v.pid });
-      this.seq = Math.max(this.seq, own.id);
       C.send('role', v.id, 'window');
       this.placeIfNeeded(w);
       this.setFx(w);
@@ -409,8 +414,16 @@ class WindowManager extends EventEmitter {
     C.send('role', v.id, 'other');
   }
 
+  /**
+   * A new window id. Every window's comes from here — native ones (newWindow) and LiquidDesktop's own app windows
+   * (main/session/session.js openApp asks before the window exists) — so no two can ever share one. (They used to
+   * be counted apart: an app window could get a native window's id and take over its place, size and effects.)
+   */
+  nextId() { return ++this.seq; }
+
   newWindow(props) {
-    const w = { id: ++this.seq, space: this.space, minimized: false, maximized: false, fullscreen: false, tile: null, title: '', fcid: null, xid: 0, ...props };
+    const id = props.id ?? this.nextId();
+    const w = { space: this.space, minimized: false, maximized: false, fullscreen: false, tile: null, title: '', fcid: null, xid: 0, ...props, id };
     this.windows.set(w.id, w);
     this.byCid.set(w.cid, w);
     if (w.xid) this.byXid.set(w.xid, w);

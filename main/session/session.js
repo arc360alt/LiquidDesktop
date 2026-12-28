@@ -199,7 +199,6 @@ async function startSession({ preload }) {
   ipcMain.once('shell:bootDone', () => makeWarm(3000));
   setTimeout(() => makeWarm(), 20000);   // (a shell that never said it's done)
 
-  let appSeq = 100000;
   const starting = new Map();   // appId → a window that was asked for but isn't on screen yet
   const showers = new Map();    // session id → show(): put the window on screen once it's drawn
   function openApp(appId, args = {}, opts = {}) {
@@ -209,7 +208,7 @@ async function startSession({ preload }) {
       if (!waiting.bw) return waiting.id;   // still being made
       if (!waiting.bw.isDestroyed()) { waiting.show(); wm.activate(waiting.id); return waiting.id; }
     }
-    const id = ++appSeq;
+    const id = wm.nextId();   // (the window manager's own counter: an id no native window has)
     const [w0, h0] = opts.size || [820, 540];
     const a = wm.area();
     const n = appWindows.size % 7;

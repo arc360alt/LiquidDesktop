@@ -134,9 +134,7 @@ async function restart({ normal } = {}) {
   }
   // (a test with the stand-ins mustn't restart the computer it runs on)
   if (process.env.LIQUID_FAKE_LUMEN === '1') { console.log('[lumen] would restart now'); return true; }
-  const r = await run('systemctl', ['reboot'], { timeout: 15000 });
-  if (!r.ok) throw new Error(lastWords(r) || 'The computer couldn’t restart.');
-  return true;
+  return require('./syspower').systemPower('restart');
 }
 
 function register() {

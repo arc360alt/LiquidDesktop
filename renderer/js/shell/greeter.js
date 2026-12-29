@@ -121,7 +121,8 @@ function drawPower() {
     const b = document.createElement('button');
     b.className = 'g-pbtn';
     b.innerHTML = `<span class="glass">${icon}</span>${label}`;
-    b.onclick = () => g.power(action);
+    // (it says why if it couldn't: no logind, say)
+    b.onclick = async () => { const r = await g.power(action).catch((e) => ({ ok: false, error: e.message })); if (r?.ok === false && r.error) msg(r.error, true); };
     box.append(b);
   }
 }

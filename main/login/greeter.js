@@ -181,10 +181,9 @@ function run() {
     ipcMain.handle('greeter:login', (_e, u, p, s) => login(String(u), String(p), String(s)));
     ipcMain.handle('greeter:power', (_e, action) => {
       if (TEST) return { ok: true, test: true };
-      const map = { shutdown: 'poweroff', restart: 'reboot', suspend: 'suspend' };
-      if (!map[action]) return { ok: false };
-      execFile('systemctl', [map[action]], () => {});
-      return { ok: true };
+      if (!['shutdown', 'restart', 'suspend'].includes(action)) return { ok: false };
+      // (any init system: main/core/syspower.js)
+      return require('../core/syspower').systemPower(action).then(() => ({ ok: true }), (e) => ({ ok: false, error: e.message }));
     });
     // (the background is the colour of the wallpaper's night sky, in case a frame comes before the picture)
     // (in our own compositor, test mode too fills the screen: there's nothing else on it)

@@ -79,7 +79,11 @@ export const shell = {
       logout: [`Are you sure you want to quit all applications and log out now?`, 'Log Out'],
       suspend: null,
     };
-    if (action === 'suspend') { await shell.lock(); if (session) api.sys.power('suspend'); return; }
+    if (action === 'suspend') {
+      await shell.lock();
+      if (session) api.sys.power('suspend').catch((e) => alertDialog({ title: 'The computer couldn’t go to sleep', message: e.message }));
+      return;
+    }
     const [title, ok] = labels[action];
     const msg = session ? 'If you do nothing, the system will continue in 60 seconds.' : 'Testing mode: this only quits/restarts LiquidDesktop, not your computer.';
     let n = 60;
@@ -91,7 +95,11 @@ export const shell = {
     if (r.button !== 'ok') return;
     document.body.style.transition = 'opacity .6s'; document.body.style.opacity = '0';
     await sleep(600);
-    api.sys.power(action);
+    try { await api.sys.power(action); } catch (e) {
+      // it didn't happen: the desktop comes back, and says why
+      document.body.style.opacity = '';
+      alertDialog({ title: action === 'restart' ? 'The computer couldn’t restart' : 'The computer couldn’t shut down', message: e.message });
+    }
   },
 
   // after a successful system/LiquidDesktop update: the new version starts at the next login

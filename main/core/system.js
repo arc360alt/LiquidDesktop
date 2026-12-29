@@ -836,8 +836,8 @@ function register({ getWindow, mode }) {
       return { simulated: true };
     }
     if (action === 'logout') return app.quit();
-    const map = { shutdown: 'poweroff', restart: 'reboot', suspend: 'suspend' };
-    if (map[action]) return run('systemctl', [map[action]]);
+    // (logind over D-Bus, systemctl or loginctl: works with OpenRC too, main/core/syspower.js)
+    if (['shutdown', 'restart', 'suspend'].includes(action)) return require('./syspower').systemPower(action);
   });
   // the whole screen as an image (session: every monitor's pixels; testing window: just this window)
   // Every monitor, put together as they're arranged (one picture of the whole screen), at the sharpest monitor's

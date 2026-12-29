@@ -208,7 +208,19 @@ install_generic() {
   fetch
   say "Installing JavaScript dependencies and Electron (this takes a minute)…"
   node_for_npm
-  if [ -z "$DRY" ]; then (cd "$WORK/LiquidDesktop" && npm ci --no-audit --no-fund); else printf '    $ (cd %s && npm ci)\n' "$WORK/LiquidDesktop"; fi
+  # Electron is a dev dependency and its program is downloaded by its own install script: --include=dev and
+  # --ignore-scripts=false whatever npm is set to do (NODE_ENV=production, omit=dev or ignore-scripts=true in an npmrc
+  # would leave it out without an error)
+  if [ -z "$DRY" ]; then
+    (cd "$WORK/LiquidDesktop" && env -u ELECTRON_SKIP_BINARY_DOWNLOAD -u NODE_ENV npm ci --include=dev --ignore-scripts=false --no-audit --no-fund)
+    EL="$WORK/LiquidDesktop/node_modules/electron"
+    if [ -d "$EL" ] && [ ! -x "$EL/dist/electron" ]; then
+      say "Downloading Electron itself (npm didn't)…"
+      (cd "$EL" && env -u ELECTRON_SKIP_BINARY_DOWNLOAD node install.js) || true
+    fi
+    # (checked before anything in $PREFIX is replaced, so a failed download leaves the installed version alone)
+    [ -x "$EL/dist/electron" ] && [ -e "$EL/dist/chrome-sandbox" ] || die "Electron didn't download (it comes from github.com; behind a proxy or mirror, set ELECTRON_MIRROR). Nothing was changed in $PREFIX."
+  else printf '    $ (cd %s && npm ci --include=dev)\n' "$WORK/LiquidDesktop"; fi
   say "Installing to $PREFIX…"
   run sudo rm -rf "$PREFIX"
   run sudo mkdir -p "$PREFIX"

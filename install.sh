@@ -102,7 +102,15 @@ if [ "$ACTION" = uninstall ]; then
 fi
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+KEEP=""
+trap 'rm -rf "$WORK"; [ -n "$KEEP" ] && kill "$KEEP" 2>/dev/null' EXIT
+# Gentoo compiles for hours, longer than sudo remembers the password: ask once now and keep it fresh until the end,
+# so a build doesn't stop at a password prompt in the middle (or past it, without anyone there)
+if [ "$FAMILY" = gentoo ] && [ -z "$DRY" ]; then
+  sudo -v || die "sudo didn't accept the password."
+  ( while kill -0 $$ 2>/dev/null; do sudo -n -v 2>/dev/null; sleep 60; done ) &
+  KEEP=$!
+fi
 fetch() {
   say "Downloading LiquidDesktop ($BRANCH) from $REPO…"
   run git clone --depth 1 --branch "$BRANCH" "$REPO" "$WORK/LiquidDesktop"
@@ -131,6 +139,28 @@ install_arch() {
   BIN=/usr/bin
 }
 
+# npm, for `npm ci` only (LiquidDesktop runs on Electron's own Node.js, so none is needed afterwards). With none
+# installed (Gentoo: building net-libs/nodejs takes hours), a ready-made Node.js LTS from nodejs.org, checked
+# against its published SHA-256, is used from the temporary folder and goes with it.
+NODE_LINE=22
+node_for_npm() {
+  have npm && return 0
+  case "$(uname -m)" in x86_64) NA=x64 ;; aarch64) NA=arm64 ;; *) die "npm is needed to install LiquidDesktop: install Node.js with npm, then run this again." ;; esac
+  BASE="https://nodejs.org/dist/latest-v$NODE_LINE.x"
+  say "Getting a ready-made Node.js $NODE_LINE for npm (used only while installing)…"
+  [ -n "$DRY" ] && { printf '    $ fetch %s/node-v%s.*-linux-%s.tar.gz (SHA-256 checked) into %s\n' "$BASE" "$NODE_LINE" "$NA" "$WORK/node"; return 0; }
+  get() { if have curl; then curl -fsSL "$1" -o "$2"; elif have wget; then wget -qO "$2" "$1"; else return 1; fi; }
+  get "$BASE/SHASUMS256.txt" "$WORK/node-sums" || die "Couldn't download Node.js from nodejs.org (curl or wget is needed). Or install net-libs/nodejs with npm and run this again."
+  LINE="$(grep " node-v[0-9.]*-linux-$NA.tar.gz\$" "$WORK/node-sums" | head -n 1)"
+  FILE="${LINE##* }"
+  [ -n "$FILE" ] || die "Couldn't find Node.js for $NA on nodejs.org."
+  get "$BASE/$FILE" "$WORK/$FILE" || die "Couldn't download $FILE from nodejs.org."
+  (cd "$WORK" && echo "$LINE" | sha256sum -c - >/dev/null 2>&1) || die "The Node.js download didn't match its checksum; try again."
+  mkdir -p "$WORK/node" && tar -xzf "$WORK/$FILE" -C "$WORK/node" --strip-components=1
+  PATH="$WORK/node/bin:$PATH"; export PATH
+  have npm || die "The downloaded Node.js didn't work."
+}
+
 # ---------------------------------------------------------------- other distros: /opt install
 install_generic() {
   case "$FAMILY" in
@@ -157,10 +187,11 @@ install_generic() {
       # (everything is built from source, so this can take a while; the tree isn't synced here, `emerge --sync` is
       # yours to run. A package that needs a keyword or USE change is skipped with a warning: pkg_install)
       say "Installing dependencies with emerge (packages are compiled: this can take a while)…"
-      pkg_install dev-vcs/git net-libs/nodejs dev-lang/python x11-misc/xdg-utils x11-base/xwayland x11-misc/xsettingsd \
+      # (no net-libs/nodejs: Node.js is only needed to download Electron, which has its own, and building it takes
+      # hours; node_for_npm fetches a ready-made one for that if npm isn't here already)
+      pkg_install dev-vcs/git dev-lang/python app-arch/tar x11-misc/xdg-utils x11-base/xwayland x11-misc/xsettingsd \
         sys-apps/xdg-desktop-portal gui-libs/xdg-desktop-portal-wlr dev-libs/nss x11-libs/gtk+:3 media-libs/mesa media-libs/alsa-lib \
         x11-libs/libXScrnSaver x11-libs/libXtst x11-libs/libdrm app-accessibility/at-spi2-core
-      [ -z "$DRY" ] && { have npm || die "npm is missing: Node.js needs its “npm” USE flag (echo 'net-libs/nodejs npm' | sudo tee /etc/portage/package.use/liquid-desktop, then run this again)."; }
       [ -z "$MINIMAL" ] && { pkg_install net-misc/networkmanager media-video/wireplumber app-misc/brightnessctl net-wireless/bluez \
         media-sound/playerctl sys-power/upower x11-apps/mesa-progs sys-apps/flatpak sys-fs/udisks || true; }
       ;;
@@ -176,6 +207,7 @@ install_generic() {
   esac
   fetch
   say "Installing JavaScript dependencies and Electron (this takes a minute)…"
+  node_for_npm
   if [ -z "$DRY" ]; then (cd "$WORK/LiquidDesktop" && npm ci --no-audit --no-fund); else printf '    $ (cd %s && npm ci)\n' "$WORK/LiquidDesktop"; fi
   say "Installing to $PREFIX…"
   run sudo rm -rf "$PREFIX"
@@ -231,9 +263,25 @@ pkg_install() {
     gentoo) PM="sudo emerge $EMERGE_OPTS" ;;
   esac
   [ -n "$DRY" ] && { printf '    $ %s %s\n' "$PM" "$*"; return 0; }
+  [ "$FAMILY" = gentoo ] && { emerge_list "$@"; return 0; }
   $PM "$@" && return 0
   warn "Some packages weren't found; installing the rest one by one…"
-  for p in "$@"; do $PM "$p" >/dev/null 2>&1 || warn "  couldn't install $p"; done
+  for p in "$@"; do say "  $p…"; $PM "$p" || warn "  couldn't install $p"; done
+}
+
+# Gentoo: retrying package by package means a dependency calculation (and maybe hours of compiling) each time, so
+# instead the ones emerge can't install as things are (unknown here, masked, or only in ~arch) are found first and
+# named, and the rest go in one emerge that carries on past a package that fails to build (--keep-going).
+emerge_list() {
+  OK="" SKIP=""
+  for p in "$@"; do
+    # (no portageq, which comes with Portage itself: no way to tell, so emerge is given everything)
+    if ! have portageq || [ -n "$(portageq best_visible / "$p" 2>/dev/null)" ]; then OK="$OK $p"; else SKIP="$SKIP $p"; fi
+  done
+  [ -n "$SKIP" ] && warn "Skipping what emerge can't install as things are (unknown, masked or ~arch only):$SKIP"
+  [ -n "$OK" ] || return 0
+  # shellcheck disable=SC2086
+  sudo emerge $EMERGE_OPTS --keep-going=y $OK || warn "Some packages didn't install (emerge's messages above say why); carrying on with the rest."
 }
 
 install_compositor() {

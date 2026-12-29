@@ -217,30 +217,56 @@ registerApp({
     }
 
     /* ---------------------------------------------- System Snapshots (Lumen) */
+    // what made each snapshot (Lumen's "kind"; an unknown one is shown like one made by hand)
+    const KIND = {
+      update: ['Update', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></svg>'],
+      install: ['App installed', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>'],
+      remove: ['App removed', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"/></svg>'],
+      rollback: ['Restore', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9a8 8 0 1 1-.6 6"/><path d="M4 4v5h5"/></svg>'],
+      installed: ['Installed', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17l9-10"/></svg>'],
+      manual: ['Made by hand', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.4l-5.1 2.7 1-5.6-4.1-4 5.7-.8z"/></svg>'],
+    };
     function drawSystem() {
       const s = sys;
       if (!s?.available) { main.replaceChildren(h('div.tm-space'), h('div.tm-welcome', h('h1', 'No system snapshots'), h('p', 'This system doesn’t take snapshots of itself.'))); return; }
+      const bootedOne = s.list.find((x) => x.booted || x.number === s.booted);
       const rows = s.list.map((x) => {
-        const r = h('div.tm-srow', h('div', h('b', x.label || (x.kind === 'pre' ? 'Before a change' : x.kind === 'post' ? 'After a change' : 'Snapshot')), h('small.muted', `#${x.number} · ${when(x.time, { long: true })}`)),
-          h('button.btn', { onclick: () => rollback(x) }, 'Restore…'));
-        return r;
+        const [kname, kic] = KIND[x.lumenKind] || (x.lumenKind ? KIND.manual : [null, null]);
+        const fallback = x.kind === 'pre' ? 'Before a change' : x.kind === 'post' ? 'After a change' : 'Snapshot';
+        const meta = [`#${x.number}`, when(x.time, { long: true }), kname, x.size ? fmtSize(x.size) : null].filter(Boolean).join(' · ');
+        return h('div.tm-srow' + (x === bootedOne ? '.now' : ''),
+          kic ? h('span.tm-skind', { html: kic, title: kname }) : null,
+          h('div', h('b', x.label || fallback, x.important ? h('span.tm-simp', { title: 'Kept longer' }, '★') : null), h('small.muted', meta)),
+          x === bootedOne ? h('span.tm-snow', 'Running now') : null,
+          s.live ? null : h('button.btn', { onclick: () => rollback(x) }, 'Restore…'));
       });
       main.replaceChildren(h('div.tm-space'), h('div.tm-system',
-        s.live ? h('div.tm-banner', h('b', 'You’re using a snapshot.'), ' Changes you make now aren’t kept. Restore it to keep using this version, or restart to go back.') : null,
+        // started from a snapshot (the start-up menu, or Lumen's recovery after an update): keep it, or go back
+        bootedOne || s.booted != null ? h('div.tm-banner', h('b', `You’re using the system from ${bootedOne ? when(bootedOne.time, { long: true }) : 'a snapshot'}.`),
+          ' Changes you make now aren’t kept. Restore it to keep using this version, or restart to go back.',
+          h('div.tm-bbtns', bootedOne ? h('button.btn', { onclick: () => rollback(bootedOne) }, 'Restore') : null, h('button.btn', { onclick: () => restartNormal() }, 'Restart'))) : null,
+        s.pending ? h('div.tm-banner.ok', h('b', 'Restart to use the restored system.'), h('div.tm-bbtns', h('button.btn.primary', { onclick: () => restartNow() }, 'Restart'))) : null,
+        s.live ? h('div.tm-banner', 'This is the installer’s live system: nothing can be restored here.') : null,
         h('h1', 'System Snapshots'),
-        h('p.muted', 'Lumen takes a snapshot of the system before every update and software change. Restoring one rolls the whole system back to it (your files in your home folder stay as they are). The system you have now is kept until you clean up old systems.'),
+        h('p.muted', 'Lumen takes a snapshot of the system before every update and software change. Restoring one rolls the whole system back to it (your files in your home folder stay as they are). The system you have now is kept too, as a snapshot, so a restore can be undone.'),
         !s.readable ? h('div.tm-banner', 'Your account can’t see the system’s snapshot list. On Lumen, the “wheel” group can.') : null,
         h('div.group.tm-slist', ...(rows.length ? rows : [h('div.tm-empty', 'No snapshots yet.')]))));
     }
     async function rollback(x) {
       if (!(await confirmDialog(`Restore the system to “${x.label || '#' + x.number}”?`, `The system goes back to how it was on ${when(x.time, { long: true })}, after a restart. Your home folder isn’t changed.`, 'Restore…', { danger: true }, win.el))) return;
-      if (!(await askSudo('Restoring a system snapshot needs your password.', win.el))) return;
+      // (newer Lumen asks for the password itself, through polkit; older needs sudo)
+      if (!sys?.polkit && !(await askSudo('Restoring a system snapshot needs your password.', win.el))) return;
       try {
         await api.tm.systemRollback(x.number);
+        sys = await api.tm.system().catch(() => sys);
+        draw();
         const r = await alertDialog({ title: 'Restart to finish', message: 'The snapshot is ready. Restart to start up from it.', buttons: [{ label: 'Later', value: 'later' }, { label: 'Restart', value: 'restart', primary: true }] }, win.el);
-        if (r.button === 'restart') shell.power('restart');
+        if (r.button === 'restart') restartNow();
       } catch (e) { alertDialog({ title: 'The snapshot couldn’t be restored', message: e.message }, win.el); }
     }
+    // Lumen restarts itself (after a recovery it first says to start the normal system next); elsewhere, the usual Restart
+    const restartNow = () => (api.lumen ? api.lumen.restart({}).catch(() => shell.power('restart')) : shell.power('restart'));
+    const restartNormal = () => (api.lumen ? api.lumen.restart({ normal: true }).catch((e) => alertDialog({ title: 'The computer couldn’t restart', message: e.message }, win.el)) : shell.power('restart'));
 
     /* ---------------------------------------------- live updates */
     api.tm.onChanged?.(() => refresh(true));

@@ -10,8 +10,8 @@ import { dockHidden, revealDock } from '../shell/dock.js';
 import { menubarHidden, revealMenubar } from '../shell/menubar.js';
 import { initGlassRim, setGlassItems } from './glassrim.js';
 
-const INTERACTIVE = ['#menubar', '#dock', '#dock .dock-floor', '.dock-item', '.menu', '.cc', '.cc-addpanel', '.mb-edit-panel', '.mb-gallery', '#nc.open', '#toasts > *', '#switcher', '#spotlight .bar',
-  '#spotlight .chips > *', '#spotlight .results:not([hidden])', '#launcher', '#widget-gallery', '.global-alert-layer .alert', '#mission', '#lock', '#boot', '.quicklook', '#shot-layer', '#lock-cover', '#emoji-picker', '#clip-picker', '#setup'];
+const INTERACTIVE = ['#menubar', '#dock', '#dock .dock-floor', '.dock-item', '#dock-preview', '.menu', '.cc', '.cc-addpanel', '.mb-edit-panel', '.mb-gallery', '#nc.open', '#toasts > *', '#switcher', '#spotlight .bar',
+  '#spotlight .chips > *', '#spotlight .results:not([hidden])', '#launcher', '#widget-gallery', '.global-alert-layer .alert', '#mission', '#lock', '#boot', '.quicklook', '#shot-layer', '#lock-cover', '#emoji-picker', '#clip-picker', '#setup', '#lumen-banner'];
 const MODAL = ['.menu', '.cc', '.cc-addpanel', '.mb-edit-panel', '.mb-gallery', '#nc.open', '#spotlight-layer', '#launcher-layer', '.global-alert-layer', '#mission', '#lock', '#boot', '#switcher', '.quicklook', '#shot-layer', '#lock-cover', '#emoji-layer', '#clip-layer', '#setup'];
 const KEYBOARD = ['#emoji-layer', '#clip-layer', '#setup', '#spotlight-layer', '#launcher-layer', '#lock', '.global-alert-layer', '#shot-layer'];
 // glass that gets a real blur behind it: these, plus anything the stylesheets give a backdrop blur (see glassSelectors)

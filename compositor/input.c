@@ -293,6 +293,7 @@ static void new_input(struct wl_listener *l, void *data) {
 
 // the window whose edge (just outside it) is under the pointer, above `stop` in the stacking order
 static struct view *edge_at(struct server *s, double lx, double ly, struct view *stop, const char **dir) {
+	if (s->locked) return NULL;   // (the windows are hidden behind the lock)
 	struct wlr_scene_node *n;
 	wl_list_for_each_reverse(n, &s->l_windows->children, link) {
 		struct view *v = n->data;

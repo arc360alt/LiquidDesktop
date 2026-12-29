@@ -1,6 +1,7 @@
 // liquid-compositor: start-up, the Wayland protocols it offers, layer-shell panels, and the session it runs.
 //
-//   liquid-compositor [--no-blur] [--no-xwayland] [--debug] [-- command args…]
+//   liquid-compositor [--no-blur] [--no-xwayland] [--debug] [--greeter] [-- command args…]
+//   (--greeter: the login screen's compositor, in place of cage: greeter.c)
 //
 // The command (the LiquidDesktop session: session/liquid-desktop-session-inner) is started once everything is
 // ready, with WAYLAND_DISPLAY, DISPLAY (Xwayland) and LIQUID_WM_SOCKET set; the compositor exits when it does.
@@ -31,6 +32,7 @@
 #include <wlr/types/wlr_linux_dmabuf_v1.h>
 #include <wlr/types/wlr_output_power_management_v1.h>
 #include <wlr/types/wlr_pointer_gestures_v1.h>
+#include <wlr/types/wlr_tearing_control_v1.h>
 #include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_primary_selection.h>
 #include <wlr/types/wlr_primary_selection_v1.h>
@@ -353,15 +355,16 @@ static void start_child(char **argv) {
 
 int main(int argc, char **argv) {
 	bool debug = false, xwayland = true;
-	static const struct option opts[] = { { "no-blur", 0, 0, 'b' }, { "no-xwayland", 0, 0, 'x' }, { "debug", 0, 0, 'd' }, { "help", 0, 0, 'h' }, { "version", 0, 0, 'v' }, { 0 } };
+	static const struct option opts[] = { { "no-blur", 0, 0, 'b' }, { "no-xwayland", 0, 0, 'x' }, { "debug", 0, 0, 'd' }, { "greeter", 0, 0, 'g' }, { "help", 0, 0, 'h' }, { "version", 0, 0, 'v' }, { 0 } };
 	int c;
-	while ((c = getopt_long(argc, argv, "+bxdhv", opts, NULL)) != -1) {
+	while ((c = getopt_long(argc, argv, "+bxdghv", opts, NULL)) != -1) {
 		switch (c) {
 		case 'b': server.no_blur = true; break;
 		case 'x': xwayland = false; break;
 		case 'd': debug = true; break;
+		case 'g': server.greeter = true; break;
 		case 'v': printf("liquid-compositor 1.0\n"); return 0;   // install.sh checks that a build runs
-		default: printf("usage: liquid-compositor [--no-blur] [--no-xwayland] [--debug] [-- command args…]\n"); return c == 'h' ? 0 : 1;
+		default: printf("usage: liquid-compositor [--no-blur] [--no-xwayland] [--debug] [--greeter] [-- command args…]\n"); return c == 'h' ? 0 : 1;
 		}
 	}
 	if (getenv("LIQUID_SOFTWARE_RENDERING") && strcmp(getenv("LIQUID_SOFTWARE_RENDERING"), "1") == 0) server.no_blur = true;
@@ -375,6 +378,7 @@ int main(int argc, char **argv) {
 	s->next_id = 1;
 	s->display = wl_display_create();
 	s->loop = wl_display_get_event_loop(s->display);
+	greeter_init(s);   // (before the monitors appear: they wait for the login screen's first frame)
 	s->backend = wlr_backend_autocreate(s->loop, &s->session);
 	if (!s->backend) { fprintf(stderr, "liquid-compositor: no backend (no screen, no seat?)\n"); return 1; }
 	// SceneFX's renderer: GLES2, with blur, shadows and rounded corners
@@ -400,17 +404,17 @@ int main(int argc, char **argv) {
 	wlr_presentation_create(s->display, s->backend, 2);
 	wlr_single_pixel_buffer_manager_v1_create(s->display);
 	wlr_alpha_modifier_v1_create(s->display);
-	wlr_content_type_manager_v1_create(s->display, 1);
+	s->content_type = wlr_content_type_manager_v1_create(s->display, 1);   // games say they are (Game Mode)
+	s->tearing = wlr_tearing_control_manager_v1_create(s->display, 1);       // and may ask not to wait for vblank
 	wlr_export_dmabuf_manager_v1_create(s->display);
 	wlr_screencopy_manager_v1_create(s->display);              // screenshots and recordings (grim, wf-recorder, portals)
 	wlr_ext_image_copy_capture_manager_v1_create(s->display, 1);
 	wlr_ext_output_image_capture_source_manager_v1_create(s->display, 1);
 	wlr_scene_set_gamma_control_manager_v1(s->scene, wlr_gamma_control_manager_v1_create(s->display));   // Night Shift tools
 	wlr_output_power_manager_v1_create(s->display);
-	wlr_pointer_gestures_v1_create(s->display);
 	wlr_keyboard_shortcuts_inhibit_v1_create(s->display);
 	wlr_virtual_pointer_manager_v1_create(s->display);
-	wlr_ext_foreign_toplevel_list_v1_create(s->display, 1);
+	s->toplevels = wlr_ext_foreign_toplevel_list_v1_create(s->display, 1);   // windows to share (screen-sharing portal)
 	struct wlr_xdg_foreign_registry *reg = wlr_xdg_foreign_registry_create(s->display);
 	wlr_xdg_foreign_v2_create(s->display, reg);
 	s->idle_notifier = wlr_idle_notifier_v1_create(s->display);
@@ -441,6 +445,7 @@ int main(int argc, char **argv) {
 	s->l_overlay = wlr_scene_tree_create(root);
 	s->l_popups = wlr_scene_tree_create(root);
 	s->l_drag = wlr_scene_tree_create(root);
+	s->l_veil = wlr_scene_tree_create(root);   // Night Shift on monitors without a gamma table
 	// the frost of Liquid Glass: a strong blur, slightly brightened and saturated (like session/picom.conf had)
 	wlr_scene_set_blur_data(s->scene, 3, 9, 0.02f, 0.96f, 0.92f, 1.35f);
 
@@ -452,6 +457,7 @@ int main(int argc, char **argv) {
 	wlr_xdg_output_manager_v1_create(s->display, s->layout);
 	view_init(s);
 	input_init(s);
+	gestures_init(s);
 	appmenu_init(s);
 
 #ifdef HAVE_XWAYLAND

@@ -8,13 +8,46 @@ const g = window.greeter;
 const night = () => { const hr = new Date().getHours(); return hr < 7 || hr >= 19; };
 
 // wallpaper and clock
-function wall() { $('#g-wall').style.backgroundImage = `url("${wallpaperUrl('peaks', Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio), night())}")`; }
+const picture = (isNight) => wallpaperUrl('peaks', Math.round(innerWidth * devicePixelRatio), Math.round(innerHeight * devicePixelRatio), isNight);
+// a picture is decoded before it's put up: a background image is otherwise drawn a frame or two after the page, and
+// that frame would be the plain background colour
+async function putUp(el, url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode().catch(() => {});
+  el.style.backgroundImage = `url("${url}")`;
+}
+const frames = (n) => new Promise((r) => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+// (showing: the first picture's night-or-day while it's up, so going full screen redraws that one, not the other)
+let showing = null;
+function wall() { putUp($('#g-wall'), picture(showing ?? night())); }
+// The first picture: the window is shown only once it's drawn (main/login/greeter.js). Coming from Lumen's boot
+// screen, which shows the night picture, a daytime login starts from that and fades to the day one, so the
+// picture doesn't jump as the boot screen goes.
+async function firstWall() {
+  const fromBoot = !!(await g.info().catch(() => null))?.plymouth && !night();
+  showing = fromBoot ? true : night();
+  await putUp($('#g-wall'), picture(showing));
+  await frames(2);
+  g.painted?.();
+  if (!fromBoot) { showing = null; return; }
+  // (the window is shown once it has the picture: the fade starts once it's on screen, or it would be over unseen)
+  if (document.visibilityState !== 'visible') await new Promise((r) => document.addEventListener('visibilitychange', function f() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', f); r(); } }));
+  await new Promise((r) => setTimeout(r, 500));
+  const fade = document.createElement('div');
+  fade.className = 'g-wall-fade';
+  await putUp(fade, picture(false));
+  $('#g-wall').append(fade);
+  await frames(1);
+  fade.classList.add('in');
+  fade.addEventListener('transitionend', async () => { showing = null; await putUp($('#g-wall'), picture(night())); fade.remove(); }, { once: true });
+}
 function clock() {
   const d = new Date();
   $('.g-date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   $('.g-time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
 }
-wall(); clock();
+firstWall(); clock();
 $('.g-bye-logo').innerHTML = logoBadge();
 setInterval(clock, 1000);
 addEventListener('resize', wall);

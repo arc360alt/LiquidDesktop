@@ -13,6 +13,7 @@ import { wm } from '../wm/wm.js';
 import { allControls, setCfg, cfg, sizeOf, SIZE_NAMES } from './ccwidgets.js';
 import { validate, saveCustom, customWidgets, isCC } from '../widgets/customwidget.js';
 import { catalog } from '../core/catalog.js';
+import { activeFocus, setFocus, focusMenuItems, FOCUS_ICONS } from '../data/focus.js';
 import { appIcon } from '../core/icons.js';
 import { POD_ICONS, mainPods, podsList, onPods, podIcon, podParts, podSummary, podModes, setMode, setPod, setting, batteryGlyph, MODES } from '../devices/airpods.js';
 import { phoneState, mainPhone, onPhone, deviceIcon, signalBars, PHONE_ICONS, phoneAct, sendFiles, browsePhone, has } from '../devices/phone.js';
@@ -108,8 +109,14 @@ function mainView() {
       h('button', { html: sym.next, onclick: () => api.sys.mediaCmd('next').then(() => setTimeout(updateMedia, 300)) })));
   np.id = 'cc-np';
 
-  const dnd = store.get('dnd');
-  const focus = capsule(sym.moon, 'Focus', dnd ? 'Do Not Disturb' : null, dnd, () => { store.set('dnd', !store.get('dnd')); render(); });
+  // Focus: a menu of the modes (data/focus.js), like the Mac's; the capsule shows the one that's on
+  const fOn = activeFocus();
+  // (the round button turns it on and off; the name opens the list)
+  const focus = capsule(fOn ? FOCUS_ICONS[fOn.icon] || sym.moon : sym.moon, 'Focus', fOn ? fOn.name : null, !!fOn, () => { setFocus(fOn ? null : 'dnd'); render(); }, () => {
+    const r = focus.getBoundingClientRect();
+    const items = focusMenuItems(() => { close(); shell.openSettings('focus'); }).map((it) => (it.action ? { ...it, action: () => { it.action(); render(); } } : it));
+    showMenu(items, r.left, r.bottom + 6);
+  });
   focus.classList.add('cc-focus');
 
   // a round one-tap button (its name shows on hover, like the Mac's)

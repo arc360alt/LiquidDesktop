@@ -10,6 +10,8 @@
 #include <drm_fourcc.h>
 #include <wlr/types/wlr_xdg_decoration_v1.h>
 #include <wlr/types/wlr_subcompositor.h>
+#include <wlr/types/wlr_ext_foreign_toplevel_list_v1.h>
+#include <wlr/types/wlr_content_type_v1.h>
 #ifdef HAVE_XWAYLAND
 #include <xcb/xcb_icccm.h>
 #endif
@@ -183,6 +185,25 @@ void view_apply_geometry(struct view *v) {
 }
 
 /* ------------------------------------------------------------------ roles, stacking, visibility */
+/* ------------------------------------------------------------------ the window's name for screen sharing */
+// Apps' windows are listed in ext-foreign-toplevel-list: that's how xdg-desktop-portal-wlr shares one window, and
+// its identifier is what the window picker (main/session/screencast.js) hands back. The window manager hears it.
+static void update_handle(struct view *v) {
+	struct server *s = v->server;
+	bool want = s->toplevels && v->mapped && !v->held && (v->role == ROLE_WINDOW || v->role == ROLE_NEW) && !v->frame_of;
+	if (!want) {
+		if (v->handle) { wlr_ext_foreign_toplevel_handle_v1_destroy(v->handle); v->handle = NULL; }
+		return;
+	}
+	struct wlr_ext_foreign_toplevel_handle_v1_state st = { .title = view_title(v), .app_id = view_app_id(v) };
+	if (v->handle) { wlr_ext_foreign_toplevel_handle_v1_update_state(v->handle, &st); return; }
+	v->handle = wlr_ext_foreign_toplevel_handle_v1_create(s->toplevels, &st);
+	if (v->handle && wm_connected(s) && v->announced) {
+		char id[200]; json_str(id, sizeof id, v->handle->identifier);
+		ipc_send(s, "{\"ev\":\"handle\",\"id\":%u,\"handle\":%s}", v->id, id);
+	}
+}
+
 void view_set_role(struct view *v, enum view_role role) {
 	if (v->role == role) return;
 	if (v->role == ROLE_FRAME && v->frame_of) { v->frame_of->frame = NULL; v->frame_of = NULL; }
@@ -192,12 +213,14 @@ void view_set_role(struct view *v, enum view_role role) {
 	if (role == ROLE_DESKTOP || role == ROLE_SHELL || role == ROLE_OTHER) { v->fx_shadow = false; v->fx_blur = false; v->fx_radius = 0; }
 	update_enabled(v);
 	update_fx(v);
+	update_handle(v);
 }
 
 void view_attach_frame(struct view *f, struct view *to) {
 	if (f->frame_of && f->frame_of != to) f->frame_of->frame = NULL;
 	f->role = ROLE_FRAME;
 	f->frame_of = to;
+	update_handle(f);
 	if (!to) { wlr_scene_node_reparent(&f->tree->node, f->server->l_windows); update_enabled(f); return; }
 	if (to->frame && to->frame != f) { to->frame->frame_of = NULL; update_enabled(to->frame); }
 	to->frame = f;
@@ -237,6 +260,8 @@ static void set_activated(struct view *v, bool on) {
 
 void view_focus(struct server *s, struct view *v) {
 	if (v && (!v->mapped || !v->surface)) v = NULL;
+	// locked: only the lock screen (the shell) may have the keyboard, whoever asks
+	if (s->locked && v && v->role != ROLE_SHELL) return;
 	if (s->focused != v) { set_activated(s->focused, false); s->focused = v; }
 	if (!v) { keyboard_focus_surface(s, NULL); return; }
 	set_activated(v, true);
@@ -339,6 +364,11 @@ static uint32_t parent_id(struct view *v) {
 	return 0;
 }
 
+// a surface that says it's a game (the content-type protocol: SDL, Proton and gamescope set it)
+static bool is_game(struct view *v) {
+	return v->server->content_type && v->surface && wlr_surface_get_content_type_v1(v->server->content_type, v->surface) == WP_CONTENT_TYPE_V1_TYPE_GAME;
+}
+
 void view_announce(struct view *v) {
 	struct server *s = v->server;
 	if (!wm_connected(s)) return;
@@ -346,6 +376,8 @@ void view_announce(struct view *v) {
 	json_str(title, sizeof title, view_title(v));
 	json_str(app, sizeof app, view_app_id(v));
 	hints_json(v, hints, sizeof hints);
+	char handle[200] = "null";
+	if (v->handle) json_str(handle, sizeof handle, v->handle->identifier);
 	pid_t pid = 0;
 	int x = 0, y = 0, haspos = 0, xid = 0, fullscreen = 0, maximized = 0;
 	if (v->type == VIEW_XDG) {
@@ -367,10 +399,10 @@ void view_announce(struct view *v) {
 	if (v->type == VIEW_X11) { json_str(ibuf, sizeof ibuf, v->xsurface->instance ? v->xsurface->instance : ""); inst = ibuf; }
 #endif
 	ipc_send(s, "{\"ev\":\"new\",\"id\":%u,\"type\":\"%s\",\"title\":%s,\"appId\":%s,\"instance\":%s,\"pid\":%d,\"parent\":%u,\"w\":%d,\"h\":%d,%s,"
-		"\"ssd\":%s,\"wmType\":\"%s\",\"x\":%d,\"y\":%d,\"hasPos\":%s,\"xid\":%d,\"android\":%s,\"fullscreen\":%s,\"maximized\":%s,\"mapped\":%s}",
+		"\"ssd\":%s,\"wmType\":\"%s\",\"x\":%d,\"y\":%d,\"hasPos\":%s,\"xid\":%d,\"android\":%s,\"fullscreen\":%s,\"maximized\":%s,\"mapped\":%s,\"handle\":%s,\"game\":%s}",
 		v->id, v->type == VIEW_XDG ? "xdg" : "x11", title, app, *inst ? inst : "\"\"", (int)pid, parent_id(v), v->cw, v->ch, hints,
 		view_ssd(v) ? "true" : "false", x11_type(v), x, y, haspos ? "true" : "false", xid, v->android ? "true" : "false",
-		fullscreen ? "true" : "false", maximized ? "true" : "false", v->mapped ? "true" : "false");
+		fullscreen ? "true" : "false", maximized ? "true" : "false", v->mapped ? "true" : "false", handle, is_game(v) ? "true" : "false");
 	v->announced = true;
 	v->ssd = view_ssd(v);   // (what the window manager now knows: view_decoration_changed tells it about changes)
 	appmenu_announce(v);
@@ -382,6 +414,7 @@ void views_send_all(struct server *s) {
 }
 
 static void send_title(struct view *v) {
+	update_handle(v);
 	if (!v->announced || !wm_connected(v->server)) return;
 	char t[1024], a[400];
 	json_str(t, sizeof t, view_title(v));
@@ -429,7 +462,14 @@ struct wlr_box liquid_workarea;   // the main monitor without menu bar and Dock 
 static void view_show_first(struct view *v) {
 	struct server *s = v->server;
 	if (wm_connected(s)) view_announce(v);
-	else {
+	else if (s->greeter) {
+		// the login screen: the whole main monitor (greeter.c)
+		struct wlr_box b; greeter_box(s, &b);
+		v->x = b.x; v->y = b.y; v->w = b.width; v->h = b.height; v->tb = 0;
+		v->role = ROLE_WINDOW;
+		v->fx_radius = 0; v->fx_shadow = false;   // (edge to edge: no window corners or shadow)
+		view_apply_geometry(v);
+	} else {
 		struct output *o = primary_output(s);
 		struct wlr_box b = { 0, 0, 1280, 800 };
 		if (o) wlr_output_layout_get_box(s->layout, o->wlr, &b);
@@ -442,6 +482,7 @@ static void view_show_first(struct view *v) {
 	}
 	update_enabled(v);
 	update_fx(v);
+	update_handle(v);
 	if (!wm_connected(s) && v->role != ROLE_SHELL && v->role != ROLE_DESKTOP) view_focus(s, v);
 	pointer_refocus(s);
 }
@@ -478,6 +519,7 @@ static void view_mapped(struct view *v, struct wlr_surface *surface) {
 	update_enabled(v);
 	if (v->frame) update_enabled(v->frame);
 	update_fx(v);
+	update_handle(v);
 	pointer_refocus(s);
 }
 
@@ -492,6 +534,7 @@ static void view_unmapped(struct view *v) {
 	if (s->focused == v) { s->focused = NULL; keyboard_focus_surface(s, NULL); }
 	if (s->pointer_view == v) s->pointer_view = NULL;
 	v->surface = NULL;
+	update_handle(v);
 	if (wm_connected(s) && v->announced && !was_held) ipc_send(s, "{\"ev\":\"unmap\",\"id\":%u}", v->id);
 	pointer_refocus(s);
 }
@@ -503,6 +546,7 @@ static void view_destroyed(struct view *v) {
 	if (v->frame_of) v->frame_of->frame = NULL;
 	if (s->focused == v) { s->focused = NULL; keyboard_focus_surface(s, NULL); }
 	if (s->pointer_view == v) s->pointer_view = NULL;
+	if (v->handle) { wlr_ext_foreign_toplevel_handle_v1_destroy(v->handle); v->handle = NULL; }
 	if (wm_connected(s) && v->announced) ipc_send(s, "{\"ev\":\"destroy\",\"id\":%u}", v->id);
 	wl_list_remove(&v->link);
 	wlr_scene_node_destroy(&v->tree->node);
@@ -534,6 +578,13 @@ static void xdg_commit(struct wl_listener *l, void *data) {
 	if (xs->initial_commit) {
 		// the app picks its own size first; the window manager decides once it has seen it
 		wlr_xdg_toplevel_set_wm_capabilities(v->xdg, WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE | WLR_XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN | WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE | WLR_XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU);
+		// the login screen (greeter.c): its very first size is the whole monitor, so its first frame already fills it
+		if (v->server->greeter && !wm_connected(v->server)) {
+			struct wlr_box b; greeter_box(v->server, &b);
+			wlr_xdg_toplevel_set_fullscreen(v->xdg, true);
+			wlr_xdg_toplevel_set_size(v->xdg, b.width, b.height); v->sent_w = b.width; v->sent_h = b.height;
+			return;
+		}
 		if (v->w > 0 && v->h - v->tb > 0 && v->role != ROLE_NEW) { wlr_xdg_toplevel_set_size(v->xdg, v->w, v->h - v->tb); v->sent_w = v->w; v->sent_h = v->h - v->tb; }
 		else wlr_xdg_toplevel_set_size(v->xdg, 0, 0);
 		return;
@@ -541,6 +592,7 @@ static void xdg_commit(struct wl_listener *l, void *data) {
 	if (!v->mapped) return;
 	if (v->android) { android_commit(v); return; }
 	check_size(v, xs->geometry.width, xs->geometry.height);
+	if (v->server->greeter_waiting) greeter_commit(v, xs->geometry.width, xs->geometry.height);
 	// a buffer swapped in for the main surface keeps its rounded corners
 	if (v->fx_radius > 0 && v->role == ROLE_WINDOW) wlr_scene_node_for_each_buffer(&v->content->node, round_buffers, v);
 	if (v->role == ROLE_FRAME) wlr_scene_node_for_each_buffer(&v->content->node, round_buffers, v);
@@ -566,6 +618,7 @@ static void xdg_destroy(struct wl_listener *l, void *data) {
 static void xdg_set_title(struct wl_listener *l, void *data) {
 	struct view *v = wl_container_of(l, v, set_title);
 	if (v->android && android_hidden(v)) update_enabled(v);
+	if (v->server->greeter_waiting) greeter_title(v);
 	send_title(v);
 }
 static void xdg_set_app_id(struct wl_listener *l, void *data) {
@@ -1028,4 +1081,26 @@ void view_init(struct server *s) {
 	wl_signal_add(&s->xdg_shell->events.new_toplevel, &s->new_xdg_toplevel);
 	s->new_xdg_popup.notify = new_xdg_popup;
 	wl_signal_add(&s->xdg_shell->events.new_popup, &s->new_xdg_popup);
+}
+
+/* ------------------------------------------------------------------ the lock */
+// Locked, the compositor itself keeps everything but the shell layer (where the lock screen is) out of sight, behind
+// a black cover, and keeps the keyboard from the apps (view_focus). It stays that way until the window manager
+// unlocks: if LiquidDesktop crashes or hangs on the lock screen, the desktop and the apps don't show through, and
+// when it starts again it's told it was locked ("hello") and asks for the password again.
+void view_set_locked(struct server *s, bool on) {
+	s->locked = on;
+	struct wlr_scene_tree *hide[] = { s->l_desktop, s->l_bottom, s->l_windows, s->l_unmanaged, s->l_top };
+	for (size_t i = 0; i < sizeof hide / sizeof *hide; i++) wlr_scene_node_set_enabled(&hide[i]->node, !on);
+	if (on) {
+		struct wlr_box all; wlr_output_layout_get_box(s->layout, NULL, &all);
+		static const float black[4] = { 0, 0, 0, 1 };
+		if (!s->lock_cover) s->lock_cover = wlr_scene_rect_create(s->l_shell, 1, 1, black);
+		wlr_scene_rect_set_size(s->lock_cover, all.width > 0 ? all.width : 1, all.height > 0 ? all.height : 1);
+		wlr_scene_node_set_position(&s->lock_cover->node, all.x, all.y);
+		wlr_scene_node_lower_to_bottom(&s->lock_cover->node);
+		wlr_scene_node_set_enabled(&s->lock_cover->node, true);
+		if (s->focused && s->focused->role != ROLE_SHELL) view_focus(s, NULL);
+	} else if (s->lock_cover) wlr_scene_node_set_enabled(&s->lock_cover->node, false);
+	pointer_refocus(s);
 }

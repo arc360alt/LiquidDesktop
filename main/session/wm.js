@@ -105,6 +105,14 @@ const SHORTCUTS = [
 // (X11 window types; Wayland apps put panels and notifications in the layer-shell, which the compositor handles).
 const UNMANAGED_TYPES = new Set(['dock', 'desktop', 'notification', 'splash', 'tooltip', 'menu', 'dnd']);
 
+// A browser's Picture in Picture window (Firefox: “Picture-in-Picture”; Chromium, Electron, our Browser: “Picture in
+// picture”): it floats above everything on every Space, without a title bar, in a corner, like the Mac's.
+const isPip = (title) => /^picture[- ]in[- ]picture$/i.test(String(title || '').trim());
+
+// Trackpad gestures (compositor/gestures.c sends what three or more fingers do): how far they move, in the
+// trackpad's units, before a swipe counts, and how far fingers pinch in or spread out (the scale) for a pinch.
+const SWIPE_AT = 70, PINCH_IN = 0.72, PINCH_OUT = 1.4;
+
 /** Size limits as the compositor reports them (WM_NORMAL_HINTS, xdg-shell min/max size, Android's fixed aspect). */
 function sizeHints(m) {
   const r = { minW: m.minW | 0, minH: m.minH | 0, maxW: m.maxW | 0, maxH: m.maxH | 0, fixed: false };
@@ -172,6 +180,8 @@ class WindowManager extends EventEmitter {
     on('selection', (m) => this.emit('selection', m));
     on('appmenu', this.onAppMenu);
     on('keymap', (m) => this.emit('keymap', m));   // the keyboard layout changed (main/hardware/keyboard.js)
+    on('gesture', this.onGesture);
+    on('handle', (m) => { const v = this.views.get(m.id); if (v) v.handle = m.handle; });
     // an app installed or removed may ask for blur, or stop asking: its open windows follow
     this.blurApps.refresh();
     setInterval(() => { try { if (this.blurApps.refresh()) for (const w of this.windows.values()) this.setFx(w); } catch (e) { console.error('[wm] blur entries', e); } }, 5000).unref();
@@ -179,6 +189,9 @@ class WindowManager extends EventEmitter {
     const hello = new Promise((res) => C.once('hello', res));
     C.send('hello');
     this.info = await hello;
+    // LiquidDesktop crashed (or was restarted) while the screen was locked: the compositor kept it locked, and so
+    // do we — the shell is told to show the lock screen (main/session/session.js)
+    if (this.info?.locked) this.locked = true;
     await ready;
     this.setupKeys();
     this.updateWorkarea();
@@ -280,7 +293,7 @@ class WindowManager extends EventEmitter {
     if (!w) { if (v && this.ours.has(m.title) && v.mapped) { this.dropForeign(v.id); this.adopt(v); } return; }
     if (w.cid !== m.id || w.kind === 'app') return;
     let diff = false;
-    if (m.title && m.title !== w.title) { w.title = m.title; diff = true; }
+    if (m.title && m.title !== w.title) { w.title = m.title; diff = true; if (isPip(m.title) && !w.pinned) this.placePip(w, true); }
     const cls = [v?.instance || m.appId || '', m.appId || ''];
     if (cls.join('\0') !== (w.wmClass || []).join('\0')) { w.wmClass = cls; diff = true; this.setFx(w); }
     if (diff) this.changed(w);
@@ -502,7 +515,8 @@ class WindowManager extends EventEmitter {
     const sh = sizeHints(v);
     // apps that draw their own title bar (GTK headerbars, Electron frameless…) are not framed — nor apps you
     // listed in Settings › Developer › App Title Bars (ones that have their own but don't say so: two title bars)
-    const csd = !v.ssd || this.unframed(cls);
+    const pip = isPip(v.title);
+    const csd = !v.ssd || this.unframed(cls) || pip;
     const parent = v.parent ? this.byCid.get(v.parent) || null : null;
     const w = this.newWindow({
       kind: csd ? 'csd' : 'native', cid: v.id, xid: v.xid || 0, type: v.type, pid: v.pid, android: !!v.android,
@@ -516,6 +530,7 @@ class WindowManager extends EventEmitter {
     const [cw, ch] = clampToHints(w, w.w, w.h);
     if (w.kind === 'native') { w.w = cw + EDGE * 2; w.h = ch + TB + EDGE; } else { w.w = cw; w.h = ch; }
     if (!v.hasPos || w.dialog) { w.x = null; w.y = null; } else { w.x = v.x; w.y = Math.max(this.workarea.top, v.y - (w.kind === 'native' ? TB : 0)); }
+    if (pip) this.placePip(w);
     this.placeIfNeeded(w);
     try { this.blurApps.refresh(); } catch { /* keep what was read before */ }
     this.setFx(w);
@@ -754,7 +769,7 @@ class WindowManager extends EventEmitter {
   /* ================================================================ actions */
   /** Shows or hides a window in the compositor as it should be now (its Space, minimized, Show Desktop). */
   syncVisibility(w) {
-    const on = w.space === this.space && !w.minimized && !this.showingDesktop && !w.waitingFrame;
+    const on = (w.space === this.space || w.pinned) && !w.minimized && (!this.showingDesktop || w.pinned) && !w.waitingFrame;
     w.hidden = !on && !w.minimized;
     if (w.shown === on) return;
     w.shown = on;
@@ -807,7 +822,9 @@ class WindowManager extends EventEmitter {
 
   restack() {
     const order = [];   // bottom → top
-    for (const w of this.stack) if (w.space === this.space && !w.minimized) order.push(w.cid);
+    // (windows floating on top — Picture in Picture, Float on Top — above the rest, on every Space)
+    for (const w of this.stack) if (w.space === this.space && !w.minimized && !w.pinned) order.push(w.cid);
+    for (const w of this.stack) if (w.pinned && !w.minimized) order.push(w.cid);
     for (const o of this.others) order.push(o);
     if (order.length) this.C.send('stack', ...order);
   }
@@ -958,6 +975,7 @@ class WindowManager extends EventEmitter {
     i = Math.max(0, Math.min(this.spaces - 1, i));
     if (i === this.space) return;
     this.space = i;
+    for (const w of this.windows.values()) if (w.pinned) w.space = i;   // (they come along)
     this.syncSpaceVisibility();
     this.focusTop();
     this.emit('changed');
@@ -979,6 +997,83 @@ class WindowManager extends EventEmitter {
     this.syncSpaceVisibility();
     if (!this.showingDesktop) this.focusTop();
     this.emit('changed');
+  }
+
+  /* ================================================================ floating on top */
+  /** Float on Top (the window menu), and Picture in Picture windows: above every other window, on every Space. */
+  setPinned(id, on) {
+    const w = this.windows.get(id);
+    if (!w || !!w.pinned === !!on) return;
+    w.pinned = !!on;
+    if (on) w.space = this.space;
+    this.syncSpaceVisibility();
+    this.emit('changed');
+  }
+  /** A Picture in Picture window: pinned, and (when it's new, or `move`) into the bottom-right corner. */
+  placePip(w, move = false) {
+    w.pinned = true;
+    const a = this.area(this.monOf(w.x == null ? { x: this.prim().x, y: this.prim().y, w: 1, h: 1 } : w));
+    // (a sensible size if the browser didn't pick one: a 16:9 quarter of the screen's width at most)
+    if (!w.w || w.w < 120 || w.w > a.w * 0.6) { w.w = Math.round(Math.min(480, a.w * 0.3)); w.h = Math.round(w.w * 9 / 16); }
+    w.x = a.x + a.w - w.w - 16; w.y = a.y + a.h - w.h - 16;
+    if (move) { this.applyGeometry(w); this.syncSpaceVisibility(); this.changed(w); }
+  }
+
+  /* ================================================================ trackpad gestures */
+  /** Settings › Trackpad › More Gestures: which there are, and with how many fingers (3 or 4). */
+  setGestures(o = {}) {
+    this.gestureCfg = { spaces: o.spaces !== false, mission: o.mission !== false, launchpad: o.launchpad !== false, desktop: o.desktop !== false, fingers: o.fingers === 4 ? 4 : 3 };
+    const any = Object.entries(this.gestureCfg).some(([k, v]) => k !== 'fingers' && v);
+    this.C.send('gestures', any ? 1 : 0, this.gestureCfg.fingers);
+  }
+  /**
+   * A three- or four-finger swipe or pinch. A swipe counts once it has gone far enough one way, and acts right away
+   * (with the fingers still down), so it feels immediate: up is Mission Control, down leaves it, left and right
+   * switch Spaces (natural direction: fingers to the left bring in the Space on the right, as on a Mac). Pinching in
+   * opens Launchpad, spreading out shows the desktop.
+   */
+  onGesture(m) {
+    if (this.locked) return;
+    const cfg = this.gestureCfg || { spaces: true, mission: true, launchpad: true, desktop: true };
+    if (m.phase === 'begin') { this.gesture = { kind: m.kind, dx: 0, dy: 0, scale: 1, done: false }; return; }
+    const g = this.gesture;
+    if (!g || g.kind !== m.kind) return;
+    if (m.phase === 'update') {
+      g.dx += m.dx || 0; g.dy += m.dy || 0;
+      if (m.kind === 'pinch') g.scale = m.scale || g.scale;
+      if (g.done || m.kind !== 'swipe') return;
+      const ax = Math.abs(g.dx), ay = Math.abs(g.dy);
+      if (Math.max(ax, ay) < SWIPE_AT) return;
+      g.done = true;
+      if (ax > ay) { if (cfg.spaces) { this.emit('shortcut', 'gesture-space'); this.switchSpace(this.space + (g.dx < 0 ? 1 : -1)); } }
+      else if (cfg.mission) this.emit('shortcut', g.dy < 0 ? 'mission-open' : 'mission-close');
+      return;
+    }
+    // the end of a pinch: how far it went decides
+    this.gesture = null;
+    if (m.cancelled || g.kind !== 'pinch') return;
+    if (g.scale < PINCH_IN && cfg.launchpad) this.emit('shortcut', 'launcher-open');
+    // (the shell decides: a spread closes Launchpad when it's open, and shows the desktop otherwise)
+    else if (g.scale > PINCH_OUT) this.emit('shortcut', 'gesture-spread', cfg.desktop);
+  }
+
+  /* ================================================================ Night Shift, Game Mode */
+  /** Night Shift's colour temperature for every monitor (compositor/nightshift.c); 0: off. */
+  setNightShift(kelvin) {
+    const k = Math.round(kelvin) || 0;
+    if (k === this.nightK) return;
+    this.nightK = k;
+    this.C.send('nightshift', k);
+  }
+  /** Whether a window says it's a game (the content-type protocol). */
+  async saysGame(w) {
+    if (w?.cid == null) return false;
+    const r = await this.C.request('gametype', w.cid).catch(() => null);
+    return !!r?.game;
+  }
+  /** Game Mode for a window (null: none): variable refresh on its monitor, tearing if it asks and that's allowed. */
+  setGameMode(w, { vrr = true, tearing = false } = {}) {
+    this.C.send('gamemode', w?.cid ?? 0, w && vrr ? 1 : 0, w && tearing ? 1 : 0);
   }
 
   /* ================================================================ interactive move / resize */
@@ -1194,7 +1289,15 @@ class WindowManager extends EventEmitter {
   setupKeys() {
     const binds = [];
     for (const [name, mods, key] of SHORTCUTS) if (KS[key]) binds.push(`${name}:${mods}:${KS[key]}`);
+    // your own shortcuts' keys (the Shortcuts app): reported as "sc.ID" and run by the shell (a name holds no colon: it separates the fields)
+    for (const b of this.userBinds || []) binds.push(`sc.${b.id}:${b.mods}:${b.sym}`);
     this.C.send('binds', ...binds);
+  }
+  /** Shortcuts' keyboard shortcuts: [{ id, mods, sym }] (ids are kept short: the compositor keeps 31 characters of a name). */
+  setUserBinds(list) {
+    this.userBinds = (Array.isArray(list) ? list : []).filter((b) => /^[\w-]{1,28}$/.test(String(b.id)) && (b.mods | 0) && (b.sym | 0))
+      .map((b) => ({ id: String(b.id), mods: b.mods | 0, sym: b.sym | 0 }));
+    this.setupKeys();
   }
 
   /**
@@ -1278,7 +1381,7 @@ class WindowManager extends EventEmitter {
     const order = this.stack.map((w) => w.id);
     return [...this.windows.values()].filter((w) => !w.waitingFrame || w.fcid).map((w) => ({
       id: w.id, kind: w.kind, appId: w.appId || null, title: w.title, wmClass: w.wmClass || null, menus: w.menus || null, appmenu: !!this.hasAppMenu?.(w),
-      x: w.x, y: w.y, w: w.w, h: w.h, minimized: w.minimized, maximized: !!w.maximized, fullscreen: !!w.fullscreen, tile: w.tile,
+      x: w.x, y: w.y, w: w.w, h: w.h, minimized: w.minimized, maximized: !!w.maximized, fullscreen: !!w.fullscreen, tile: w.tile, pinned: !!w.pinned,
       space: w.space, focused: this.focused === w, z: order.indexOf(w.id), frame: w.cid, pid: w.pid || 0,
     }));
   }

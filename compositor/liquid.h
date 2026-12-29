@@ -96,6 +96,7 @@ struct view {
 	bool input_full;
 
 	struct android *android;          // Waydroid's per-app windows (android.c)
+	struct wlr_ext_foreign_toplevel_handle_v1 *handle;   // how screen sharing (xdg-desktop-portal-wlr) names it
 
 	struct wl_listener map, unmap, commit, destroy;
 	struct wl_listener set_title, set_app_id, request_move, request_resize, request_maximize, request_fullscreen, request_minimize;
@@ -125,6 +126,13 @@ struct output {
 	bool primary;
 	char *capture_path; int capture_seq, capture_client;   // a screenshot asked for over the socket (ipc.c)
 	struct wlr_box usable;                // what layer-shell panels leave free
+	// Night Shift (nightshift.c): a gamma table on the monitor itself, or a warm veil over it where it takes none
+	bool night_dirty, night_veil;
+	struct wlr_scene_rect *veil;
+	// Game Mode: variable refresh rate while a game is full screen on this monitor
+	bool vrr_dirty, vrr_on;
+	// greeter mode (greeter.c): still off, as the boot screen left it, until the login screen has drawn
+	bool greeter_off; double greeter_scale; int greeter_w, greeter_h;   // (w, h: a test monitor's size)
 };
 
 struct keyboard {
@@ -219,7 +227,27 @@ struct server {
 	int client_ids;
 	struct wl_event_source *tick;
 
+	// trackpad gestures (gestures.c): three or more fingers are the desktop's, fewer go on to the app
+	struct wlr_pointer_gestures_v1 *gestures;
+	bool gestures_on;              // the window manager wants them (gestures 0|1)
+	int gesture_fingers;           // how many fingers make a desktop gesture (3 or 4)
+	bool gesture_ours;             // the gesture going on now is the desktop's
+	struct wl_listener swipe_begin, swipe_update, swipe_end, pinch_begin, pinch_update, pinch_end, hold_begin, hold_end;
+
+	int night_k;                   // Night Shift's colour temperature in kelvin (0: off)
+	struct wlr_scene_tree *l_veil; // above everything: Night Shift's veil on monitors without a gamma table
+	struct wlr_scene_rect *lock_cover;   // locked: nothing but the shell (the lock screen) is shown, whatever happens to it
+
+	// Game Mode: a game full screen gets variable refresh rate and, if it asks, tearing (no waiting for vblank)
+	uint32_t game_view; bool game_vrr, game_tearing;
+	struct wlr_tearing_control_manager_v1 *tearing;
+	struct wlr_content_type_manager_v1 *content_type;
+	struct wlr_ext_foreign_toplevel_list_v1 *toplevels;
+
 	bool no_blur;                  // software rendering: no blur (too slow on the CPU)
+	// greeter mode (--greeter, greeter.c): the login screen's compositor, waiting for its first frame
+	bool greeter, greeter_waiting, greeter_mapped;
+	struct wl_event_source *greeter_timer, *greeter_pump;
 	bool window_glass;             // app windows' blur gets the Liquid Glass rim too (winglass)
 	bool android_desktop;          // Waydroid's whole-screen window may be shown (android.c)
 	int android_crop_top;
@@ -235,6 +263,12 @@ struct server {
 int64_t now_ms(void);
 struct output *primary_output(struct server *s);
 void layer_arrange(struct server *s);
+void output_turn_on(struct wlr_output *wo);
+void greeter_init(struct server *s);
+void greeter_box(struct server *s, struct wlr_box *b);
+void greeter_reveal(struct server *s, const char *why);
+void greeter_commit(struct view *v, int w, int h);
+void greeter_title(struct view *v);
 void update_workareas(struct server *s);
 
 /* view.c */
@@ -284,6 +318,20 @@ void outputs_json(struct server *s, char *buf, size_t len);
 bool output_configure(struct server *s, const char *spec, char *err, size_t errlen);
 void outputs_set_power(struct server *s, bool on);
 void output_capture(struct server *s, struct output *o, const char *path, int seq);
+void output_game_mode(struct server *s);   // Game Mode changed: variable refresh where the game is
+
+/* gestures.c */
+void gestures_init(struct server *s);
+void test_gesture(struct server *s, bool pinch, int fingers, double dx, double dy, double scale, int steps);
+
+/* nightshift.c */
+void nightshift_set(struct server *s, int kelvin);
+void nightshift_layout(struct server *s);
+void nightshift_apply(struct output *o, struct wlr_output_state *st);   // into a frame about to be committed
+void nightshift_failed(struct output *o);                             // the monitor refused the table
+
+/* the lock (view.c): while locked only the shell layer is shown, and only it takes the keyboard */
+void view_set_locked(struct server *s, bool on);
 
 /* ipc.c */
 void ipc_init(struct server *s);

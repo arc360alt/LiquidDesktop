@@ -65,7 +65,8 @@ async function startSession({ preload }) {
   // never reports back, it's taken down anyway, so it can't come back or stay up for good.
   let bootDone = false;
   const loadShell = () => shell.loadFile(INDEX, { query: { mode: 'session', layer: 'shell',
-    login: bootDone || process.env.LIQUID_SKIP_LOGIN ? '0' : '1', boot: bootDone || process.env.LIQUID_RECOVERED ? '0' : '1' } });
+    // (the compositor kept the screen locked through a crash: the lock screen comes back, whatever else is skipped)
+    login: wm.locked || !(bootDone || process.env.LIQUID_SKIP_LOGIN) ? '1' : '0', relock: wm.locked ? '1' : '0', boot: bootDone || process.env.LIQUID_RECOVERED ? '0' : '1' } });
   ipcMain.on('shell:bootDone', (e) => { if (e.sender === shell.webContents) bootDone = true; });
   setTimeout(() => { if (!bootDone && !shell.isDestroyed()) { console.warn('[session] start-up screen still up after 25s: taking it down'); bootDone = true; shell.webContents.send('session:hideBoot'); } }, 25000);
   loadShell();
@@ -75,7 +76,9 @@ async function startSession({ preload }) {
   shell.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
 
   showLayer(desktop);
-  showLayer(shell, () => setTimeout(() => wm.setShellInput([], false), 50));
+  // (after Lumen's auto-login the boot screen is still up: it's let go once the shell, with its start-up screen, has
+  // drawn: main/login/plymouth.js)
+  showLayer(shell, () => { setTimeout(() => wm.setShellInput([], false), 50); require('../login/plymouth').quitAfterFrame(shell, 'the desktop drew'); });
 
   // A page of ours crashed (common without a GPU): log it and reload, the shell without its start-up screen.
   // A few times only: a page that keeps crashing isn't reloaded forever.
@@ -347,7 +350,7 @@ async function startSession({ preload }) {
     });
   };
   wm.on('changed', broadcast);
-  wm.on('shortcut', (name) => toShell('session:shortcut', name));
+  wm.on('shortcut', (name, arg) => toShell('session:shortcut', name, arg));
   wm.on('outside-click', (p) => toShell('session:outside', p));
   wm.on('edge', (side) => toShell('session:edge', side));
   // the preview is drawn by the shell window on that monitor, in its own coordinates
@@ -359,6 +362,9 @@ async function startSession({ preload }) {
     }
   });
   wm.on('quit-app', (w) => toShell('session:shortcut', 'quit', w.id));
+  // Game Mode (main/session/gamemode.js) and the screen-sharing window picker (main/session/screencast.js)
+  require('./gamemode').register({ wm, toShell });
+  require('./screencast').register({ wm, appWindows, openApp: (...a) => openApp(...a) });
 
   // (a sleeping window is woken first: it couldn't hear the message otherwise)
   wm.on('close-app-window', (w) => { wake(w.id); const bw = appWindows.get(w.id); if (bw && !bw.isDestroyed()) bw.webContents.send('appwin:close'); });
@@ -418,6 +424,10 @@ async function startSession({ preload }) {
   // Settings › Desktop & Dock: tile by dragging to the edges, margins around tiled windows
   on('wm:setNoFrame', (list) => wm.setNoFrame(Array.isArray(list) ? list : []));
   on('wm:setTiling', (o) => { wm.edgeTiling = o?.edges !== false; wm.tileMargins = o?.margins !== false; });
+  on('wm:pin', (id, onOff) => wm.setPinned(id, onOff));                 // Float on Top
+  on('wm:setGestures', (o) => wm.setGestures(o || {}));                 // Settings › Mouse & Trackpad › More Gestures
+  on('wm:setNightShift', (k) => wm.setNightShift(Number(k) || 0));      // renderer/js/shell/nightshift.js
+  on('wm:setUserBinds', (list) => wm.setUserBinds(list));               // Shortcuts' keyboard shortcuts (renderer/js/data/shortcuts.js)
   on('wm:fullscreen', (id, onOff) => { const w = wm.windows.get(id); if (w) wm.setFullscreen(id, onOff ?? !w.fullscreen); });
   on('wm:beginMove', (id) => wm.beginMove(id));
   on('wm:beginResize', (id, dir) => wm.beginResize(id, dir));

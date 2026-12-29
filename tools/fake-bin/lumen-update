@@ -1,0 +1,32 @@
+#!/bin/sh
+# Lumen's updater, pretend (Lumen's docs/updates.md): a list of updates until they're "installed".
+# FAKE_LUMEN_FAIL=1 makes apply fail after its snapshot; $FAKE_LUMEN_STATE (default /tmp/fake-lumen) keeps what's done.
+. "$(dirname "$0")/_log"
+ST="${FAKE_LUMEN_STATE:-/tmp/fake-lumen}"; mkdir -p "$ST"
+case "$1" in
+  check)
+    case "$*" in *--refresh*) sleep 2 ;; esac
+    if [ -e "$ST/updated" ]; then
+      printf '{"checked": "%s", "updates": [], "reboot_required": true, "notes_url": null, "errors": []}\n' "$(date -Iseconds)"
+    else
+      printf '%s\n' '{"checked": "'"$(date -Iseconds -d '-25 min')"'", "updates": [{"id": "system:linux-lumen", "name": "linux-lumen", "kind": "system", "from": "7.3.10.arch1-1", "to": "7.3.11.arch1-2", "size": 152043520, "security": false, "reboot": true}, {"id": "system:mesa", "name": "mesa", "kind": "system", "from": "1:25.3.1-1", "to": "1:25.3.2-1", "size": 31457280, "security": false, "reboot": true}, {"id": "system:openssl", "name": "openssl", "kind": "system", "from": "3.6.0-1", "to": "3.6.1-1", "size": 5242880, "security": true, "reboot": false}, {"id": "lumen:system-files", "name": "Lumen system files", "kind": "system", "from": "76e82c6", "to": "a1b2c3d", "size": null, "security": false, "reboot": false}, {"id": "desktop:liquid-desktop-git", "name": "liquid-desktop-git", "kind": "desktop", "from": "r812.26ea21d-1", "to": "r820.4b1c0de-1", "size": 98213888, "security": false, "reboot": false}, {"id": "flatpak:org.mozilla.firefox//stable", "name": "Firefox", "kind": "flatpak", "from": "133.0", "to": "134.0", "size": 85300000, "security": false, "reboot": false}, {"id": "flatpak:com.spotify.Client//stable", "name": "Spotify", "kind": "flatpak", "from": "1.2.50", "to": "1.2.52", "size": 120000000, "security": false, "reboot": false}, {"id": "firmware:5e2c9a", "name": "System Firmware", "kind": "firmware", "from": "0.1.24", "to": "0.1.25", "size": 32505856, "security": true, "reboot": true}], "reboot_required": true, "notes_url": "https://github.com/arc360alt/Lumen/compare/76e82c6...a1b2c3d", "errors": [{"source": "firmware", "message": "Couldn’t reach the LVFS for one device (no internet?)."}]}'
+    fi ;;
+  apply)
+    p() { printf '{"phase": "%s", "percent": %s, "message": "%s"}\n' "$1" "$2" "$3"; sleep "${FAKE_LUMEN_STEP:-0.6}"; }
+    p snapshot 3 'Taking a snapshot of the system…'
+    if [ "$FAKE_LUMEN_FAIL" = 1 ]; then
+      p download 18 'Downloading… (40 of 143)'
+      printf '%s\n' '{"phase": "error", "percent": 18, "message": "The download stopped: the mirror didn’t answer. Nothing was changed."}'
+      printf '%s\n' '{"phase": "done", "ok": false, "snapshot": 41, "reboot_required": false}'; exit 1
+    fi
+    p download 22 'Downloading… (61 of 143)'
+    p download 40 'Downloading… (143 of 143)'
+    p install 55 'upgrading mesa...'
+    p install 50 'upgrading linux-lumen...'
+    p install 78 'Updating Firefox…'
+    p firmware 85 'Updating firmware…'
+    p cleanup 95 'Cleaning up…'
+    touch "$ST/updated"
+    printf '%s\n' '{"phase": "done", "ok": true, "snapshot": 41, "reboot_required": true}' ;;
+  *) echo "lumen-update (pretend): $*" ;;
+esac

@@ -1,6 +1,6 @@
 /* The LiquidDesktop login screen (greeter.html). It's one web page, so the glass blurs the wallpaper for real. */
 body.greeter { margin: 0; height: 100vh; overflow: hidden; color: #fff; background: #0b1220; font-family: "Inter Variable", system-ui, sans-serif; user-select: none; cursor: var(--cur-default, default); }
-#g-wall { position: fixed; inset: 0; background: #1c2a44 center/cover; transform: scale(1.02); transition: filter 0.6s, transform 0.8s; }
+#g-wall { position: fixed; inset: 0; background: #11234a center/cover; transform: scale(1.02); transition: filter 0.6s, transform 0.8s; }
 body.leaving #g-wall { filter: blur(30px) brightness(0.7); transform: scale(1.08); }
 #g { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; opacity: 0; transition: opacity 0.6s; }
 body.ready #g { opacity: 1; }
@@ -67,3 +67,6 @@ body.busy .g-go { animation: gPulse 0.8s ease-in-out infinite alternate; }
 #g-bye .g-bye-bar { width: 200px; height: 5px; }
 body.leaving #g-bye { opacity: 1; pointer-events: auto; cursor: none; }
 body.leaving #g-bye .g-bye-logo { transform: none; }
+/* from Lumen's boot screen in the daytime: the day picture fades in over the night one (js/shell/greeter.js) */
+#g-wall .g-wall-fade { position: absolute; inset: 0; background: center/cover; opacity: 0; transition: opacity 1s ease-in-out; }
+#g-wall .g-wall-fade.in { opacity: 1; }

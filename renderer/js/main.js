@@ -51,6 +51,7 @@ async function bootFull() {
   import('./data/screentime.js').then((m) => m.initScreenTime());   // Screen Time: which app is in front, and for how long
   import('./data/clock.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initClockAlerts(notify)));   // alarms and timers
   import('./devices/airpods.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initPodsActions(notify)));   // AirPods: pause when one comes out, Conversation Awareness, battery alerts
+  import('./shell/sessionextras.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.startSessionExtras({ notify })));   // Focus and Night Shift schedules, gestures, Game Mode, Shortcuts
   import('./shell/a11y.js').then((m) => m.initA11y());
   progress(35);
   wm.init();
@@ -103,6 +104,7 @@ async function bootShellSteps() {
   import('./data/tmshared.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initTimeMachineNotices(notify)));   // a failed backup
   import('./data/clock.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initClockAlerts(notify)));   // alarms and timers
   import('./devices/airpods.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.initPodsActions(notify)));   // AirPods: pause when one comes out, Conversation Awareness, battery alerts
+  import('./shell/sessionextras.js').then((m) => import('./shell/notifications.js').then(({ notify }) => m.startSessionExtras({ notify })));   // Focus and Night Shift schedules, gestures, Game Mode, Shortcuts
   S.on('session:runSetup', () => import('./shell/setup.js').then((m) => m.runSetup()));
   const { installSessionWM, windowMenu } = await import('./wm/sessionwm.js');
   const { initShellShape } = await import('./wm/shellshape.js');
@@ -125,6 +127,9 @@ async function bootShellSteps() {
   const bootLogin = store.get('bootLogin') || 'auto';
   let askLogin = store.get('requirePassword') && params.get('login') !== '0' && bootLogin !== 'never';
   if (askLogin && bootLogin === 'auto') { try { if ((await api.sddm.status()).usingOurs) askLogin = false; } catch { /* keep asking */ } }
+  // LiquidDesktop started again while the screen was locked (a crash): the compositor kept it locked, and only the
+  // lock screen can open it again (main/session/session.js, relock)
+  if (params.get('relock') === '1') askLogin = true;
   await sleep(500);
   hideBoot();
   if (askLogin) shell.lock(true);

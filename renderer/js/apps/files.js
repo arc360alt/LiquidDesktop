@@ -155,6 +155,19 @@ class FilesView {
     this.tabBar = h('div.f-tabs', { hidden: true });
     this.scopeBar = h('div.f-scope', { hidden: true });
     this.main = h('div.main-pane', this.tabBar, this.scopeBar, this.view_, this.pathbar);
+    // two fingers swiped sideways on the trackpad: back or forward, once per swipe (like Finder)
+    let sx = 0, st = 0, done = false;
+    this.main.addEventListener('wheel', (e) => {
+      const now = Date.now();
+      if (now - st > 300) { sx = 0; done = false; }
+      st = now;
+      if (done || e.ctrlKey || e.deltaMode !== 0 || Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.5) return;
+      for (let n = e.target; n && n !== this.main; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return;
+      sx += e.deltaX;
+      if (Math.abs(sx) < 160) return;
+      done = true;
+      if (sx < 0) this.back(); else this.forward();
+    }, { passive: true });
     // tabs: Ctrl+T, Ctrl+W, Ctrl+Tab — anywhere in the window
     w.el.addEventListener('keydown', (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.target.closest?.('input.rename-input, .path-input')) return;

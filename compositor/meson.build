@@ -25,6 +25,7 @@ deps = [
   dependency('wayland-server'),
   dependency('xkbcommon'),
   dependency('libinput'),
+  meson.get_compiler('c').find_library('m', required: false),   # Night Shift's colour of a temperature
   dependency('pixman-1'),
   dependency('libdrm').partial_dependency(compile_args: true, includes: true),
 ]
@@ -55,5 +56,5 @@ foreach name : ['kde-appmenu-protocol', 'gtk-shell-protocol']
 endforeach
 
 executable('liquid-compositor',
-  ['main.c', 'output.c', 'view.c', 'input.c', 'ipc.c', 'android.c', 'appmenu.c'] + headers,
+  ['main.c', 'output.c', 'view.c', 'input.c', 'gestures.c', 'nightshift.c', 'greeter.c', 'ipc.c', 'android.c', 'appmenu.c'] + headers,
   dependencies: deps, link_args: link_args, install: true)

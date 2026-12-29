@@ -13,6 +13,7 @@ import { getWeather, describe } from '../data/weatherdata.js';
 import { customWidgets, deleteCustom, renderCustom, toFile, isCC } from '../widgets/customwidget.js';
 import { mainPhone, PHONE_ICONS, phoneAct, sendFiles, deviceIcon } from '../devices/phone.js';
 import { HA_CONTROLS } from '../widgets/hawidgets.js';
+import { isSession, session } from '../core/layer.js';
 
 // sizes a control can be (right-click › Size on the ones with more than one)
 export const SIZE_NAMES = { s: 'Small (1×1)', w: 'Wide (2×1)', l: 'Large (2×2)' };
@@ -206,6 +207,39 @@ const lowPowerControl = { id: 'set-lowpower', name: 'Low Power Mode', size: 's',
   return el;
 } };
 
+// Game Mode: on by hand until you turn it off (main/session/gamemode.js): the Focus holds notifications, the power
+// mode goes to Performance, and whatever's full screen in front gets the variable refresh rate. Lit too while it's on
+// by itself for a game; clicking it then turns it off for that game.
+const GAMEPAD = '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10a4 4 0 0 1 4 4v1.5a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.3A3 3 0 0 1 3 13.5V12a4 4 0 0 1 4-4z"/><path d="M8 10.5v3M6.5 12h3"/><circle cx="15.5" cy="11" r=".6" fill="currentColor"/><circle cx="17.5" cy="13" r=".6" fill="currentColor"/></svg>';
+let gameState = null;
+const gameModeControl = { id: 'set-gamemode', name: 'Game Mode', size: 's', build: (c) => {
+  const S = isSession ? session : null;
+  const el = c.sq(GAMEPAD, 'Game Mode', !!gameState?.on, async () => {
+    if (!S) { c.close(); c.shell.openSettings('gamemode'); return; }
+    el.classList.add('busy');
+    gameState = await S.invoke('wm:setGameModeManual', !gameState?.on).catch(() => gameState);
+    el.classList.remove('busy');
+    paint();
+  });
+  el.classList.add('cc-gamemode');
+  const paint = () => {
+    el.classList.toggle('on', !!gameState?.on);
+    el.title = !S ? 'Game Mode works in the LiquidDesktop session'
+      : gameState?.on && !gameState.manual ? `On for ${gameState.title || 'the game in front'}. Click to turn it off for this game.`
+        : gameState?.on ? 'On until you turn it off: notifications wait and the computer runs at full speed.'
+          : 'Turn on Game Mode now (it also comes on by itself when a game is full screen)';
+  };
+  if (!S) el.classList.add('cc-dim');
+  else S.invoke('wm:gameModeState').then((st) => { gameState = st; paint(); }).catch(() => {});
+  paint();
+  return el;
+}, menu: (c) => [{ label: 'Game Mode Settings…', action: () => { c.close(); c.shell.openSettings('gamemode'); } }] };
+// (it changes by itself as games go full screen and leave)
+if (isSession && session) session.on('session:gameModeState', (st) => {
+  gameState = st;
+  for (const el of document.querySelectorAll('.cc-gamemode')) el.classList.toggle('on', !!st?.on);
+});
+
 const MENUS = {
   clock: (c, iid = 'info-clock') => [check(iid, 'seconds', 'Show Seconds', false, c), check(iid, 'date', 'Show Date', true, c)],
   system: (c, iid = 'info-system') => [{ header: 'Show' }, ...radio(iid, 'show', [['both', 'CPU & Memory'], ['cpu', 'CPU'], ['mem', 'Memory']], 'both', c)],
@@ -227,6 +261,7 @@ export const EXTRA_CONTROLS = [
   ...PHONE_CONTROLS,
   vpnControl,
   lowPowerControl,
+  gameModeControl,
   // Home Assistant (hawidgets.js): Home Device, Home Sensor
   ...HA_CONTROLS,
 ];

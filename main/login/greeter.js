@@ -175,7 +175,9 @@ function run() {
   app.whenReady().then(() => {
     // fingerprint login is on when the login manager's PAM file has LiquidDesktop's lines (main/login/fingerprint.js)
     const fingerprint = () => ['/etc/pam.d/greetd'].some((f) => { try { return fs.readFileSync(f, 'utf8').includes('# LiquidDesktop: fingerprint login'); } catch { return false; } });
-    ipcMain.handle('greeter:info', () => ({ users: users(), sessions: sessions(), last: saved(), host: os.hostname(), test: TEST, fingerprint: fingerprint() }));
+    ipcMain.handle('greeter:info', () => ({ users: users(), sessions: sessions(), last: saved(), host: os.hostname(), test: TEST, fingerprint: fingerprint(),
+      // started from Lumen's boot screen: the page starts from its picture (main/login/plymouth.js)
+      plymouth: process.env.LIQUID_PLYMOUTH === '1' }));
     ipcMain.handle('greeter:login', (_e, u, p, s) => login(String(u), String(p), String(s)));
     ipcMain.handle('greeter:power', (_e, action) => {
       if (TEST) return { ok: true, test: true };
@@ -184,13 +186,33 @@ function run() {
       execFile('systemctl', [map[action]], () => {});
       return { ok: true };
     });
+    // (the background is the colour of the wallpaper's night sky, in case a frame comes before the picture)
+    // (in our own compositor, test mode too fills the screen: there's nothing else on it)
+    const OWN = process.env.LIQUID_GREETER_WAYLAND === '1';
     const win = new BrowserWindow({
-      width: 1280, height: 800, fullscreen: !TEST, frame: TEST, backgroundColor: '#0b1220', show: false, title: 'LiquidDesktop Login',
+      width: 1280, height: 800, fullscreen: !TEST || OWN, frame: TEST && !OWN, backgroundColor: '#11234a', show: false, title: 'LiquidDesktop Login',
       webPreferences: { preload: path.join(__dirname, '..', 'preload', 'greeter-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
     win.loadFile(path.join(__dirname, '..', '..', 'renderer', 'greeter.html'), { query: TEST ? { test: '1' } : {} });
     // test mode opens in the background, so it never catches typing meant for other windows
-    win.once('ready-to-show', () => { if (TEST) win.showInactive(); else { win.show(); win.focus(); } });
+    // shown once the wallpaper is in it (the page says so: greeter:painted), so the first frame on screen is the
+    // picture, never the page's plain background; then the boot screen is let go (main/login/plymouth.js)
+    let shown = false;
+    const show = (why) => {
+      if (shown || win.isDestroyed()) return;
+      shown = true;
+      if (TEST && !OWN) win.showInactive(); else { win.show(); win.focus(); }
+      // once the picture is in its frames: the title tells our compositor to turn the screens on (compositor/greeter.c),
+      // then the boot screen is let go
+      require('./plymouth').afterFrames(win, () => {
+        if (!win.isDestroyed()) win.setTitle('LiquidDesktop Login [ready]');
+        setTimeout(() => require('./plymouth').quitSplash(why), 50);
+      });
+    };
+    win.on('page-title-updated', (e) => e.preventDefault());
+    ipcMain.once('greeter:painted', () => show('the login screen drew'));
+    // (a page that never says so is shown anyway)
+    win.once('ready-to-show', () => setTimeout(() => show('a timeout'), 3000));
   });
   app.on('window-all-closed', () => app.quit());
 }

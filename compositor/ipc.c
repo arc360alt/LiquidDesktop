@@ -33,7 +33,15 @@
 //                                               (→ {"re","ok","error"}; {"ev":"keymap",…} tells the window manager).
 //                                               Tools may ask too: session/liquid-desktop-keymap
 //   android-desktop 0|1 · android-croptop N · android-zoom APP ZOOM
+//   gestures 0|1 FINGERS                        trackpad swipes and pinches with that many fingers or more are the
+//                                               desktop's ({"ev":"gesture",…}, gestures.c); fewer go to the app
+//   nightshift KELVIN                           Night Shift's colour temperature, 0: off (nightshift.c)
+//   gamemode ID VRR TEARING                     window ID is a game full screen (0: none): variable refresh rate on its
+//                                               monitor, and tearing if it asks for it
+//   gametype SEQ ID                             whether the window says it's a game (→ {"re","game"})
+//   testgesture swipe|pinch FINGERS DX DY SCALE STEPS   a trackpad gesture, for tests (like testclick)
 #include "liquid.h"
+#include <wlr/types/wlr_content_type_v1.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -148,7 +156,8 @@ static void command(struct server *s, char *line) {
 	char buf[256];
 	if (!strcmp(cmd, "hello")) {
 		s->wm->hello = true;
-		ipc_send(s, "{\"ev\":\"hello\",\"version\":1,\"xwayland\":%s,\"display\":\"%s\"}",
+		// (locked: LiquidDesktop crashed on the lock screen, and starts again locked)
+		ipc_send(s, "{\"ev\":\"hello\",\"version\":1,\"locked\":%s,\"xwayland\":%s,\"display\":\"%s\"}", s->locked ? "true" : "false",
 #ifdef HAVE_XWAYLAND
 			s->xwayland ? "true" : "false", s->xwayland ? s->xwayland->display_name : ""
 #else
@@ -225,7 +234,21 @@ static void command(struct server *s, char *line) {
 	if (!strcmp(cmd, "kbgrab")) { s->kb_grab = n && atoi(w[0]); return; }
 	if (!strcmp(cmd, "track")) { s->track = n && atoi(w[0]); return; }
 	if (!strcmp(cmd, "edges") && n >= 2) { s->edge_top = atoi(w[0]); s->edge_bottom = atoi(w[1]); return; }
-	if (!strcmp(cmd, "locked")) { s->locked = n && atoi(w[0]); return; }
+	if (!strcmp(cmd, "locked")) { view_set_locked(s, n && atoi(w[0])); return; }
+	if (!strcmp(cmd, "gestures") && n >= 2) { s->gestures_on = atoi(w[0]); s->gesture_fingers = atoi(w[1]) >= 4 ? 4 : 3; return; }
+	if (!strcmp(cmd, "nightshift") && n >= 1) { nightshift_set(s, atoi(w[0])); return; }
+	if (!strcmp(cmd, "gamemode") && n >= 3) {
+		s->game_view = (uint32_t)atoi(w[0]); s->game_vrr = atoi(w[1]); s->game_tearing = atoi(w[2]);
+		output_game_mode(s);
+		return;
+	}
+	if (!strcmp(cmd, "gametype") && n >= 2) {
+		struct view *gv = view_by_id(s, (uint32_t)atoi(w[1]));
+		bool game = gv && s->content_type && gv->surface && wlr_surface_get_content_type_v1(s->content_type, gv->surface) == WP_CONTENT_TYPE_V1_TYPE_GAME;
+		ipc_reply(s, "{\"re\":%d,\"game\":%s}", atoi(w[0]), game ? "true" : "false");
+		return;
+	}
+	if (!strcmp(cmd, "testgesture") && n >= 6) { test_gesture(s, !strcmp(w[0], "pinch"), atoi(w[1]), atof(w[2]), atof(w[3]), atof(w[4]), atoi(w[5])); return; }
 	if (!strcmp(cmd, "workarea")) {
 		struct wlr_box b[16];
 		int k = 0;
@@ -456,6 +479,8 @@ static int on_tool(int fd, uint32_t mask, void *data) {
 		for (int i = 0; tool_commands[i]; i++) if (strlen(tool_commands[i]) == len && !strncmp(start, tool_commands[i], len)) allowed = true;
 		// a test session (tools/wl-test.sh) also lets its tools click, to try buttons and title bars
 		if (len == 9 && !strncmp(start, "testclick", 9) && getenv("LIQUID_TEST_INPUT")) allowed = true;
+		if (len == 11 && !strncmp(start, "testgesture", 11) && getenv("LIQUID_TEST_INPUT")) allowed = true;
+		if (len == 10 && !strncmp(start, "nightshift", 10) && getenv("LIQUID_TEST_INPUT")) allowed = true;
 		if (allowed) { s->replying = c; command(s, start); s->replying = NULL; }
 		else wlr_log(WLR_INFO, "tools socket: %.*s isn't allowed there", (int)len, start);
 		start = nl + 1;

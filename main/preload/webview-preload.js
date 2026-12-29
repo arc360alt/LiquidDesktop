@@ -31,6 +31,32 @@ function capture(root) {
 // never reach the Browser's window, so it can't see them otherwise
 addEventListener('mousedown', (e) => { if (e.button === 0) ipcRenderer.sendToHost('page-pointer'); }, true);
 addEventListener('submit', (e) => capture(e.target), true);
+
+// Two fingers swiped sideways on the trackpad past the edge of the page: back or forward, like Safari. Only a swipe
+// the page itself can't scroll counts (a carousel or a wide table keeps its sideways scrolling), and only one per
+// gesture: the fingers have to stop for a moment before the next.
+let swipeX = 0, swipeT = 0, swiped = false;
+const scrollsSideways = (el, dx) => {
+  for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+    const st = getComputedStyle(n);
+    if (/(auto|scroll)/.test(st.overflowX) && n.scrollWidth > n.clientWidth + 1) {
+      if (dx < 0 ? n.scrollLeft > 0 : n.scrollLeft + n.clientWidth < n.scrollWidth - 1) return true;
+    }
+  }
+  const d = document.scrollingElement || document.documentElement;
+  return dx < 0 ? d.scrollLeft > 0 : d.scrollLeft + innerWidth < d.scrollWidth - 1;
+};
+addEventListener('wheel', (e) => {
+  const now = Date.now();
+  if (now - swipeT > 300) { swipeX = 0; swiped = false; }
+  swipeT = now;
+  if (swiped || e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.5 || e.deltaMode !== 0) return;
+  if (scrollsSideways(e.target, e.deltaX)) { swipeX = 0; return; }
+  swipeX += e.deltaX;
+  if (Math.abs(swipeX) < 160) return;
+  swiped = true;
+  ipcRenderer.sendToHost('swipe-nav', swipeX < 0 ? 'back' : 'forward');
+}, { passive: true, capture: true });
 addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button, input[type=submit], [role=button]');
   if (b) capture(b.form || document);

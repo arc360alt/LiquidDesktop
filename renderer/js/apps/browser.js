@@ -343,7 +343,12 @@ class BrowserView {
       const map = appData.get('browserFavicons', {}); map[hostOf(t.url)] = t.favicon; appData.set('browserFavicons', map);
     });
     wv.addEventListener('focus', () => { this.win.focus(); this.pageClicked(wv); });
-    wv.addEventListener('ipc-message', (e) => { if (e.channel === 'page-pointer') this.pageClicked(wv); else this.onPageMessage(t, e.channel, e.args[0]); });
+    wv.addEventListener('ipc-message', (e) => {
+      if (e.channel === 'page-pointer') this.pageClicked(wv);
+      // two-finger swipe past the page's edge (main/preload/webview-preload.js)
+      else if (e.channel === 'swipe-nav') { if (isCur()) (e.args[0] === 'back' ? this.back() : this.forward()); }
+      else this.onPageMessage(t, e.channel, e.args[0]);
+    });
     wv.addEventListener('context-menu', (e) => this.pageMenu(t, e.params));
     wv.addEventListener('found-in-page', (e) => this.onFound(e.result));
     wv.addEventListener('enter-html-full-screen', () => !this.win.fullscreen && this.win.toggleFullscreen());
@@ -823,6 +828,28 @@ class BrowserView {
     r.right - 260, r.bottom + 6, { minWidth: 260 });
   }
 
+  /**
+   * Picture in Picture: the video under the pointer (or the one playing, or the largest) floats in its own small
+   * window, on top of everything on every Space (main/session/wm.js gives Picture in Picture windows that).
+   * Chosen again, it comes back into the page.
+   */
+  pip(x, y) {
+    const wv = this.cur()?.wv;
+    if (!wv) return;
+    const code = `(async () => {
+      if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return 'closed'; }
+      const all = [...document.querySelectorAll('video')].filter((v) => v.readyState > 0 && !v.disablePictureInPicture);
+      const at = ${x != null ? `document.elementsFromPoint(${Math.round(x)}, ${Math.round(y)}).find((e) => e.tagName === 'VIDEO')` : 'null'};
+      const area = (v) => v.clientWidth * v.clientHeight;
+      const v = at || all.find((v) => !v.paused) || all.sort((a, b) => area(b) - area(a))[0];
+      if (!v) return 'none';
+      await v.requestPictureInPicture();
+      return 'open';
+    })()`;
+    wv.executeJavaScript(code, true).then((r) => { if (r === 'none') shell.notify({ app: 'browser', title: 'No video to float', body: 'Play a video on this page first, then choose Picture in Picture.' }); })
+      .catch((e) => shell.notify({ app: 'browser', title: 'Picture in Picture isn’t available here', body: String(e?.message || e).replace(/^.*?:\s*/, '') }));
+  }
+
   /* ---------------------------------------------- page menus, find, misc */
   pageMenu(t, p) {
     this.pageMenuAt = Date.now();
@@ -832,6 +859,7 @@ class BrowserView {
     const items = [];
     if (p.linkURL) items.push({ label: 'Open Link in New Tab', action: () => this.newTab(p.linkURL) }, { label: 'Open Link in New Window', action: () => wm.open('browser', { url: p.linkURL }) },
       { label: 'Copy Link', action: () => api.clip.write(p.linkURL) }, '-');
+    if (p.mediaType === 'video') items.push({ label: 'Picture in Picture', action: () => this.pip(p.x, p.y) }, '-');
     if (p.mediaType === 'image' && p.srcURL) items.push({ label: 'Open Image in New Tab', action: () => this.newTab(p.srcURL) }, { label: 'Save Image', action: () => wv.downloadURL(p.srcURL) },
       { label: 'Copy Image Address', action: () => api.clip.write(p.srcURL) }, '-');
     if (p.isEditable) items.push({ label: 'Cut', action: () => wv.cut() }, { label: 'Copy', action: () => wv.copy() }, { label: 'Paste', action: () => wv.paste() }, { label: 'Select All', action: () => wv.selectAll() }, '-');
@@ -864,6 +892,7 @@ class BrowserView {
       { label: 'History', shortcut: '⌃H', action: () => this.openPage('history') }, { label: 'Passwords', action: () => this.openPage('passwords') },
       { label: 'Downloads', shortcut: '⌃J', action: () => this.openPage('downloads') }, { label: 'Extensions', action: () => this.openPage('extensions') }, '-',
       { label: 'Find on Page…', shortcut: '⌃F', disabled: !t?.wv || !!t.page, action: () => this.find() },
+      { label: 'Picture in Picture', disabled: !t?.wv || !!t.page, action: () => this.pip() },
       { label: 'Zoom', submenu: [{ label: 'Zoom In', action: () => this.zoom(0.5) }, { label: 'Zoom Out', action: () => this.zoom(-0.5) }, { label: 'Actual Size', action: () => this.zoom(0) }] },
       { label: 'Open in System Browser', disabled: !t?.url, action: () => api.apps.run(`xdg-open '${t.url.replace(/'/g, "'\\''")}'`) }, '-',
       { label: 'Settings', shortcut: '⌃,', action: () => this.openPage('settings') },

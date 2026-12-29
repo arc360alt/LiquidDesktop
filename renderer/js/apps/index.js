@@ -6,7 +6,7 @@
 import { registry, registerApp } from '../wm/wm.js';
 
 export const APP_MODULES = {
-  files: './files.js', filepicker: './filepicker.js', appchooser: './appchooser.js', widgetcreator: './widgetcreator.js',
+  files: './files.js', filepicker: './filepicker.js', appchooser: './appchooser.js', screenpicker: './screenpicker.js', shortcuts: './shortcuts.js', widgetcreator: './widgetcreator.js',
   terminal: './terminal.js', addons: './addons.js', browser: './browser.js', notes: './notes.js', texteditor: './texteditor.js',
   calculator: './calculator.js', preview: './preview.js', calendar: './calendar.js', weather: './weather.js', monitor: './monitor.js',
   settings: './settings/index.js', appsettings: './settings/index.js', about: './about.js', appstore: './appstore.js', lighting: './lighting.js',

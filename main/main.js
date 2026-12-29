@@ -146,6 +146,8 @@ app.whenReady().then(async () => {
   require('./apps/archive').register();    // Archive Utility (bsdtar)
   require('./apps/ocr').register();        // Live Text (tesseract)
   require('./apps/console').register();    // Console (journalctl, coredumpctl, bug reports)
+  require('./apps/shortcuts').register();  // Shortcuts' Run Shell Script
+  require('./core/lumen').register();      // Lumen OS: its updates, snapshot start-ups and recovery
   require('./apps/medialib').register();   // the Photos and Music libraries
   require('./apps/finder').register();     // Files' tags, Smart Folders and searching inside files
   require('./apps/backups').register({ mode });   // Time Machine

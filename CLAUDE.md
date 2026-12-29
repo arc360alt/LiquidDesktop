@@ -78,7 +78,8 @@ to the WM socket would take over from LiquidDesktop.
 
 Testing the session: `tools/wl-test.sh` runs it headless and screenshots it; `LIQUID_COMPOSITOR=` picks a
 compositor build, `LIQUID_SKIP_SETUP=1` / `LIQUID_TEST_OPEN=settings,files` skip the Setup Assistant and open
-apps. The compositor's own log is `~/.cache/liquid-desktop/compositor.log` (`--debug` or `LIQUID_WM_DEBUG`).
+apps. In a test session the tools socket also takes `testclick X Y 1|0|2` (down, up, move: send move, down, up),
+`testgesture swipe|pinch FINGERS DX DY SCALE STEPS` and `nightshift K`. The compositor's own log is `~/.cache/liquid-desktop/compositor.log` (`--debug` or `LIQUID_WM_DEBUG`).
 Electron windows of ours must be `transparent: true, hasShadow: false`, or Chromium adds a margin outside the page.
 
 **Glass and blur in a session.** The shell page is transparent, so a CSS `backdrop-filter` there has nothing to

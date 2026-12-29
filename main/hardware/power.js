@@ -59,4 +59,4 @@ function register() {
   h('power:set', (p) => set(String(p)));
 }
 
-module.exports = { register, state };
+module.exports = { register, state, set };

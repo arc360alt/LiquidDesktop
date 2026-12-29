@@ -105,6 +105,14 @@
   pointer-events: none; transform: translateX(-50%); animation: tipIn 0.15s ease;
 }
 @keyframes tipIn { from { opacity: 0; transform: translate(-50%, 4px); } }
+/* window previews over a Dock icon (shell/dock.js) */
+#dock-preview { position: fixed; z-index: 8600; display: flex; gap: 10px; padding: 10px; border-radius: 22px; max-width: calc(100vw - 16px); overflow-x: auto; animation: dpIn 0.22s var(--spring, ease); }
+@keyframes dpIn { from { opacity: 0; transform: translateY(6px) scale(0.97); } }
+.dp-win { width: 190px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 6px; border-radius: 14px; transition: background-color 0.18s, scale 0.35s var(--bounce); }
+.dp-win:hover { background: rgba(255, 255, 255, 0.16); }
+.dp-win:active { scale: 0.97; }
+.dp-pic { aspect-ratio: 16 / 10; border-radius: 9px; background: rgba(var(--glass-rgb), 0.25) center / contain no-repeat; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2); }
+.dp-win span { font-size: 12px; font-weight: 500; color: var(--on-glass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 2px; }
 .dock-item .badge {
   position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 6px; background: #ff3b30; color: #fff;
   font-size: 11.5px; font-weight: 600; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
@@ -1503,3 +1511,13 @@
 .w-pods-none { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; opacity: 0.6; }
 .w-pods-none span { width: 44px; height: 44px; display: flex; }
 .w-pods-wait { text-align: center; opacity: 0.6; }
+
+/* Lumen: this start-up runs from a system snapshot (shell/lumenbanner.js) */
+#lumen-banner { position: fixed; top: 38px; left: 0; right: 0; margin-inline: auto; width: max-content; max-width: min(860px, calc(100vw - 40px)); z-index: 900;
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 20px; font-size: 13px; animation: fadeIn 0.3s; }
+#lumen-banner .lb-ic { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 159, 10, 0.9); color: #fff; }
+#lumen-banner .lb-ic svg { width: 17px; height: 17px; }
+#lumen-banner .lb-text { flex: 1; min-width: 0; line-height: 1.35; }
+#lumen-banner .btn { flex: none; }
+#lumen-banner .lb-x { flex: none; width: 22px; height: 22px; border: 0; border-radius: 50%; background: rgba(128, 128, 128, 0.2); color: inherit; font-size: 10px; cursor: default; }
+#lumen-banner .lb-x:hover { background: rgba(128, 128, 128, 0.35); }

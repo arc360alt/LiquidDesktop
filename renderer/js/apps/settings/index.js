@@ -23,7 +23,8 @@ const PANES = [
   ['airpods', 'AirPods', '#8e8e93', POD_ICONS.pro],
   ['phone', 'Phone', '#30d158', PHONE_ICONS.phone],
   ['homeassistant', 'Home Assistant', '#18bcf2', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 10.5V20a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-9.5z"/><circle cx="12" cy="13" r="2"/><path d="M12 15v6M12 13l-3-2.5M12 13l3-2.5"/></svg>'],
-  ['notifications', 'Notifications', '#ff3b30', sym.bell], ['focus', 'Focus', '#5e5ce6', sym.moon], ['screentime', 'Screen Time', '#5e5ce6', sym.hourglass], ['lock', 'Lock Screen', '#1c1c1e', sym.lock],
+  ['notifications', 'Notifications', '#ff3b30', sym.bell], ['focus', 'Focus', '#5e5ce6', sym.moon],
+  ['gamemode', 'Game Mode', '#0a84ff', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10a4 4 0 0 1 4 4v1.5a3 3 0 0 1-5.4 1.8L14.5 14h-5l-1.1 1.3A3 3 0 0 1 3 13.5V12a4 4 0 0 1 4-4z"/><path d="M8 10.5v3M6.5 12h3"/></svg>'], ['screentime', 'Screen Time', '#5e5ce6', sym.hourglass], ['lock', 'Lock Screen', '#1c1c1e', sym.lock],
   ['accessibility', 'Accessibility', '#0a84ff', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.6" r="1.9" fill="currentColor" stroke="none"/><path d="M4.5 8.2c2.6.9 5 1.3 7.5 1.3s4.9-.4 7.5-1.3M12 9.5v4.3M12 13.8l-3 6.4M12 13.8l3 6.4"/></svg>'], ['timemachine', 'Time Machine', '#30a46c', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5.6 7.6A8 8 0 1 1 4 12"/><path d="M3.2 6.6 5.6 7.8l.7-2.6"/><path d="M12 8v4.3l2.8 1.7"/></svg>'],
   ['mouse', 'Mouse & Trackpad', '#8e8e93', '<svg class="sym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v6"/></svg>'], ['keyboard', 'Keyboard', '#8e8e93', sym.keyboard], ['printers', 'Printers & Scanners', '#8e8e93', sym.printer], ['terminal', 'Terminal', '#1c1c1e', sym.terminal], ['apps', 'Apps', '#5e5ce6', sym.grid],
   ['android', 'Android', '#30c06b', '<svg class="sym" viewBox="0 0 24 24" fill="currentColor"><path d="M5.5 11a6.5 6.5 0 0 1 13 0z"/><rect x="5.5" y="12" width="13" height="8" rx="2"/><path d="M8.6 5.6 7.2 3.5M15.4 5.6l1.4-2.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9.4" cy="8.6" r="1" fill="#30c06b"/><circle cx="14.6" cy="8.6" r="1" fill="#30c06b"/></svg>'],
@@ -108,7 +109,7 @@ const hero = (pane, title, text) => {
 };
 
 // the newer panes live in their own files (loaded when opened)
-const paneCtx = () => ({ row, toggle, hero, rerender, select, askSudo, prompt, confirmDialog, alertDialog });
+const paneCtx = () => ({ row, toggle, hero, rerender, select, askSudo, prompt, confirmDialog, alertDialog, liveSlider });
 const render = {
   screentime: () => import('./screentime.js').then((m) => m.screenTimePane(paneCtx())),
   printers: () => import('./printers.js').then((m) => m.printersPane(paneCtx())),
@@ -117,6 +118,8 @@ const render = {
   timemachine: () => import('./timemachine.js').then((m) => m.timeMachinePane(paneCtx())),
   homeassistant: () => import('./homeassistant.js').then((m) => m.homeAssistantPane(paneCtx())),
   airpods: () => import('./airpods.js').then((m) => m.airpodsPane(paneCtx())),
+  focus: () => import('./qol.js').then((m) => m.focusPane(paneCtx())),
+  gamemode: () => import('./qol.js').then((m) => m.gameModePane(paneCtx())),
   async general() {
     const i = await api.sys.info().catch(() => ({}));
     return [
@@ -464,8 +467,9 @@ const render = {
     out.push(h('div.group-title', 'Brightness & color'),
       h('div.group',
         row('Brightness', b != null ? liveSlider(b, (v) => api.sys.setBrightness(v)) : liveSlider(store.get('softBrightness') ?? 100, (v) => { store.set('softBrightness', v); document.getElementById('desktop') && (document.getElementById('desktop').style.filter = v >= 100 ? '' : `brightness(${0.35 + 0.65 * v / 100})`); }),
-          b != null ? 'Controls the backlight with brightnessctl.' : 'No backlight control found — dims the desktop instead.'),
-        row('Night Shift', toggle('nightShift'), 'Warmer colors after dark, easier on the eyes.')),
+          b != null ? 'Controls the backlight with brightnessctl.' : 'No backlight control found — dims the desktop instead.')),
+      // schedule and warmth: settings/qol.js
+      ...(await import('./qol.js').then((m) => m.nightShiftGroups(paneCtx()))),
       // only the testing window can go full screen; in the real session this would just trap Settings over the desktop
       ...(isSession ? [] : [h('div.group-title', 'Window'),
         h('div.group', row('Full screen (testing window)', h('button.btn', { onclick: () => api.shell.toggleFullscreen() }, 'Toggle')))]));
@@ -682,9 +686,6 @@ const render = {
         row('Send a test notification', h('button.btn', { onclick: () => import('../../shell/shell.js').then(({ shell }) => shell.notify({ app: 'settings', title: 'Hello from LiquidDesktop', body: 'Notifications look like this. Click to dismiss.' })) }, 'Send'))),
     ];
   },
-  focus() {
-    return [hero('focus', 'Focus', 'Focus silences notifications so you can concentrate.'), h('div.group', row('Do Not Disturb', toggle('dnd')))];
-  },
   async lock() {
     const out = [
       hero('lock', 'Lock Screen', 'Lock with ⌃⌘Q / Ctrl+Alt+Q, from the system menu, or a hot corner.'),
@@ -833,6 +834,8 @@ const render = {
         row('Tap to click', tog('tap')),
         row('Natural scrolling', tog('touchNatural'), 'Content follows your fingers'),
         row('Ignore the trackpad while typing', tog('dwt'))) : null,
+      // three- and four-finger swipes and pinches (compositor/gestures.c)
+      ...(hasTouchpad || sel === '*' ? (await import('./qol.js').then((m) => m.gestureGroups(paneCtx()))) : []),
       h('div.group-title', 'Pointer'),
       h('div.group', grid, row('Cursor size', h('div', { style: { display: 'flex', alignItems: 'center', gap: '8px', width: '260px' } }, h('small.muted', 'Small'), size, h('small.muted', 'Large')))),
       h('p.muted', { style: { fontSize: '11.5px', margin: '6px 10px 0' } }, isNative && shellMode() === 'session'
@@ -1128,6 +1131,20 @@ export function runUpdate(command) {
   wm.open('terminal', { command: `LIQUID_UPDATE_PAUSE=1 ${command}` });
 }
 function softwareUpdateGroup() {
+  // on Lumen, Lumen's updater lists everything the computer gets (settings/lumenupdate.js)
+  if (api.lumen) {
+    // (elsewhere it answers "not available" at once, without running anything)
+    const slot = h('div', h('div.group', row('Checking for updates…', null)));
+    api.lumen.updateCheck(false)
+      .then((u) => (u?.available ? import('./lumenupdate.js').then((m) => m.lumenUpdateGroup(u)) : softwareUpdateGroupPlain()))
+      // (Lumen's updater is there but failed: its group says so, with Try Again)
+      .catch((e) => import('./lumenupdate.js').then((m) => m.lumenUpdateGroup({ updates: [], failed: e.message })))
+      .then((g) => slot.replaceChildren(g));
+    return slot;
+  }
+  return softwareUpdateGroupPlain();
+}
+function softwareUpdateGroupPlain() {
   const status = h('div.label', 'LiquidDesktop', h('small', 'Checking for updates…'));
   const action = h('div', { style: { display: 'flex', gap: '8px' } });
   const changes = h('div');

@@ -7,7 +7,7 @@ import { wm } from '../wm/wm.js';
 import { alertDialog, confirmDialog, closeMenu, menuIsOpen } from './menus.js';
 import { notify, toggleNotificationCenter } from './notifications.js';
 import { toggleControlCenter, closeControlCenter } from './controlcenter.js';
-import { spotlight, closeSpotlight, launchpad, closeLaunchpad, switcherStep, switcherCommit, switcherCancel, switcherOpen, showHud } from './overlays.js';
+import { spotlight, closeSpotlight, launchpad, launchpadOpen, closeLaunchpad, switcherStep, switcherCommit, switcherCancel, switcherOpen, showHud } from './overlays.js';
 import { editWidgets } from './desktop.js';
 import { wallpaperFor, attachLens } from '../core/theme.js';
 import { status } from '../core/status.js';
@@ -276,6 +276,12 @@ export function initSessionShell({ windowMenu }) {
       case 'clipboard': return import('./cliphistory.js').then((m) => m.openClipboard());
       case 'launcher': return launchpad();
       case 'mission': return wm.mission();
+      // trackpad gestures (main/session/wm.js onGesture): these only open or only close
+      case 'mission-open': return wm.missionOpen ? null : wm.mission();
+      case 'mission-close': return wm.missionOpen ? wm.closeMission() : null;
+      case 'launcher-open': return launchpadOpen() ? null : launchpad();
+      case 'gesture-spread': return launchpadOpen() ? closeLaunchpad() : arg ? S.send('wm:toggleDesktop') : null;
+      case 'gesture-space': closeLaunchpad(); closeSpotlight(); return;
       case 'lock': return shell.lock();
       case 'screenshot': return shell.screenshot();
       case 'screenshot-tool': return shell.screenshotTool();
@@ -286,7 +292,10 @@ export function initSessionShell({ windowMenu }) {
       case 'switcher-cancel': return switcherCancel();
       case 'quit': { const w = wm.windows.find((x) => x.id === arg); if (w) wm.quitApp(w.app.id); return; }
       case 'zoom-toggle': case 'zoom-in': case 'zoom-out': return import('./a11y.js').then((m) => m.zoomKey(name));
-      default: mediaKey(name);
+      default:
+        // one of your shortcuts' keys (the Shortcuts app)
+        if (name.startsWith('sc.')) return import('../data/shortcuts.js').then((m) => m.requestRun(name.slice(3)));
+        mediaKey(name);
     }
   });
   addEventListener('keydown', (e) => {

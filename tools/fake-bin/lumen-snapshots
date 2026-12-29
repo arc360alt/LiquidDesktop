@@ -1,0 +1,19 @@
+#!/bin/sh
+# Lumen's system snapshots, pretend (Lumen's docs/snapshots.md). FAKE_LUMEN_BOOTED=N: started from snapshot N.
+. "$(dirname "$0")/_log"
+ST="${FAKE_LUMEN_STATE:-/tmp/fake-lumen}"; mkdir -p "$ST"
+case "$1 $2" in
+  "list --json")
+    printf '%s\n' '{"available": true, "snapshots": [{"number": 1, "type": "single", "pre-number": null, "date": "2026-12-20 14:02:11", "user": "root", "cleanup": "", "description": "Lumen installed", "userdata": {"important": "yes", "lumen": "installed"}, "used-space": 0, "kind": "installed", "booted": false, "important": true, "size": null}, {"number": 37, "type": "pre", "pre-number": null, "date": "2026-12-26 18:40:05", "user": "root", "cleanup": "number", "description": "Before installing steam", "userdata": {"lumen": "install"}, "used-space": 0, "kind": "install", "booted": false, "important": false, "size": 1048576}, {"number": 38, "type": "post", "pre-number": 37, "date": "2026-12-26 18:41:30", "user": "root", "cleanup": "number", "description": "After installing steam", "userdata": {"lumen": "install"}, "used-space": 0, "kind": "install", "booted": false, "important": false, "size": null}, {"number": 39, "type": "pre", "pre-number": null, "date": "2026-12-27 10:12:00", "user": "root", "cleanup": "number", "description": "Before removing cowsay", "userdata": {"lumen": "remove"}, "used-space": 0, "kind": "remove", "booted": false, "important": false, "size": null}, {"number": 41, "type": "pre", "pre-number": null, "date": "2026-12-29 09:14:02", "user": "root", "cleanup": "number", "description": "Before updating 143 packages", "userdata": {"important": "yes", "lumen": "update"}, "used-space": 0, "kind": "update", "booted": '"$([ "$FAKE_LUMEN_BOOTED" = 41 ] && echo true || echo false)"', "important": true, "size": 734003200}, {"number": 42, "type": "post", "pre-number": 41, "date": "2026-12-29 09:21:40", "user": "root", "cleanup": "number", "description": "After updating 143 packages", "userdata": {"important": "yes", "lumen": "update"}, "used-space": 0, "kind": "update", "booted": false, "important": true, "size": null}, {"number": 43, "type": "single", "pre-number": null, "date": "2026-12-29 11:00:00", "user": "root", "cleanup": "", "description": "Before my experiment", "userdata": {"important": "yes", "lumen": "manual"}, "used-space": 0, "kind": "manual", "booted": false, "important": true, "size": null}]}' ;;
+  "status --json")
+    b="${FAKE_LUMEN_BOOTED:-null}"; pend=false; [ -e "$ST/pending" ] && pend=true
+    rec=false; [ -n "$LIQUID_LUMEN_RUN" ] && [ -e "$LIQUID_LUMEN_RUN/recovered-from-update" ] && rec=true
+    printf '{"available": true, "live": false, "booted_snapshot": %s, "default": %s, "pending_rollback": %s, "recovered_from_update": %s, "boot_attempts_left": null}\n' "$b" "$([ -e "$ST/pending" ] && cat "$ST/pending" || echo 0)" "$pend" "$rec" ;;
+  "rollback "*)
+    case "$2" in 99) echo "lumen-snapshots: snapshot 99 doesn’t exist." >&2; exit 1 ;; esac
+    echo "$2" > "$ST/pending"
+    echo "Took snapshot 44, “Before restoring the system from snapshot $2”."
+    echo "The system will start from snapshot $2 after a restart." ;;
+  "boot-normal "*) echo "The next start-up uses the normal system." ;;
+  *) echo "lumen-snapshots (pretend): $*" ;;
+esac

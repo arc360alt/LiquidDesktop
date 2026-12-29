@@ -1,0 +1,4 @@
+#!/bin/sh
+# Plymouth (the boot screen), pretend: logs when it's told to quit, with the time (main/login/plymouth.js).
+. "$(dirname "$0")/_log"
+echo "$(date +%s.%N) plymouth $*" >> "${FAKE_LOG:-/tmp/fake-bin.log}"

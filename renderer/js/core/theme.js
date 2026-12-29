@@ -2,7 +2,7 @@
 import { store } from './store.js';
 import { rgb, bus, $ } from './util.js';
 import { wallpaperUrl } from '../wallpaper/wallpapers.js';
-import { layer } from './layer.js';
+import { layer, isSession } from './layer.js';
 
 const root = document.documentElement;
 // How bright the wallpaper is, for glass that sits right on it (desktop widgets): over a dark wallpaper light glass
@@ -43,7 +43,8 @@ export function applyTheme() {
   const [hh, ss] = hueSat(a);
   root.style.setProperty('--accent-shift', Math.round(hh - 38) + 'deg');
   root.style.setProperty('--accent-sat', ss < 0.15 ? '0' : (2.5 + ss * 3).toFixed(2));
-  $('#night-shift')?.classList.toggle('on', !!store.get('nightShift'));
+  // (in the session the compositor warms the whole screen instead: shell/nightshift.js)
+  $('#night-shift')?.classList.toggle('on', !!store.get('nightShift') && !isSession);
   applyCursors();
   if (changed) bus.emit('theme', dark);
   applyWallpaper();

@@ -1,4 +1,5 @@
-Stand-in commands for testing Printers, VPN and Phone Mirroring without real printers, VPNs or a phone:
+Stand-in commands for testing Printers, VPN and Phone Mirroring without real printers, VPNs or a phone, and Lumen OS's
+lumen-update, lumen-snapshots and plymouth (with LIQUID_FAKE_LUMEN=1; LIQUID_LUMEN_RUN for its /run/lumen):
 put this folder first in PATH, e.g.
   PATH=$PWD/tools/fake-bin:$PATH env -u ELECTRON_RUN_AS_NODE electron tools/shot.js out steps.json
 They print what the real tools print (CUPS lpstat/lp/lpoptions/cancel/ippfind, NetworkManager nmcli, adb, scrcpy)

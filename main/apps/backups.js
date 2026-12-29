@@ -277,16 +277,37 @@ async function snapNow(desc = 'Snapshot') {
 }
 
 /* ------------------------------------------------ system snapshots (Lumen) */
+// Lumen's `lumen-snapshots list --json` and `status --json` when it has them (no root needed; Lumen's docs/snapshots.md),
+// else snapper's own list, as before. Restoring goes through polkit with the newer lumen-snapshots, through sudo
+// with older ones.
 async function systemSnapshots() {
-  if (!which('lumen-snapshots') || !which('snapper')) return { available: false, list: [] };
+  if (!which('lumen-snapshots')) return { available: false, list: [] };
+  const { lastJson } = require('../core/lumen');
+  const toItem = (s) => ({ id: 'system:' + s.number, source: 'system', number: s.number, time: Date.parse(String(s.date).replace(' ', 'T')) || 0, label: s.description || '',
+    kind: s.type, lumenKind: s.kind || null, booted: !!s.booted, important: !!s.important, size: Number.isFinite(s.size) ? s.size : null,
+    path: path.join('/.snapshots', String(s.number), 'snapshot') });
+  const lr = await run('lumen-snapshots', ['list', '--json'], { timeout: 15000 });
+  const lj = lr.ok ? lastJson(lr.out) : null;
+  if (lj && Array.isArray(lj.snapshots)) {
+    if (lj.available === false) return { available: false, list: [] };
+    const st = lastJson((await run('lumen-snapshots', ['status', '--json'], { timeout: 15000 })).out) || {};
+    return { available: true, readable: true, polkit: true, live: !!st.live, booted: st.booted_snapshot ?? null, pending: !!st.pending_rollback, pendingNumber: st.default || null,
+      // (pre/post pairs share their description: the "after" half adds nothing to restore to)
+      list: lj.snapshots.filter((s) => s.number > 0 && s.type !== 'post').map(toItem).reverse() };
+  }
+  // older Lumen: snapper's own list (wheel can read it)
+  if (!which('snapper')) return { available: false, list: [] };
   const r = await run('snapper', ['-c', 'root', '--jsonout', 'list'], { timeout: 10000 });
   let list = [];
   try { list = (JSON.parse(r.out).root || []).filter((s) => s.number > 0); } catch { /* none */ }
   const live = (await run('findmnt', ['-no', 'FSTYPE', '/'], { timeout: 3000 })).out.trim() === 'overlay';
-  return { available: true, readable: r.ok, live, list: list.map((s) => ({ id: 'system:' + s.number, source: 'system', number: s.number, time: Date.parse(s.date.replace(' ', 'T')) || 0, label: s.description || '', kind: s.type, path: path.join('/.snapshots', String(s.number), 'snapshot') })).reverse() };
+  return { available: true, readable: r.ok, live, list: list.map(toItem).reverse() };
 }
 async function systemRollback(n) {
   if (!/^\d+$/.test(String(n))) throw new Error('bad snapshot');
+  // newer lumen-snapshots: as yourself, and polkit asks for the password
+  const st = await run('lumen-snapshots', ['status', '--json'], { timeout: 15000 });
+  if (st.ok && require('../core/lumen').lastJson(st.out)) return { ok: true, out: (await require('../core/lumen').rollbackNow(n)).out };
   const { sudoScript } = require('./appstore');
   const r = await sudoScript(`lumen-snapshots rollback ${n}`);
   if (!r.ok) throw new Error(/password/i.test(r.out) ? 'Your password wasn’t accepted.' : r.out.split('\n').slice(-4).join('\n'));

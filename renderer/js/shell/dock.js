@@ -52,10 +52,10 @@ function dockItem(id, { special } = {}) {
   const app = special ? { id: 'launchpad', builtin: true, name: 'Apps' } : catalog.find(id);
   const el = h('div.dock-item', { 'data-app': id }, appIcon(app, 'icon'), h('i.dot'));
   if (wm.appWindows(id).length) el.classList.add('running');
-  el.addEventListener('mouseenter', () => showTip(el, special ? 'Apps' : app.name));
-  el.addEventListener('mouseleave', hideTip);
+  el.addEventListener('mouseenter', () => { showTip(el, special ? 'Apps' : app.name); if (!special) previewSoon(el, id); });
+  el.addEventListener('mouseleave', () => { hideTip(); previewLeave(); });
   el.addEventListener('click', () => {
-    hideTip();
+    hideTip(); closePreview();
     if (special) return shell.launchpad();
     if (!wm.appWindows(id).length) bounce(id, el);
     catalog.launch(app);
@@ -259,6 +259,49 @@ function showTip(el, text) {
   document.body.append(tip);
 }
 function hideTip() { tip?.remove(); tip = null; }
+
+/* ---------------------------------------------- window previews */
+// Resting the pointer on a running app's icon (in the session) shows live pictures of its windows above it; click
+// one to bring that window forward. The pictures come from the compositor (main/session/session.js wm:thumbnails)
+// and are taken again every second while the previews are up.
+let preview = null, previewTimer = null, leaveTimer = null;
+function previewSoon(el, id) {
+  clearTimeout(previewTimer); clearTimeout(leaveTimer);
+  if (!isSession || !S || store.get('dockPreviews') === false) return;
+  if (preview?.id === id) return;
+  previewTimer = setTimeout(() => openPreview(el, id), preview ? 80 : 650);
+}
+function previewLeave() { clearTimeout(previewTimer); clearTimeout(leaveTimer); leaveTimer = setTimeout(closePreview, 280); }
+export function closePreview() { clearTimeout(previewTimer); clearTimeout(leaveTimer); if (!preview) return; clearTimeout(preview.live); preview.el.remove(); preview = null; }
+async function openPreview(el, id) {
+  const wins = wm.appWindows(id).filter((w) => !w.minimized || w.kind === 'app');
+  if (!wins.length || !el.isConnected) return;
+  closePreview();
+  hideTip();
+  const r = el.getBoundingClientRect();
+  const box = h('div#dock-preview.glass.panel');
+  box.addEventListener('mouseenter', () => clearTimeout(leaveTimer));
+  box.addEventListener('mouseleave', previewLeave);
+  const tiles = wins.map((w) => {
+    const pic = h('div.dp-pic');
+    const t = h('div.dp-win', { 'data-id': w.id, onclick: () => { closePreview(); w.focus(); } }, pic, h('span', w.title || catalog.find(id)?.name || ''));
+    return t;
+  });
+  box.append(...tiles);
+  document.body.append(box);
+  const bw = box.offsetWidth;
+  box.style.left = Math.max(8, Math.min(innerWidth - bw - 8, r.left + r.width / 2 - bw / 2)) + 'px';
+  box.style.top = r.top - box.offsetHeight - 14 + 'px';
+  preview = { id, el: box, live: null };
+  const paint = async () => {
+    if (preview?.el !== box) return;
+    const th = await S.invoke('wm:thumbnails').catch(() => ({}));
+    if (preview?.el !== box) return;
+    for (const t of tiles) { const u = th[t.dataset.id]; if (u) t.firstChild.style.backgroundImage = `url("${u}")`; }
+    preview.live = setTimeout(paint, 1000);
+  };
+  paint();
+}
 
 /* ---------------------------------------------- magnification */
 let mouseX = null, dragActive = false;

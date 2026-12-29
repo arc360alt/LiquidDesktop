@@ -7,6 +7,10 @@ import { api } from '../core/sys.js';
 import { store } from '../core/store.js';
 import { attachLens } from '../core/theme.js';
 import { shell } from './shell.js';
+import { convertUnits, convertCurrency, SETTINGS_PANES } from './spotlightextra.js';
+import { shortcutsList, requestRun, SHORTCUT_ICONS } from '../data/shortcuts.js';
+import { focusModes, activeFocus, setFocus, FOCUS_ICONS } from '../data/focus.js';
+import { status } from '../core/status.js';
 
 /* ================================================================== Spotlight */
 let spot = null;
@@ -35,9 +39,22 @@ const ACTIONS = [
   { title: 'Shut Down', icon: sym.power, run: () => shell.power('shutdown'), k: 'shutdown power off' },
 ];
 
+// quick actions that depend on the moment: Wi-Fi and Bluetooth on or off, each Focus
+function liveActions() {
+  const wifiOn = status.s.wifi?.enabled !== false, btOn = !!status.s.bluetooth?.powered, f = activeFocus();
+  return [
+    { title: wifiOn ? 'Turn Wi-Fi Off' : 'Turn Wi-Fi On', icon: sym.wifi, run: () => api.sys.wifiPower(!wifiOn).then(() => status.refresh?.()), k: 'wifi wi-fi wireless network internet' },
+    { title: btOn ? 'Turn Bluetooth Off' : 'Turn Bluetooth On', icon: sym.bluetooth, run: () => api.sys.bluetoothPower(!btOn).then(() => status.refresh?.()), k: 'bluetooth' },
+    ...focusModes().map((m) => (f?.id === m.id
+      ? { title: `Turn Off ${m.name}`, icon: FOCUS_ICONS[m.icon] || sym.moon, run: () => setFocus(null), k: 'focus ' + m.name.toLowerCase() }
+      : { title: `Turn On ${m.name}`, icon: FOCUS_ICONS[m.icon] || sym.moon, run: () => setFocus(m.id), k: 'focus ' + m.name.toLowerCase() })),
+  ];
+}
+
 export function spotlight() {
   if (spot) return closeSpotlight();
   let filter = 'all', results = [], sel = 0, fileResults = [], contentResults = [], query = '';
+  let money = null;   // a currency conversion: { q, r } (it needs the day's rates, so it comes a moment later)
   const input = h('input', { placeholder: 'Spotlight Search', spellcheck: false });
   const bar = h('div.bar.glass.panel.sheen', { html: sym.search }, input);
   const chips = h('div.chips');
@@ -64,14 +81,31 @@ export function spotlight() {
     if (!q) { list.hidden = true; if (filter !== 'all') showAll(); return; }
     const calc = safeCalc(query);
     if (calc != null && filter === 'all') results.push({ sec: 'Calculator', title: String(calc), sub: query, calc: true, icon: sym.calc, run: () => api.clip.write(String(calc)), hint: 'Copy' });
+    // conversions: "5 km in miles", "72 f to c", "100 usd to eur"
+    const conv = filter === 'all' ? convertUnits(query) : null;
+    if (conv) results.push({ sec: 'Conversion', title: conv.title, sub: conv.sub, calc: true, icon: sym.calc, run: () => api.clip.write(conv.title), hint: 'Copy' });
+    if (filter === 'all' && !conv) {
+      if (money?.q === query && money.r) results.push({ sec: 'Conversion', title: money.r.title, sub: money.r.sub, calc: true, icon: sym.calc, run: () => api.clip.write(money.r.title), hint: 'Copy' });
+      else if (money?.q !== query) {
+        const q0 = query;
+        money = { q: q0, r: null };
+        convertCurrency(q0).then((r) => { if (r && money?.q === q0 && spot) { money.r = r; update(); } }).catch(() => {});
+      }
+    }
+    // your shortcuts (the Shortcuts app)
+    if (filter === 'all' || filter === 'actions') {
+      for (const s of shortcutsList().filter((s) => score(s.name, q)).slice(0, 4)) results.push({ sec: 'Shortcuts', title: s.name, sub: `${s.actions.length} action${s.actions.length === 1 ? '' : 's'}`, icon: SHORTCUT_ICONS[s.icon] || SHORTCUT_ICONS.bolt, run: () => requestRun(s.id), hint: 'Run' });
+    }
     if (filter === 'all' || filter === 'apps') {
       const apps = catalog.all().map((a) => ({ a, s: Math.max(score(a.name, q), ...(a.keywords || []).map((k) => score(k, q) * 0.6)) })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s || (y.a.builtin ? 1 : 0) - (x.a.builtin ? 1 : 0)).slice(0, filter === 'apps' ? 30 : 6);
       for (const { a } of apps) results.push({ sec: 'Applications', title: a.name, sub: a.builtin ? 'LiquidDesktop' : a.comment, app: a, run: () => catalog.launch(a), hint: 'Open' });
     }
     if (filter === 'all' || filter === 'actions') {
-      for (const a of ACTIONS.filter((a) => score(a.title, q) || a.k.includes(q)).slice(0, 5)) results.push({ sec: 'Actions', title: a.title, icon: a.icon, run: a.run, hint: 'Run' });
-      for (const [pane, label] of [['appearance', 'Appearance'], ['wallpaper', 'Wallpaper'], ['dock', 'Desktop & Dock'], ['display', 'Displays'], ['sound', 'Sound'], ['network', 'Wi-Fi'], ['keyboard', 'Keyboard Shortcuts']])
-        if (score(label, q)) results.push({ sec: 'System Settings', title: label, icon: sym.gear, run: () => shell.openSettings(pane), hint: 'Settings' });
+      for (const a of [...liveActions(), ...ACTIONS].filter((a) => score(a.title, q) || a.k.includes(q)).slice(0, 6)) results.push({ sec: 'Actions', title: a.title, icon: a.icon, run: a.run, hint: 'Run' });
+      // every pane of Settings, by its name or what's in it
+      const panes = SETTINGS_PANES.map(([pane, label, words]) => ({ pane, label, s: Math.max(score(label, q), words.split(' ').some((w) => q.length >= 3 && w.startsWith(q)) ? 30 : 0) }))
+        .filter((p) => p.s > 0).sort((a, b) => b.s - a.s).slice(0, 4);
+      for (const p of panes) results.push({ sec: 'System Settings', title: p.label, icon: sym.gear, run: () => shell.openSettings(p.pane), hint: 'Settings' });
     }
     if (filter === 'all' || filter === 'files') for (const f of fileResults) results.push({ sec: 'Files', title: f.name, sub: dirname(f.path).replace(shell.home, '~'), file: f, run: () => shell.openPath(f.path, f.isDir), hint: 'Open' });
     // files with the words inside them (the system's search index — Baloo, localsearch, Recoll — or ripgrep)
@@ -85,7 +119,10 @@ export function spotlight() {
     // a chip with no query lists everything of that kind
     results = [];
     if (filter === 'apps') for (const a of catalog.all()) results.push({ sec: 'Applications', title: a.name, sub: a.builtin ? 'LiquidDesktop' : a.comment, app: a, run: () => catalog.launch(a), hint: 'Open' });
-    if (filter === 'actions') for (const a of ACTIONS) results.push({ sec: 'Actions', title: a.title, icon: a.icon, run: a.run, hint: 'Run' });
+    if (filter === 'actions') {
+      for (const s of shortcutsList()) results.push({ sec: 'Shortcuts', title: s.name, icon: SHORTCUT_ICONS[s.icon] || SHORTCUT_ICONS.bolt, run: () => requestRun(s.id), hint: 'Run' });
+      for (const a of [...liveActions(), ...ACTIONS]) results.push({ sec: 'Actions', title: a.title, icon: a.icon, run: a.run, hint: 'Run' });
+    }
     if (filter === 'files') { list.hidden = true; return; }
     sel = 0; draw();
   };
@@ -233,6 +270,7 @@ export function launchpad() {
   drawPills(); draw();
   setTimeout(() => input.focus(), 40);
 }
+export const launchpadOpen = () => !!lp;
 export function closeLaunchpad() { if (!lp) return; const l = lp; lp = null; l.firstChild.classList.add('closing'); setTimeout(() => l.remove(), 180); }
 
 /* ================================================================== App switcher (Alt+Tab) */

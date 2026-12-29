@@ -70,6 +70,7 @@ class RemoteWin {
   tileTo(kind) { S.send('wm:tile', this.id, kind); }
   arrange(layout) { if (ARRANGE[layout]) S.send('wm:arrange', this.id, ARRANGE[layout].places); }
   toggleFullscreen() { S.send('wm:fullscreen', this.id); }
+  setPinned(on) { S.send('wm:pin', this.id, !!on); }
   zoom(mode = store.get('zoomAction') || 'fill') { S.send('wm:zoom', this.id, mode); }
 }
 
@@ -119,7 +120,7 @@ async function mission() {
       const c = i % cols, r = Math.floor(i / cols);
       const inRow = r === rows - 1 ? n - r * cols : cols;
       const s = Math.min(1, (cw - 40) / w.w, (ch - 60) / w.h);
-      const el = h('div.mc-win', { style: { position: 'absolute', width: w.w * s + 'px', height: w.h * s + 'px', borderRadius: '12px', overflow: 'hidden',
+      const el = h('div.mc-win', { 'data-id': w.id, style: { position: 'absolute', width: w.w * s + 'px', height: w.h * s + 'px', borderRadius: '12px', overflow: 'hidden',
         left: pad + (cols - inRow) * cw / 2 + c * cw + (cw - w.w * s) / 2 + 'px', top: top + r * ch + (ch - w.h * s) / 2 + 'px',
         boxShadow: '0 12px 40px rgba(0,0,0,.45)', background: thumbs[w.id] ? `center/cover url("${thumbs[w.id]}")` : 'var(--win-bg)', transition: 'transform .2s var(--spring)' } },
         h('div.mc-label.glass.panel', { style: { left: '50%', top: 'calc(100% + 8px)', opacity: 1 } }, appIcon(w.app, 'icon'), w.title));
@@ -132,9 +133,18 @@ async function mission() {
     });
   };
   const refresh = async () => { let th = {}; try { th = await S.invoke('wm:thumbnails'); } catch { /* no capture */ } if (wm.missionOpen) draw(th); };
+  // Live: while it's open the pictures are taken again every second (a video keeps playing, a build keeps
+  // scrolling), and only the pictures change, so nothing jumps or restarts its animation
+  const live = async () => {
+    if (!wm.missionOpen || layerEl.classList.contains('closing')) return;
+    let th = {};
+    try { th = await S.invoke('wm:thumbnails'); } catch { return; }
+    for (const el of $$('.mc-win', layerEl)) if (th[el.dataset.id]) el.style.backgroundImage = `url("${th[el.dataset.id]}")`;
+    if (wm.missionOpen) setTimeout(live, 1000);
+  };
   layerEl.addEventListener('click', () => closeMission());
   draw({});
-  refresh();
+  refresh().then(() => setTimeout(live, 1000));
   bus.emit('mission', true);
 }
 function closeMission() {
@@ -155,7 +165,9 @@ export function windowMenu(id, x, y, kind) {
   showMenu(kind === 'tile' ? tileMenuItems({ tile: (k) => w.tileTo(k), arrange: (a) => w.arrange(a), fullscreen: () => w.toggleFullscreen(), isFullscreen: w.fullscreen,
     canRestore: !!(w.maximized || w.tile), restore: () => w.tileTo('restore'), spaces: spaces.map((x, i) => [x.label, i === w.space, x.action]) })
     : [{ label: 'Minimize', action: () => w.minimize() }, { label: w.maximized ? 'Restore' : 'Zoom', action: () => w.toggleMaximize() },
-      { label: 'Move & Resize', submenu: tiles.filter((t) => t !== '-') }, { label: 'Move to Desktop', submenu: spaces }, '-', { label: 'Close', action: () => w.close() }], x, y);
+      { label: 'Move & Resize', submenu: tiles.filter((t) => t !== '-') }, { label: 'Move to Desktop', submenu: spaces },
+      // above every other window, on every Space (Picture in Picture windows float like this by themselves)
+      { label: 'Float on Top', checked: !!w.pinned, action: () => w.setPinned(!w.pinned) }, '-', { label: 'Close', action: () => w.close() }], x, y);
 }
 
 // A menu of an app window (main/session/session.js routes it to the menu-bar layer of the monitor it's on): drawn here, the

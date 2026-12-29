@@ -58,6 +58,8 @@ app.whenReady().then(async () => {
   require('../main/apps/archive').register();
   require('../main/apps/ocr').register();
   require('../main/apps/console').register();
+  require('../main/apps/shortcuts').register();
+  require('../main/core/lumen').register();
   require('../main/hardware/sensors').register();
   require('../main/apps/asciiwall').register();
   require('../main/connectivity/homeassistant').register();

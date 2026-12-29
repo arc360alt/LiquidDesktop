@@ -220,6 +220,11 @@ const APP_ICONS = {
       <path d="M14.5 27.5 27 33l2.8-13.4" stroke="${c.fg}" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
       <circle cx="50" cy="50" r="19" fill="${c.ac}" opacity=".35"/>
       <path d="M50 36v15l9.5 6" stroke="${c.fg}" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` },
+  // Share Screen (the picker apps get when they ask to share the screen): a display with an arrow going out of it
+  screenpicker: { bg: ['#5ac8fa', '#0a64d8'], tone: '#0a84ff', c: { fg: '#fff', ac: '#bfe6ff', ink: '#0a64d8' },
+    draw: (c) => `<rect x="17" y="24" width="66" height="44" rx="6" fill="${c.fg}"/>
+      <rect x="40" y="68" width="20" height="7" fill="${c.ac}"/><rect x="31" y="74" width="38" height="5" rx="2.5" fill="${c.fg}"/>
+      <path d="M50 58V36M40 45l10-10 10 10" stroke="${c.ink}" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` },
   // Archive Utility: a box with a zipper
   archive: { bg: ['#d9d9de', '#9b9ba3'], tone: '#8e8e93', c: { fg: '#fff', ac: '#c9a26b', ac2: '#8a6a3e', paper: '#f4ead9', ink: '#5c4528' },
     draw: (c) => `<path d="M20 38h60v34a7 7 0 0 1-7 7H27a7 7 0 0 1-7-7z" fill="${c.ac}"/>
@@ -239,6 +244,11 @@ const APP_ICONS = {
       <path d="M41 27.5V67" stroke="${c.fg}" stroke-width="5.5"/>
       <ellipse cx="33" cy="68" rx="9.5" ry="7.5" fill="${c.fg}" transform="rotate(-18 33 68)"/>
       <ellipse cx="61" cy="60.5" rx="9.5" ry="7.5" fill="${c.fg}" transform="rotate(-18 61 60.5)"/>` },
+  // Shortcuts: a chain of steps — three rounded tiles joined by a bolt
+  shortcuts: { bg: ['#ff6b8a', '#5b5bf0'], tone: '#7a5cff', c: { fg: '#fff', ac: '#ffd60a', paper: '#fff', ink: '#5b5bf0' },
+    draw: (c) => `<rect x="20" y="20" width="27" height="27" rx="8" fill="${c.fg}" opacity=".55"/><rect x="53" y="53" width="27" height="27" rx="8" fill="${c.fg}" opacity=".55"/>
+      <rect x="31" y="31" width="38" height="38" rx="11" fill="${c.paper}"/>
+      <path d="M53 37 41 52.5h8.5L46.5 63 59 47.5h-8.5z" fill="${c.ink}"/>` },
   // Clock: a clock face (the hands show the time it was drawn)
   clock: { bg: ['#3a3a40', '#111114'], tone: '#ff9f0a', c: { fg: '#fff', ac: '#ff9f0a', paper: '#fff', ink: '#1c1c1e' },
     draw: (c) => { const d = new Date(); const ha = ((d.getHours() % 12) + d.getMinutes() / 60) * 30, ma = d.getMinutes() * 6;

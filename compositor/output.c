@@ -15,6 +15,8 @@
 #include <wlr/backend/wayland.h>
 #include <wlr/backend/x11.h>
 #include <wlr/types/wlr_output_management_v1.h>
+#include <wlr/types/wlr_tearing_control_v1.h>
+#include <wlr/render/color.h>
 
 static void announce_outputs(struct server *s);
 static void update_manager(struct server *s);
@@ -26,12 +28,73 @@ static void write_raw(const char *path, const uint8_t *px, int w, int h, int str
 	fclose(f);
 }
 
+/* ------------------------------------------------------------------ Game Mode and Night Shift in a frame */
+// the game full screen on this monitor, if Game Mode has one
+static struct view *game_on(struct output *o) {
+	struct server *s = o->server;
+	struct view *v = s->game_view ? view_by_id(s, s->game_view) : NULL;
+	if (!v || !v->mapped || !v->surface) return NULL;
+	struct wlr_output *at = wlr_output_layout_output_at(s->layout, v->x + v->w / 2.0, v->y + v->h / 2.0);
+	return at == o->wlr ? v : NULL;
+}
+// a game that asked to show each frame at once (tearing) rather than wait for the screen's refresh
+static bool game_tears(struct output *o) {
+	struct server *s = o->server;
+	if (!s->game_tearing || !s->tearing) return false;
+	struct view *v = game_on(o);
+	return v && wlr_tearing_control_manager_v1_surface_hint_from_surface(s->tearing, v->surface) == WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC;
+}
+// a frame with what plain wlr_scene_output_commit can't do: a Night Shift gamma table, variable refresh, tearing.
+// Each is tried and dropped if the monitor refuses it, so the frame always goes out.
+static void commit_with_extras(struct output *o) {
+	struct wlr_scene_output *so = o->scene_output;
+	bool night = o->night_dirty, vrr = o->vrr_dirty, tear = game_tears(o);
+	if (!night && !vrr && !wlr_scene_output_needs_frame(so)) return;
+	struct wlr_output_state st;
+	wlr_output_state_init(&st);
+	if (!wlr_scene_output_build_state(so, &st, NULL)) { wlr_output_state_finish(&st); return; }
+	if (night) {
+		nightshift_apply(o, &st);
+		if ((st.committed & WLR_OUTPUT_STATE_COLOR_TRANSFORM) && !wlr_output_test_state(o->wlr, &st)) {
+			st.committed &= ~WLR_OUTPUT_STATE_COLOR_TRANSFORM;
+			wlr_color_transform_unref(st.color_transform); st.color_transform = NULL;
+			nightshift_failed(o);
+		}
+	}
+	if (vrr) {
+		o->vrr_dirty = false;
+		if (o->wlr->adaptive_sync_supported || o->vrr_on == false) {
+			wlr_output_state_set_adaptive_sync_enabled(&st, o->vrr_on);
+			if (!wlr_output_test_state(o->wlr, &st)) st.committed &= ~WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED;
+		}
+	}
+	if (tear) {
+		st.tearing_page_flip = true;
+		if (!wlr_output_test_state(o->wlr, &st)) st.tearing_page_flip = false;
+	}
+	if (!wlr_output_commit_state(o->wlr, &st) && st.tearing_page_flip) {
+		st.tearing_page_flip = false;
+		wlr_output_commit_state(o->wlr, &st);
+	}
+	wlr_output_state_finish(&st);
+}
+
+/** Game Mode (gamemode ID VRR TEARING; ID 0: none): the monitors under the game get variable refresh. */
+void output_game_mode(struct server *s) {
+	struct output *o;
+	wl_list_for_each(o, &s->outputs, link) {
+		bool want = s->game_vrr && game_on(o);
+		if (want != o->vrr_on) { o->vrr_on = want; o->vrr_dirty = true; wlr_output_schedule_frame(o->wlr); }
+	}
+}
+
 static void output_frame(struct wl_listener *l, void *data) {
 	struct output *o = wl_container_of(l, o, frame);
 	struct wlr_scene_output *so = o->scene_output;
 	if (!so) return;
 	if (!o->capture_path) {
-		wlr_scene_output_commit(so, NULL);
+		if (o->night_dirty || o->vrr_dirty || game_tears(o)) commit_with_extras(o);
+		else wlr_scene_output_commit(so, NULL);
 	} else {
 		// a screenshot was asked for: this frame is drawn in full and read back before it goes to the screen
 		struct wlr_output_state st;
@@ -83,6 +146,7 @@ static void output_destroy(struct wl_listener *l, void *data) {
 	wl_list_remove(&o->link);
 	bool was_primary = o->primary;
 	free(o->capture_path);
+	if (o->veil) wlr_scene_node_destroy(&o->veil->node);
 	free(o);
 	if (was_primary) { struct output *p = primary_output(s); if (p) p->primary = true; }
 	layer_arrange(s);
@@ -101,17 +165,17 @@ static int right_edge(struct server *s, struct output *except) {
 	return right;
 }
 
-static void new_output(struct wl_listener *l, void *data) {
-	struct server *s = wl_container_of(l, s, new_output);
-	struct wlr_output *wo = data;
-	wlr_output_init_render(wo, s->allocator, s->renderer);
+// a scale for very dense panels, until Settings › Displays says otherwise
+static bool dense(struct wlr_output *wo, struct wlr_output_mode *mode) { return wo->phys_width > 0 && mode && (double)mode->width / (wo->phys_width / 25.4) > 180; }
+
+/** Turn a monitor on at its preferred mode (or any it takes). */
+void output_turn_on(struct wlr_output *wo) {
 	struct wlr_output_state st;
 	wlr_output_state_init(&st);
 	wlr_output_state_set_enabled(&st, true);
 	struct wlr_output_mode *mode = wlr_output_preferred_mode(wo);
 	if (mode) wlr_output_state_set_mode(&st, mode);
-	// a scale for very dense panels, until Settings › Displays says otherwise
-	if (wo->phys_width > 0 && mode && (double)mode->width / (wo->phys_width / 25.4) > 180) wlr_output_state_set_scale(&st, 2);
+	if (dense(wo, mode)) wlr_output_state_set_scale(&st, 2);
 	if (!wlr_output_commit_state(wo, &st)) {
 		// the preferred mode didn't take (a driver refusing it): try the others, then give up on this monitor
 		struct wlr_output_mode *m;
@@ -120,8 +184,18 @@ static void new_output(struct wl_listener *l, void *data) {
 		if (!ok) wlr_log(WLR_ERROR, "output %s: no mode works", wo->name);
 	}
 	wlr_output_state_finish(&st);
+}
 
+static void new_output(struct wl_listener *l, void *data) {
+	struct server *s = wl_container_of(l, s, new_output);
+	struct wlr_output *wo = data;
+	wlr_output_init_render(wo, s->allocator, s->renderer);
 	struct output *o = calloc(1, sizeof *o);
+	// the login screen (greeter.c): left as the boot screen left it until there's a frame to show
+	if (s->greeter_waiting) {
+		o->greeter_off = true;
+		o->greeter_scale = dense(wo, wo->current_mode ? wo->current_mode : wlr_output_preferred_mode(wo)) ? 2 : 1;
+	} else output_turn_on(wo);
 	o->server = s; o->wlr = wo;
 	wo->data = o;
 	o->frame.notify = output_frame; wl_signal_add(&wo->events.frame, &o->frame);
@@ -133,6 +207,7 @@ static void new_output(struct wl_listener *l, void *data) {
 	struct wlr_output_layout_output *lo = wlr_output_layout_add(s->layout, wo, right_edge(s, o), 0);
 	o->scene_output = wlr_scene_output_create(s->scene, wo);
 	wlr_scene_output_layout_add_output(s->scene_layout, lo, o->scene_output);
+	o->night_dirty = s->night_k != 0;   // (Night Shift on already: this monitor too)
 	layer_arrange(s);
 	announce_outputs(s);
 }
@@ -140,6 +215,8 @@ static void new_output(struct wl_listener *l, void *data) {
 static void layout_change(struct wl_listener *l, void *data) {
 	struct server *s = wl_container_of(l, s, layout_change);
 	update_manager(s);
+	nightshift_layout(s);
+	view_set_locked(s, s->locked);   // (the lock's cover follows the monitors)
 }
 
 /* ------------------------------------------------------------------ describing them */
@@ -325,12 +402,17 @@ static void fake_monitors(struct server *s) {
 			wo = c.made;
 		}
 		if (!wo) continue;
-		struct wlr_output_state st;
-		wlr_output_state_init(&st);
-		wlr_output_state_set_enabled(&st, true);
-		wlr_output_state_set_custom_mode(&st, w, h, 0);
-		wlr_output_commit_state(wo, &st);
-		wlr_output_state_finish(&st);
+		struct output *fo = wo->data;
+		// (the login screen's compositor: it waits for the first frame like a real monitor, at this size)
+		if (fo && fo->greeter_off) { fo->greeter_w = w; fo->greeter_h = h; }
+		else {
+			struct wlr_output_state st;
+			wlr_output_state_init(&st);
+			wlr_output_state_set_enabled(&st, true);
+			wlr_output_state_set_custom_mode(&st, w, h, 0);
+			wlr_output_commit_state(wo, &st);
+			wlr_output_state_finish(&st);
+		}
 		wlr_output_layout_add(s->layout, wo, x, y);
 		struct output *o = wo->data;
 		if (o && prim) { struct output *q; wl_list_for_each(q, &s->outputs, link) q->primary = false; o->primary = true; }

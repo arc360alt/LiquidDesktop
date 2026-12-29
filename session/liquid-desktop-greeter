@@ -1,8 +1,11 @@
 #!/bin/sh
 # The LiquidDesktop login screen. greetd runs this (as the "greeter" user) — see /etc/greetd/config.toml as
 # installed by Settings › Lock Screen › Login Screen:
-#   liquid-desktop-greeter --cage   sets up the graphics, then starts cage (the small Wayland compositor the
-#                                   login screen runs in), which runs this again without --cage
+#   liquid-desktop-greeter --compositor   sets up the graphics, then starts LiquidDesktop's own compositor in its
+#                                   greeter mode (compositor/greeter.c), which runs this again without the option:
+#                                   the boot screen, the login screen and the desktop hand over without a flash,
+#                                   with one cursor theme. Without liquid-compositor it's the same as --cage.
+#   liquid-desktop-greeter --cage   the same with cage (a small Wayland compositor) instead
 #   liquid-desktop-greeter          the login screen itself (Electron)
 HERE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 export LIQUID_GREETER_DATA="${LIQUID_GREETER_DATA:-/var/cache/liquid-desktop-greeter}"
@@ -30,13 +33,34 @@ if [ -z "$XKB_DEFAULT_LAYOUT" ]; then
   fi
 fi
 
+if [ "$1" = "--compositor" ]; then
+  shift
+  for C in "$LIQUID_COMPOSITOR" "$HERE/compositor/build/liquid-compositor" /usr/local/lib/liquid-desktop/liquid-compositor \
+      /usr/lib/liquid-desktop/liquid-compositor "$(command -v liquid-compositor 2>/dev/null)"; do
+    if [ -n "$C" ] && [ -x "$C" ]; then
+      # the desktop's own cursors (session/liquid-desktop-session does the same)
+      export XCURSOR_PATH="$HERE/session/cursors:/usr/share/icons:/usr/share/pixmaps"
+      export XCURSOR_THEME="${XCURSOR_THEME:-macOS-Tahoe}" XCURSOR_SIZE="${XCURSOR_SIZE:-48}"
+      ARGS="--greeter --no-xwayland"
+      [ "$LIQUID_SOFTWARE_RENDERING" = 1 ] || [ -n "$LIQUID_GREETER_NVIDIA" ] && ARGS="$ARGS --no-blur"
+      # (it has no Xwayland: Electron must be told to use Wayland from the start)
+      export LIQUID_GREETER_WAYLAND=1
+      exec "$C" $ARGS -- "$0" "$@"
+    fi
+  done
+  set -- --cage "$@"   # (no liquid-compositor: cage, as before)
+fi
+
 if [ "$1" = "--cage" ]; then
   shift
   exec cage -s -d -- "$0" "$@"
 fi
 
 for E in "$LIQUID_ELECTRON" "$HERE/node_modules/electron/dist/electron" "$(command -v electron43)" "$(command -v electron)"; do
-  [ -n "$E" ] && [ -x "$E" ] && exec "$E" "$HERE" --greeter "$@"
+  if [ -n "$E" ] && [ -x "$E" ]; then
+    [ -n "$LIQUID_GREETER_WAYLAND" ] && exec "$E" --ozone-platform=wayland "$HERE" --greeter "$@"
+    exec "$E" "$HERE" --greeter "$@"
+  fi
 done
 echo "liquid-desktop-greeter: Electron not found" >&2
 exit 1

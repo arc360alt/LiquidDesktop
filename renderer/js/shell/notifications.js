@@ -8,6 +8,7 @@ import { showMenu } from './menus.js';
 import { customWidgets } from '../widgets/customwidget.js';
 import { catalog } from '../core/catalog.js';
 import { attachLens } from '../core/theme.js';
+import { allowsNotification } from '../data/focus.js';
 
 const history = [];
 
@@ -41,7 +42,8 @@ export function notify(n) {
   history.unshift(n);
   if (history.length > 50) history.pop();
   bus.emit('notifications');
-  if (store.get('dnd') && !n.urgent) return;   // alarms and timers still come through Focus, like a Mac's
+  // a Focus holds it back, unless it allows that app (alarms and timers always come through, like a Mac's)
+  if (!allowsNotification(n)) return;
   const host = $('#toasts');
   const t = card(n, 'toast', (how) => dismiss(how));
   const dismiss = (how) => {

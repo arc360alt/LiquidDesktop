@@ -4,4 +4,5 @@ contextBridge.exposeInMainWorld('greeter', {
   info: () => ipcRenderer.invoke('greeter:info'),
   login: (user, password, session) => ipcRenderer.invoke('greeter:login', user, password, session),
   power: (action) => ipcRenderer.invoke('greeter:power', action),
+  painted: () => ipcRenderer.send('greeter:painted'),
 });

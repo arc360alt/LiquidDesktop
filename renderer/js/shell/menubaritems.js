@@ -8,6 +8,7 @@ import { store } from '../core/store.js';
 import { status } from '../core/status.js';
 import { api } from '../core/sys.js';
 import { showMenu } from './menus.js';
+import { activeFocus, focusMenuItems, FOCUS_ICONS } from '../data/focus.js';
 import { wm } from '../wm/wm.js';
 import { HA_ITEMS } from '../widgets/hawidgets.js';
 import { POD_ICONS, mainPods, onPods, podIcon, podLevel, podSummary } from '../devices/airpods.js';
@@ -110,9 +111,14 @@ export const ITEMS = {
     }, 5000);
   } },
   focus: { name: 'Focus', icon: sym.moon, build: () => {
-    const el = item(sym.moon, 'Focus', () => store.set('dnd', !store.get('dnd')));
-    const draw = () => { const on = !!store.get('dnd'); el.innerHTML = on ? MOON_ON : sym.moon; el.classList.toggle('mb-on', on); el.title = on ? 'Do Not Disturb is on' : 'Focus: off'; };
-    store.on('change:dnd', draw);
+    // a menu of the Focus modes (data/focus.js); the icon is the one that's on
+    const el = item(sym.moon, 'Focus', (e, it) => { const r = it.getBoundingClientRect(); showMenu(focusMenuItems(() => import('./shell.js').then(({ shell }) => shell.openSettings('focus'))), r.left, r.bottom + 4); });
+    const draw = () => {
+      const f = activeFocus();
+      el.innerHTML = f ? (f.icon === 'moon' ? MOON_ON : FOCUS_ICONS[f.icon] || MOON_ON) : sym.moon;
+      el.classList.toggle('mb-on', !!f); el.title = f ? `${f.name} is on` : 'Focus: off';
+    };
+    store.on('change:dnd', draw); store.on('change:focusActive', draw);
     draw();
     return el;
   } },

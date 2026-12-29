@@ -31,6 +31,21 @@ export const defaults = {
     { id: 'w4', type: 'system', x: 216, y: 226 },
   ],
   nightShift: false,
+  // Night Shift's schedule (off | sunset | custom, from–to) and warmth (0–100): renderer/js/shell/nightshift.js
+  nightShiftSchedule: 'off', nightShiftFrom: '22:00', nightShiftTo: '07:00', nightShiftWarmth: 50,
+  // Focus modes (renderer/js/data/focus.js): the list (null: the ones it starts with), the one that's on, what turned it on, until when
+  focusModes: null, focusActive: null, focusBy: null, focusUntil: 0,
+  // trackpad gestures with three or four fingers (main/session/wm.js onGesture)
+  gestureSpaces: true, gestureMission: true, gestureLaunchpad: true, gestureDesktop: true, gestureFingers: 3,
+  // Game Mode (main/session/gamemode.js)
+  gameMode: true, gameModeVrr: true, gameModeTearing: false, gameModeFocus: true, gameModePerformance: true,
+  // Shortcuts (renderer/js/data/shortcuts.js): your shortcuts, and a run asked for by another window
+  shortcuts: [], shortcutRun: null,
+  lumenRecoveredBoot: null,   // the start-up whose Lumen recovery notice was shown (shell/lumenbanner.js)
+  // Spotlight's currency conversions: the day's exchange rates, kept for half a day
+  spotlightRates: null,
+  // live window previews over a running app's Dock icon (session)
+  dockPreviews: true,
   dnd: false,
   clock24: false,
   showSeconds: false,

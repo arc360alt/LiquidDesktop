@@ -126,7 +126,8 @@ package() {
   rm -rf "$dest/node_modules/.package-lock.json" "$dest/tools/shot.js"
   chmod 755 "$dest/session/liquid-desktop" "$dest/session/liquid-desktop-session" "$dest/session/liquid-desktop-update" \
             "$dest/session/liquid-desktop-session-inner" "$dest/tools/nested.sh" "$dest/tools/xephyr-test.sh" \
-            "$dest/session/liquid-desktop-open" "$dest/session/liquid-desktop-greeter" "$dest/session/liquid-desktop-keymap"
+            "$dest/session/liquid-desktop-open" "$dest/session/liquid-desktop-greeter" "$dest/session/liquid-desktop-keymap" \
+            "$dest/session/liquid-desktop-screen-picker"
 
   # commands
   install -dm755 "$pkgdir/usr/bin"

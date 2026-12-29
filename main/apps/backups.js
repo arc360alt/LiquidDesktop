@@ -78,7 +78,8 @@ async function mountDest() {
   const d = (await drives()).find((x) => x.uuid === c.dest.uuid);
   if (!d) return null;
   if (!d.mount) {
-    const r = await run('udisksctl', ['mount', '-b', d.device, '--no-user-interaction'], { timeout: 30000 });
+    // (udisksctl, or UDisks2 over D-Bus where only the service is installed: see main/hardware/drives.js)
+    const r = await require('../hardware/drives').udisks('mount', d.device, 30000).catch((e) => ({ ok: false, out: '', err: e.message }));
     const m = r.out.match(/ at (.+?)\.?\s*$/m);
     if (!r.ok || !m) return { ...d, error: 'The backup drive couldn’t be opened: ' + (r.err.trim() || 'mount failed') };
     d.mount = m[1];
@@ -251,6 +252,7 @@ async function systemDisk() {
 /** Turn local snapshots on: a snapper configuration for /home you can use without a password, taking one every hour. */
 async function localSetup(on) {
   if (on) {
+    // (no tpkg list: FreeTNU's universev2 — Alpine — has no Snapper, so it says to install it by hand)
     if (!which('snapper')) await installPackages({ pacman: ['snapper'], apt: ['snapper'], dnf: ['snapper'] }, 'Snapper');
     const { sudoScript } = require('./appstore');
     const q = (s) => `'${s.replace(/'/g, `'\\''`)}'`;

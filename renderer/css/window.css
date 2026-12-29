@@ -448,6 +448,8 @@ body.mission-open #spaces { z-index: 7550; }
 .as-src { font-size: 9.5px; font-weight: 700; letter-spacing: 0.03em; padding: 1px 6px; border-radius: 999px; align-self: flex-start; margin-top: 3px; }
 .as-src.fh { background: rgba(74, 144, 226, 0.16); color: #3b82d6; }
 .as-src.arch { background: rgba(23, 147, 209, 0.14); color: #1793d1; }
+.as-src.tnu { background: rgba(52, 199, 89, 0.15); color: #248a3d; }
+:root[data-theme='dark'] .as-src.tnu { background: rgba(48, 209, 88, 0.2); color: #4cd964; }
 .as-get { min-width: 64px; height: 28px; border-radius: 999px; border: 0; padding: 0 14px; background: rgba(120, 120, 128, 0.14); color: var(--accent); font-weight: 700; font-size: 13px;
   display: inline-flex; align-items: center; justify-content: center; flex: none; transition: transform 0.15s var(--spring), background 0.2s; }
 .as-get:hover { background: rgba(120, 120, 128, 0.22); }

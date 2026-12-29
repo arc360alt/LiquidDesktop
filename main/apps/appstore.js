@@ -1,4 +1,5 @@
-// App Store back end: Flathub (web API + flatpak) and Arch Linux packages (AppStream data + pacman).
+// App Store back end: Flathub (web API + flatpak), Arch Linux packages (AppStream data + pacman) and, on FreeTNU,
+// its universev2 repository (tpkg). Each source is offered only where its command exists.
 const { ipcMain, net } = require('electron');
 const { spawn, execFile } = require('child_process');
 const fs = require('fs');
@@ -83,8 +84,54 @@ async function pacmanInfo(pkg) {
   return info;
 }
 
+/* ------------------------------------------------------------------ FreeTNU (tpkg, universev2) */
+// tpkg colours its output: strip the escapes. Lines look like "NAME/REPO VERSION ARCH [KIND]" (KIND: legacy or app),
+// maybe followed by " [installed]" or " [upgradable]"; in a search the description follows, indented two spaces.
+const unansi = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
+const TPKG_LINE = /^(\S+?)\/(\S+) (\S+) (\S+) \[(\w+)\](.*)$/;
+const PKG_NAME = /^[A-Za-z0-9][\w.+-]*$/;
+async function tpkgList(flag) {
+  const r = await run('tpkg', ['list', flag], { timeout: 60000 });
+  return unansi(r.out).split('\n').map((l) => l.match(TPKG_LINE)).filter(Boolean)
+    .map((m) => ({ pkg: m[1], repo: m[2], version: m[3], arch: m[4], kind: m[5] }));
+}
+async function tpkgSearch(q) {
+  const term = String(q || '').trim().toLowerCase();
+  if (!has('tpkg') || !term) return [];   // (tpkg search without a term lists everything)
+  const r = await run('tpkg', ['search', term], { timeout: 30000 });
+  const lines = unansi(r.out).split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(TPKG_LINE);
+    if (!m) continue;
+    const next = lines[i + 1] || '';
+    out.push({ source: 'tpkg', id: m[1], pkg: m[1], repo: m[2], version: m[3], kind: m[5], installed: /\[installed\]/.test(m[6]), summary: next.startsWith('  ') ? next.trim() : '' });
+  }
+  return out.slice(0, 60);
+}
+async function tpkgInfo(pkg) {
+  if (!PKG_NAME.test(String(pkg || ''))) return {};
+  const r = await run('tpkg', ['show', pkg]);
+  const info = {};
+  let key = null;
+  for (const line of unansi(r.out).split('\n')) {
+    const m = line.match(/^([A-Za-z][A-Za-z ]*?):\s*(.*)$/);
+    if (m) { key = m[1]; info[key] = m[2]; } else if (key && /^\s/.test(line) && line.trim()) info[key] += ' ' + line.trim();
+  }
+  if (info.Installed === 'no') delete info.Installed;
+  return info;
+}
+// The package index is refreshed (as root) once per run of the desktop, the first time updates are checked
+let tpkgRefreshed = false;
+async function tpkgRefresh() {
+  if (tpkgRefreshed) return;
+  const r = (await run('sudo', ['-n', 'true'])).ok || (sudoPass && Date.now() < sudoUntil) ? await sudoScript('exec tpkg update') : { ok: false };
+  if (r.ok) tpkgRefreshed = true;   // (no password yet: the last index is used, and it's tried again next time)
+}
+
 async function installed() {
-  const out = { pacman: [], flatpak: [] };
+  const out = { pacman: [], flatpak: [], tpkg: [] };
+  if (has('tpkg')) out.tpkg = await tpkgList('--installed');   // [{ pkg, version, kind }]
   if (has('pacman')) out.pacman = (await run('pacman', ['-Qq'])).out.split('\n').filter(Boolean);
   if (has('flatpak')) {
     const r = await run('flatpak', ['list', '--app', '--columns=application,version,installation,name']);
@@ -94,7 +141,11 @@ async function installed() {
 }
 
 async function updates() {
-  const out = { pacman: [], flatpak: [], pacmanAvailable: has('checkupdates') };
+  const out = { pacman: [], flatpak: [], tpkg: [], pacmanAvailable: has('checkupdates'), tpkgAvailable: has('tpkg') };
+  if (has('tpkg')) {
+    await tpkgRefresh();
+    out.tpkg = (await tpkgList('--upgradable')).map((p) => ({ pkg: p.pkg, to: p.version, kind: p.kind }));
+  }
   if (has('checkupdates')) {
     // checkupdates uses a private copy of the sync database, so it never leaves the system half-updated
     const r = await run('checkupdates', [], { timeout: 90000 });
@@ -158,6 +209,14 @@ function startJob(sender, job) {
       // update everything: system-wide apps (as root) and this user's apps
       else { cmd = 'sh'; args = ['-c', `sudo -S -p '' flatpak update --system ${fp.join(' ')}; flatpak update --user ${fp.join(' ')} </dev/null`]; job.feedPassword = true; }
     }
+  } else if (job.source === 'tpkg') {
+    needsSudo = true;
+    if (job.id && !PKG_NAME.test(String(job.id))) throw new Error('Not a package name');
+    cmd = 'tpkg';
+    if (job.action === 'install' || (job.action === 'update' && job.id)) args = ['install', '-y', job.id];
+    else if (job.action === 'remove') args = ['remove', '-y', job.id];
+    else if (job.action === 'update') args = ['upgrade', '-y'];
+    else cmd = null;
   } else {
     needsSudo = true;
     if (job.action === 'install') { cmd = 'pacman'; args = ['-S', '--noconfirm', '--needed', job.id]; }
@@ -166,7 +225,7 @@ function startJob(sender, job) {
   }
   if (!cmd) throw new Error('Unknown job');
   const env = { ...process.env, LC_ALL: 'C' };
-  // flatpak and pacman only print progress (percentages) on a terminal, so run them in a pseudo-terminal
+  // flatpak and pacman (tpkg too, perhaps) only print progress (percentages) on a terminal, so run them in a pseudo-terminal
   // via script(1). Not for the "update everything" shell, whose inner sudo reads the password: a pty would echo it.
   if (has('script') && !job.feedPassword) {
     const q = (x) => `'${String(x).replace(/'/g, `'\\''`)}'`;
@@ -206,9 +265,11 @@ function register() {
   h('store:archApps', () => loadArchCatalog());
   h('store:pacmanSearch', pacmanSearch);
   h('store:pacmanInfo', pacmanInfo);
+  h('store:tpkgSearch', tpkgSearch);
+  h('store:tpkgInfo', tpkgInfo);
   h('store:installed', installed);
   h('store:updates', updates);
-  h('store:caps', () => ({ flatpak: has('flatpak'), pacman: has('pacman'), appstream: fs.existsSync('/usr/share/swcatalog/xml/extra.xml.gz') }));
+  h('store:caps', () => ({ flatpak: has('flatpak'), pacman: has('pacman'), tpkg: has('tpkg'), appstream: fs.existsSync('/usr/share/swcatalog/xml/extra.xml.gz') }));
   h('store:sudoStatus', sudoStatus);
   h('store:flatpakScope', flatpakScope);
   h('store:sudoCheck', checkSudo);

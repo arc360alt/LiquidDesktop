@@ -331,6 +331,26 @@ async function batteries() {
   const podNames = new Set(pods.length ? [...require('../connectivity/airpods').names()] : []);
   return [...list.filter((b) => !podNames.has(b.name)), ...pods, ...phones];
 }
+// UPower's device kinds (UpDeviceKind), by number, named as `upower -i` names them
+const UPOWER_KINDS = ['unknown', 'line-power', 'battery', 'ups', 'monitor', 'mouse', 'keyboard', 'pda', 'phone', 'media-player', 'tablet', 'computer',
+  'gaming-input', 'pen', 'touchpad', 'modem', 'network', 'headset', 'speakers', 'headphones', 'video', 'other-audio', 'remote-control', 'printer',
+  'scanner', 'camera', 'wearable', 'toy', 'bluetooth-generic'];
+async function upowerBatteries() {
+  const bus = require('./sysbus');
+  if (!bus.available()) return [];
+  const UP = 'org.freedesktop.UPower';
+  const [paths] = await bus.call(UP, '/org/freedesktop/UPower', UP, 'EnumerateDevices');
+  const out = [];
+  for (const p of paths || []) {
+    const d = await bus.props(UP, p, `${UP}.Device`).catch(() => null);
+    if (!d || d.Type === 1 || !d.IsPresent || !Number.isFinite(d.Percentage)) continue;
+    const kind = UPOWER_KINDS[d.Type] || 'device';
+    const computer = d.PowerSupply && kind === 'battery';
+    // State: 1 charging, 4 fully charged
+    out.push({ name: computer ? 'This Computer' : d.Model || kind, kind: computer ? 'computer' : kind, percent: Math.round(d.Percentage), charging: d.State === 1 || d.State === 4 });
+  }
+  return out;
+}
 async function localBatteries() {
   const out = [];
   if (which('upower')) {
@@ -345,6 +365,10 @@ async function localBatteries() {
       out.push({ name: computer ? 'This Computer' : get('model') || kind, kind: computer ? 'computer' : kind, percent: Math.round(pct), charging: /^(charging|fully-charged)$/.test(get('state') || '') });
     }
     if (out.length) return out.sort((a, b) => (b.kind === 'computer') - (a.kind === 'computer'));
+  } else {
+    // no upower command (FreeTNU has UPower only as a D-Bus service): ask the service itself, the same way
+    const viaBus = await upowerBatteries().catch(() => []);
+    if (viaBus.length) return viaBus.sort((a, b) => (b.kind === 'computer') - (a.kind === 'computer'));
   }
   const base = '/sys/class/power_supply';
   let list = [];
@@ -778,6 +802,64 @@ async function gpuName() {
 
 /* ------------------------------------------------------------------ registration */
 
+/* ------------------------------------------------------------------ the lock screen's password check */
+// Linux-PAM's unix_chkpwd checks the password of the user running it: it's setuid root so it can read /etc/shadow.
+// Looked for by hand, not only on PATH: it's in /usr/sbin or /sbin on most systems, and a session's PATH often has
+// neither (the check was then skipped, as if there were no password to check). A copy that isn't setuid root can't
+// read the passwords and answers "wrong password" to every one, so the setuid copy wins wherever it is.
+function chkpwdHelper() {
+  let plain = null;
+  for (const d of [...(process.env.PATH || '').split(':'), '/usr/sbin', '/sbin', '/usr/bin', '/bin', '/usr/libexec']) {
+    if (!d) continue;
+    const p = path.join(d, 'unix_chkpwd');
+    try {
+      const st = fs.statSync(p);
+      if (!st.isFile()) continue;
+      if (st.uid === 0 && (st.mode & 0o4000)) return { path: p, setuid: true };
+      plain ||= p;
+    } catch { /* not there */ }
+  }
+  return plain ? { path: plain, setuid: false } : null;
+}
+const PAM_AUTH_ERR = 7, PAM_AUTHINFO_UNAVAIL = 9;   // unix_chkpwd's answers: a wrong password, no access to the passwords
+/**
+ * { ok: true } for the right password; { ok: false } for a wrong one; { ok: false, error } when it couldn't be
+ * checked at all (the lock screen says why instead of "Incorrect password"). No helper on the system: no check
+ * ({ ok: true, unsupported: true }), as before.
+ */
+function checkPassword(password) {
+  const helper = chkpwdHelper();
+  if (!helper) return Promise.resolve({ ok: true, unsupported: true });
+  let user = '';
+  try { user = os.userInfo().username; } catch (err) {
+    console.error('[lock] os.userInfo() failed (getpwuid for uid', process.getuid(), '):', err.message);
+    user = process.env.USER || process.env.LOGNAME || '';
+  }
+  if (!user) return Promise.resolve({ ok: false, error: `can’t find the name of user ${process.getuid()} (getpwuid failed)` });
+  const fail = (error) => { console.error('[lock] password check:', error); return { ok: false, error }; };
+  return new Promise((resolve) => {
+    let c;
+    try {
+      // (directly, not through cleanspawn's bash: it exits at once, so there are no descriptors to tidy up, and its
+      // answer must not depend on a shell)
+      c = require('./cleanspawn').direct(() => spawn(helper.path, [user, 'nullok'], { stdio: ['pipe', 'ignore', 'ignore'] }));
+    } catch (err) { resolve(fail(`${helper.path} couldn’t be started: ${err.message}`)); return; }
+    c.on('error', (err) => resolve(err.code === 'ENOENT' ? { ok: true, unsupported: true } : fail(`${helper.path} couldn’t be started: ${err.message}`)));
+    c.on('exit', (code, signal) => {
+      if (code === 0) return resolve({ ok: true });
+      if (code === PAM_AUTH_ERR) {
+        if (!helper.setuid && process.getuid() !== 0) return resolve(fail(`${helper.path} isn’t setuid root, so it can’t read the password database`));
+        return resolve({ ok: false });
+      }
+      // 9 (PAM_AUTHINFO_UNAVAIL): it couldn't read the passwords — a copy that isn't setuid root does that
+      if (code === PAM_AUTHINFO_UNAVAIL) return resolve(fail(`${helper.path} can’t read the password database${helper.setuid ? '' : ' (it isn’t setuid root)'}`));
+      resolve(fail(signal ? `${helper.path} was stopped (${signal})` : `${helper.path} answered ${code}`));
+    });
+    c.stdin.on('error', () => { /* it ended before reading: its exit code says why */ });
+    c.stdin.end(Buffer.concat([Buffer.from(String(password)), Buffer.from([0])]));
+  });
+}
+
 function register({ getWindow, mode }) {
   const h = (name, fn) => ipcMain.handle(name, async (_e, ...args) => {
     try { return await fn(...args); } catch (err) { return { __error: String(err && err.message || err) }; }
@@ -821,13 +903,7 @@ function register({ getWindow, mode }) {
   h('sys:setAvatar', setAvatar);
   h('sys:changePassword', changePassword);
   h('sys:kill', (pid, force) => { process.kill(pid, force ? 'SIGKILL' : 'SIGTERM'); return true; });
-  h('sys:checkPassword', (password) => new Promise((resolve) => {
-    if (!which('unix_chkpwd')) return resolve({ ok: true, unsupported: true });
-    const c = spawn('unix_chkpwd', [os.userInfo().username, 'nullok'], { stdio: ['pipe', 'ignore', 'ignore'] });
-    c.on('exit', (code) => resolve({ ok: code === 0 }));
-    c.on('error', () => resolve({ ok: true, unsupported: true }));
-    c.stdin.end(Buffer.concat([Buffer.from(String(password)), Buffer.from([0])]));
-  }));
+  h('sys:checkPassword', (password) => checkPassword(password));
   h('sys:power', async (action) => {
     if (mode !== 'session') {
       // Windowed (testing) mode never touches the real machine's power state.
@@ -1150,7 +1226,15 @@ function register({ getWindow, mode }) {
     const appDir = path.join(__dirname, '..', '..');
     const REPO = 'arc360alt/LiquidDesktop';
     let current = null, how = 'unknown';
-    if (appDir.startsWith('/usr/lib/liquid-desktop')) {
+    // FreeTNU's package: "liquid-desktop/universev2 0.4.0+git20261228.539f799-r1 x86_64 [app] [installed]"
+    const tnu = which('tpkg') && !fs.existsSync(path.join(appDir, '.git'))
+      ? (await run('tpkg', ['list', '--installed'], { timeout: 30000 })).out.replace(/\x1b\[[0-9;]*m/g, '').split('\n').find((l) => l.startsWith('liquid-desktop/'))
+      : null;
+    if (tnu) {
+      how = 'package';
+      const m = tnu.match(/^\S+ \S*git\d*\.([0-9a-f]{7,40})-r\d+/);
+      current = m ? m[1] : null;
+    } else if (appDir.startsWith('/usr/lib/liquid-desktop')) {
       how = 'package';
       const m = (await run('pacman', ['-Q', 'liquid-desktop-git'])).out.match(/\.([0-9a-f]{7,40})-\d+\s*$/m);
       current = m ? m[1] : null;

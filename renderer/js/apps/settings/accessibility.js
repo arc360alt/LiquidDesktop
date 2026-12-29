@@ -38,7 +38,7 @@ export async function accessibilityPane({ row, toggle, hero, rerender, askSudo, 
 
   const keysNote = isSession ? null : 'Works in a LiquidDesktop session (not in a window).';
   // the pointer: the X cursor too (Settings › Mouse does the same), not only LiquidDesktop's own windows
-  const pointer = sliderRow('cursorSize', 24, 96, 8, 48, (v) => (v <= 32 ? 'Small' : v <= 48 ? 'Normal' : v <= 64 ? 'Large' : 'Largest'), (v) => api.sys.cursorApply?.(store.get('cursorTheme') || 'MacOS-Tahoe-Cursor', v).catch(() => {}));
+  const pointer = sliderRow('cursorSize', 24, 96, 8, 48, (v) => (v <= 32 ? 'Small' : v <= 48 ? 'Normal' : v <= 64 ? 'Large' : 'Largest'), (v) => api.sys.cursorApply?.(store.get('cursorTheme') || 'LiquidCursor', v).catch(() => {}));
 
   return [
     hero('accessibility', 'Accessibility', 'Make LiquidDesktop easier to see, hear about and use: a screen reader, a magnifier, more contrast, less motion, a bigger pointer, and keys that are easier to press.'),

@@ -49,7 +49,7 @@ function resolve(cfg = readCfg()) {
 /** Rewrites the xsettingsd config (cursor + GTK theme) and tells xsettingsd to reload it; the same in gsettings. */
 function writeXsettings() {
   if (mode !== 'session') return;
-  let cursor = process.env.XCURSOR_THEME || 'MacOS-Tahoe-Cursor', size = process.env.XCURSOR_SIZE || '48';
+  let cursor = process.env.XCURSOR_THEME || 'LiquidCursor', size = process.env.XCURSOR_SIZE || '48';
   try { [cursor, size] = fs.readFileSync(path.join(app.getPath('userData'), 'cursor-theme'), 'utf8').trim().split(/\s+/); } catch { /* defaults */ }
   const { gtk } = resolve();
   const lines = [`Gtk/CursorThemeName "${cursor}"`, `Gtk/CursorThemeSize ${Number(size) || 48}`];

@@ -160,9 +160,11 @@ app.whenReady().then(async () => {
   if (mode === 'session') {
     try {
       const { startSession } = require('./session/session');
+      // (before the session starts: its lock screen and menu bar call these at once; registered after, an early
+      // call — the password at the lock screen — failed with "no handler registered")
+      system.register({ getWindow: () => win, mode });
       const s = await startSession({ preload });
       win = s.shell;
-      system.register({ getWindow: () => s.shell, mode });
       require('./session/portal').register({ openApp: s.openApp });   // file dialogs + file manager for all apps
     } catch (err) {
       console.error('[LiquidDesktop] could not start the session:', err.message);

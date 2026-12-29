@@ -21,7 +21,7 @@ async function status() {
   return { tesseract: !!which('tesseract'), langs: l, ready: l.includes('eng') || (!!mine && l.includes(mine)), hasEnglish: l.includes('eng'), pm: pkgManager()?.name || null };
 }
 async function install() {
-  await installPackages({ pacman: ['tesseract', 'tesseract-data-eng'], apt: ['tesseract-ocr', 'tesseract-ocr-eng'], dnf: ['tesseract', 'tesseract-langpack-eng'] }, 'Live Text');
+  await installPackages({ pacman: ['tesseract', 'tesseract-data-eng'], apt: ['tesseract-ocr', 'tesseract-ocr-eng'], dnf: ['tesseract', 'tesseract-langpack-eng'], tpkg: ['tesseract-ocr', 'tesseract-ocr-data-eng'] }, 'Live Text');
   return status();
 }
 

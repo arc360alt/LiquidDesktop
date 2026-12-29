@@ -5,7 +5,7 @@
   "main": "main/main.js",
   "license": "MIT",
   "scripts": {
-    "start": "env -u ELECTRON_RUN_AS_NODE XCURSOR_THEME=MacOS-Tahoe-Cursor XCURSOR_PATH=\"$PWD/session/cursors:$HOME/.icons:/usr/share/icons\" electron . --windowed",
+    "start": "env -u ELECTRON_RUN_AS_NODE XCURSOR_THEME=LiquidCursor XCURSOR_PATH=\"$PWD/session/cursors:$HOME/.icons:/usr/share/icons\" electron . --windowed",
     "dev": "env -u ELECTRON_RUN_AS_NODE electron . --windowed --devtools",
     "session": "env -u ELECTRON_RUN_AS_NODE electron . --session",
     "shots": "env -u ELECTRON_RUN_AS_NODE electron tools/shot.js shots",
@@ -17,7 +17,8 @@
     "build:compositor": "tools/build-compositor.sh",
     "install-session": "session/install-session.sh",
     "local-install": "./local-install.sh",
-    "postinstall": "sh tools/fetch-cursors.sh",
+    "cursors": "node tools/gen-cursors.js",
+    "cursors:moyash": "sh tools/fetch-cursors.sh",
     "nested:soft": "tools/nested.sh --soft",
     "test:wayland": "tools/wl-test.sh"
   },

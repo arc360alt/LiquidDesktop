@@ -75,20 +75,18 @@ function readUserDefault() {
   } catch { return null; }
 }
 
-function pkgManager() {
-  if (has('pacman')) return { name: 'pacman', install: (p) => `pacman -S --needed --noconfirm ${p.join(' ')}` };
-  if (has('apt-get')) return { name: 'apt', install: (p) => `DEBIAN_FRONTEND=noninteractive apt-get install -y ${p.join(' ')}` };
-  if (has('dnf')) return { name: 'dnf', install: (p) => `dnf install -y ${p.join(' ')}` };
-  if (has('zypper')) return { name: 'zypper', install: (p) => `zypper --non-interactive install ${p.join(' ')}` };
-  return null;
-}
+// (the system's package manager, as everything else finds it: pacman, apt, dnf, zypper, FreeTNU's tpkg)
+const { pkgManager } = require('../core/common');
 
 /** Install CUPS (and mDNS discovery, so network printers show up), and start it. One password prompt. */
 async function install() {
   const pm = pkgManager();
   if (!pm) throw new Error('Install CUPS with your package manager, then come back here.');
+  // (FreeTNU: no ipp-usb, its tnu-printd already shows USB printers as IPP ones; its systemctl starts cupsd and avahi
+  // for cups.service and avahi-daemon.service, and cups.socket — not a service there — falls back to cups.service)
   const pkgs = pm.name === 'pacman' ? ['cups', 'cups-filters', 'ghostscript', 'avahi', 'ipp-usb']
-    : pm.name === 'apt' ? ['cups', 'cups-filters', 'avahi-daemon', 'ipp-usb'] : ['cups', 'cups-filters', 'avahi'];
+    : pm.name === 'apt' ? ['cups', 'cups-filters', 'avahi-daemon', 'ipp-usb']
+    : pm.name === 'tpkg' ? ['cups', 'cups-filters', 'avahi'] : ['cups', 'cups-filters', 'avahi'];
   const lines = ['set -e', pm.install(pkgs),
     'systemctl enable --now cups.socket cups.service || systemctl enable --now cups.service',
     'systemctl enable --now avahi-daemon.service || true',

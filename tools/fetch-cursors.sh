@@ -1,8 +1,10 @@
 #!/bin/sh
-# Downloads the "MacOS Tahoe Cursor" theme (by MOYASH, packaged at github.com/witt-bit/MacOS-Tahoe-Cursor)
-# into session/cursors/MacOS-Tahoe-Cursor — LiquidDesktop's default cursors.
-# The theme is CC BY-NC-ND: it is fetched from its official release and installed unmodified, never
-# committed to this repository. Runs from `npm install` (postinstall); never fails the install.
+# Optional: downloads the "MacOS Tahoe Cursor" theme (by MOYASH, packaged at github.com/witt-bit/MacOS-Tahoe-Cursor)
+# into session/cursors/MacOS-Tahoe-Cursor, for anyone who prefers it to LiquidDesktop's own cursors (LiquidCursor,
+# the default, which ships in this repository). Then pick it in Settings › Mouse.
+#   npm run cursors:moyash
+# The theme is CC BY-NC-ND: it is fetched from its official release and installed unmodified, never committed to
+# this repository or included in packages. Nothing runs this automatically any more; it never fails.
 VERSION=1.2
 URL="https://github.com/witt-bit/MacOS-Tahoe-Cursor/releases/download/$VERSION/MacOS-Tahoe-Cursor.zip"
 SHA256=684b80296a0419597f7efeb5c80d3d9527f8a6639d0d98a498e62ed8fa8d8e12

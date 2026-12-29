@@ -129,6 +129,8 @@ set -e
 echo "::step 0 Installing Waydroid…"
 # (no system update here: that's yours to run when you choose. But Arch only supports installing new packages
 # onto an up-to-date system, so if the new LXC can't start, that's the reason, and we say so.)
+# (only Arch's packages are installed automatically: elsewhere, e.g. FreeTNU, whose repository has no Waydroid, say so)
+command -v pacman >/dev/null 2>&1 || { echo "::error Android (Waydroid) can only be installed automatically on Arch Linux. Install waydroid, cage and android-tools with your package manager, then come back."; exit 3; }
 pacman -S --needed --noconfirm waydroid cage android-tools
 if ! lxc-info --version >/dev/null 2>&1; then
   echo "::error LXC (the container Android runs in) can't start: $(lxc-info --version 2>&1 | tail -1). Your system has updates it needs first: install them (sudo pacman -Syu) when it suits you, restart, then try again."

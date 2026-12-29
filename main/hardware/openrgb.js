@@ -252,6 +252,8 @@ async function status() {
 
 // installs OpenRGB, and what it needs for motherboard / RAM lighting (the i2c-dev module, loaded now and at boot)
 function install() {
+  // (only Arch's packages are installed automatically; FreeTNU's repository has no OpenRGB)
+  if (!which('pacman')) return Promise.reject(new Error('OpenRGB can only be installed automatically on Arch Linux. Install openrgb with your package manager, then come back.'));
   const { sudoScript } = require('../apps/appstore');
   return sudoScript(`set -e
 pacman -S --needed --noconfirm openrgb i2c-tools

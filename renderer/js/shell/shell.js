@@ -138,8 +138,15 @@ export const shell = {
     lockEl.addEventListener('mousedown', () => setTimeout(() => input.focus()));
     const submit = async (byFinger = false) => {
       if (needPw && !byFinger) {
-        const r = await api.sys.checkPassword(input.value).catch(() => ({ ok: false }));
-        if (!r.ok) { pw.classList.remove('shake'); void pw.offsetWidth; pw.classList.add('shake'); input.value = ''; hint.textContent = 'Incorrect password'; return; }
+        // (a check that couldn't run says why: "Incorrect password" for it left people locked out with no clue)
+        const r = await api.sys.checkPassword(input.value)
+          .catch((e) => ({ ok: false, error: String(e?.message || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '') }));
+        if (!r.ok) {
+          pw.classList.remove('shake'); void pw.offsetWidth; pw.classList.add('shake'); input.value = '';
+          if (r.error) console.error('[lock] the password couldn’t be checked:', r.error);
+          hint.textContent = r.error ? `The password couldn’t be checked: ${r.error}` : 'Incorrect password';
+          return;
+        }
       }
       if (!shell.locked) return;
       api.fp?.verifyStop?.().catch(() => {});

@@ -39,7 +39,7 @@ async function screenReader(on) {
   return status();
 }
 async function installOrca() {
-  await installPackages({ pacman: ['orca'], apt: ['orca'], dnf: ['orca'] }, 'The screen reader');
+  await installPackages({ pacman: ['orca'], apt: ['orca'], dnf: ['orca'], tpkg: ['orca'] }, 'The screen reader');
   return status();
 }
 /** Sticky / Slow / Bounce Keys: only in a LiquidDesktop session (its compositor does them). */

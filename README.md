@@ -43,6 +43,13 @@ curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/instal
 | Fedora | `dnf`, then `/opt/liquid-desktop` |
 | openSUSE | `zypper`, then `/opt/liquid-desktop` |
 
+**FreeTNU** ships LiquidDesktop as a package from its universev2 repository: install it with
+`sudo desktop-install install liquid` (not with the one-liner). Updates come through `tpkg`
+(`liquid-desktop-update` runs `tpkg update && tpkg install -y liquid-desktop electron43`), and the App Store,
+Settings and the “Install” buttons for optional features use `tpkg` too. Some optional features need packages
+universev2 doesn’t have (Snapper backups, Android, OpenRGB, phone mirroring, extra VPN types): those say so instead of
+installing.
+
 LiquidDesktop is a **Wayland session** with its own compositor ([compositor/](compositor/), wlroots + SceneFX). The Arch package builds it; on other distros the installer builds it into `/usr/local/lib/liquid-desktop/liquid-compositor`, installing what that build needs, and fetches and builds wlroots 0.20 and SceneFX 0.5 into it when the distro doesn't have them. Updates (`liquid-desktop-update`, or Settings) rebuild it only when its source changed.
 
 Run it as your normal user (it asks for sudo). Options go after `sh -s --`:
@@ -141,11 +148,11 @@ and the four macOS 26 icon styles (Default, Dark, Clear, Tinted).
 
 **Apps:**
 - **Browser:** tabs, favorites (add, edit, reorder), history, a password manager that saves and autofills logins (encrypted with your system keyring), downloads, find in page and settings (search engine, home page, zoom, clearing data). It also runs **Chrome extensions**: open one in the Chrome Web Store and press *Add to Browser*, or load an unpacked folder. Extension popups open from the toolbar. Extensions that need Chrome-only APIs may only partly work.
-- **App Store:** a macOS-style store for **Flathub** and **Arch Linux** apps. It has Discover (a featured carousel and shelves), Play, Create, Work, Develop, Categories, search across both sources, app pages with screenshots and release notes, one-click Get / Open / Uninstall with progress, and an Updates page (Flatpak updates, plus a full `pacman -Syu` for Arch). Flatpaks install per-user, so they don't need a password. Arch packages ask for your password once and keep it in memory for 10 minutes. It's never saved to disk.
+- **App Store:** a macOS-style store for **Flathub** and **Arch Linux** apps (and, on FreeTNU, its **universev2** repository through `tpkg`). It has Discover (a featured carousel and shelves), Play, Create, Work, Develop, Categories, search across both sources, app pages with screenshots and release notes, one-click Get / Open / Uninstall with progress, and an Updates page (Flatpak updates, plus a full `pacman -Syu` for Arch). Flatpaks install per-user, so they don't need a password. Arch packages ask for your password once and keep it in memory for 10 minutes. It's never saved to disk.
 - **Terminal:** a real PTY with xterm.js. Settings › Terminal sets the shell, login shell, font, size, cursor style and scrollback.
 - **Files, Notes, Text Editor, Calculator, Preview, Calendar, Weather (Open-Meteo), Activity Monitor (live graph, quit and force quit), System Settings, About.**
 - **Displays:** resolution, refresh rate, rotation, position and on/off for each monitor, with a 15-second "keep these settings?" safety revert. It uses xrandr in the session (remembered across logins) or hyprctl under Hyprland.
-- **Cursors:** the default is [MacOS Tahoe Cursor](https://github.com/witt-bit/MacOS-Tahoe-Cursor) by **MOYASH** (CC BY-NC-ND). It isn't stored in this repo: `tools/fetch-cursors.sh` downloads the official release at install time (`npm install` runs it; the Arch package uses it as a checksummed source) and installs it unmodified. If you like it, consider supporting the creator at ko-fi.com/moyash. The fallback is LiquidDesktop's own `LiquidCursor` set (regenerate with `node tools/gen-cursors.js`). Any installed cursor theme can be picked in Settings › Mouse & Trackpad.
+- **Cursors:** LiquidDesktop's own `LiquidCursor` set, drawn in the macOS Tahoe style (a black arrow with a bold white rim and soft shadow, a white glove hand, the animated rainbow wheel when busy), in 24–96 px. It ships in this repo (MIT), so nothing is downloaded; regenerate it with `npm run cursors` (`tools/gen-cursors.js`). If you prefer [MacOS Tahoe Cursor](https://github.com/witt-bit/MacOS-Tahoe-Cursor) by **MOYASH** (CC BY-NC-ND, so it can't be bundled), `npm run cursors:moyash` downloads its official release unmodified; consider supporting the creator at ko-fi.com/moyash. Any installed cursor theme can be picked in Settings › Mouse & Trackpad.
 Preview, Calendar, Weather (Open-Meteo), Activity Monitor (live graph, quit and force quit), System Settings, and About.
 
 ## Keyboard

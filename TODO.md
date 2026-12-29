@@ -1,7 +1,6 @@
 # ToDo
 
 - Maybe at some point decrease the ram/cpu usage but for right now it runs fine on any computer with above 8GB of ram (DO LATER)
-- **Remake the Desktop Enviroment for Wayland first instead of X11 to allow for modern stuff to be implemented**
 - Improve the widets and make them look better and function smoother, and also fix up the widget creator as it looks really broken if the window is too small
 
 # Fixed

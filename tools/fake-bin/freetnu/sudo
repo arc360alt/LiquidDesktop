@@ -1,0 +1,19 @@
+#!/bin/sh
+# A stand-in for sudo, for testing with the fake tpkg: it takes any password (read from stdin with -S, as
+# LiquidDesktop sends it) and runs the command as you, so the fake tpkg is found in PATH. Never put it on a real PATH.
+. "$(dirname "$0")/../_log"
+S=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -S) S=1; shift ;;
+    -p) shift 2 ;;
+    -n|-k) shift ;;
+    -v) [ -n "$S" ] && read -r _pw; exit 0 ;;
+    --) shift; break ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+[ $# -eq 0 ] && exit 0
+[ -n "$S" ] && read -r _pw
+exec "$@"

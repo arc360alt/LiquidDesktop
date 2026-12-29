@@ -2,6 +2,8 @@
 // the compositor's screencopy protocol, with the microphone or what the computer plays (PulseAudio / PipeWire),
 // and encodes it on the graphics card when it can (NVENC on NVIDIA, VA-API on AMD / Intel), on the processor
 // otherwise (it uses ffmpeg's encoders, so the same ones are tried in the same order).
+// Without wf-recorder (FreeTNU doesn't package it), main/helpers/screencopy-record.py reads the screen through the
+// same protocol and gives the frames to ffmpeg itself: the same encoders and sound, with only Python and ffmpeg.
 // Saved to ~/Videos/ScreenRecordings (Settings › General › Screen Recordings) when you stop it.
 const { ipcMain, webContents, app } = require('electron');
 const { spawn, execFile } = require('child_process');
@@ -18,12 +20,15 @@ const exists = (p) => { try { fs.accessSync(p); return true; } catch { return fa
 
 let mode = 'windowed';
 let rec = null;        // { proc, file, started, opts }
-let recorder = null;   // wf-recorder's path, once found
+let recorder = null;   // { kind: 'wf-recorder' | 'ffmpeg', bin }, once found ({} when neither works)
+const HELPER = path.join(__dirname, '..', 'helpers', 'screencopy-record.py');
 
+const onPath = (b) => { for (const d of (process.env.PATH || '/usr/bin').split(':')) if (exists(path.join(d, b))) return path.join(d, b); return ''; };
 const findRecorder = () => {
-  if (recorder !== null) return recorder;
-  for (const d of (process.env.PATH || '/usr/bin').split(':')) if (exists(path.join(d, 'wf-recorder'))) return (recorder = path.join(d, 'wf-recorder'));
-  return (recorder = '');
+  if (recorder) return recorder.kind ? recorder : null;
+  const wf = onPath('wf-recorder'), py = onPath('python3');
+  recorder = wf ? { kind: 'wf-recorder', bin: wf } : onPath('ffmpeg') && py ? { kind: 'ffmpeg', bin: py } : {};
+  return recorder.kind ? recorder : null;
 };
 const nvidia = () => exists('/proc/driver/nvidia/version') || exists('/sys/module/nvidia_drm');
 const renderNode = () => ['/dev/dri/renderD128', '/dev/dri/renderD129'].find(exists);
@@ -32,22 +37,26 @@ const renderNode = () => ['/dev/dri/renderD128', '/dev/dri/renderD129'].find(exi
 // (size: H.264 on NVIDIA stops at 4096 pixels wide/high; a recording of several monitors is often wider, so HEVC first)
 function encoders(format, size = { w: 0, h: 0 }) {
   const node = renderNode(), list = [];
-  // (wf-recorder's -p passes an option to the encoder)
-  const p = (o) => Object.entries(o).flatMap(([k, v]) => ['-p', `${k}=${v}`]);
-  const vaapi = (codec, extra = {}) => node && list.push({ name: codec, args: ['-c', codec, '-d', node, ...p(extra)] });
+  const enc = (name, opts, pix = 'yuv420p') => list.push({ name, opts, pix });
+  const vaapi = (name, opts = {}) => node && list.push({ name, opts, device: node });
   if (format === 'webm') {
-    if (nvidia()) list.push({ name: 'av1_nvenc', args: ['-c', 'av1_nvenc', '-x', 'yuv420p', ...p({ preset: 'p4', cq: 32 })] });
+    if (nvidia()) enc('av1_nvenc', { preset: 'p4', cq: 32 });
     vaapi('av1_vaapi', { qp: 120 });
     vaapi('vp9_vaapi', { global_quality: 60 });
-    list.push({ name: 'libvpx-vp9', args: ['-c', 'libvpx-vp9', '-x', 'yuv420p', ...p({ deadline: 'realtime', 'cpu-used': 8, 'row-mt': 1, crf: 34, b: 0 })] });
+    enc('libvpx-vp9', { deadline: 'realtime', 'cpu-used': 8, 'row-mt': 1, crf: 34, b: 0 });
     return list;
   }
-  if (nvidia() && Math.max(size.w, size.h) > 4096) list.push({ name: 'hevc_nvenc', args: ['-c', 'hevc_nvenc', '-x', 'yuv420p', ...p({ preset: 'p4', cq: 25 })] });
-  if (nvidia()) list.push({ name: 'h264_nvenc', args: ['-c', 'h264_nvenc', '-x', 'yuv420p', ...p({ preset: 'p4', cq: 23 })] });
+  if (nvidia() && Math.max(size.w, size.h) > 4096) enc('hevc_nvenc', { preset: 'p4', cq: 25 });
+  if (nvidia()) enc('h264_nvenc', { preset: 'p4', cq: 23 });
   vaapi('h264_vaapi', { qp: 23 });
-  list.push({ name: 'libx264', args: ['-c', 'libx264', '-x', 'yuv420p', ...p({ preset: 'veryfast', crf: 23 })] });
+  enc('libx264', { preset: 'veryfast', crf: 23 });
   return list;
 }
+// …as wf-recorder's options (-c codec, -d device, -x pixel format, -p option=value)…
+const wfArgs = (e) => ['-c', e.name, ...(e.device ? ['-d', e.device] : []), ...(e.pix ? ['-x', e.pix] : []), ...Object.entries(e.opts).flatMap(([k, v]) => ['-p', `${k}=${v}`])];
+// …and as ffmpeg's (VA-API encoders take frames uploaded to the graphics card)
+const ffArgs = (e) => [...(e.device ? ['-vaapi_device', e.device, '-vf', 'format=nv12,hwupload'] : ['-pix_fmt', e.pix]), '-c:v', e.name,
+  ...Object.entries(e.opts).flatMap(([k, v]) => [k === 'b' ? '-b:v' : `-${k}`, String(v)])];   // (-b alone would set the sound's too)
 
 // the folder recordings go in: the setting, else ~/Videos/ScreenRecordings (your own Videos folder if it's renamed)
 async function folder(dir) {
@@ -67,7 +76,7 @@ async function audioSources(opts) {
 /** Start one wf-recorder; resolves once it's recording, rejects with its error when it can't start. */
 function launch(args) {
   return new Promise((resolve, reject) => {
-    const proc = spawn(findRecorder(), args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(findRecorder().bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let err = '', done = false;
     const ok = () => { if (!done) { done = true; resolve(proc); } };
     const hear = (d) => {
@@ -77,16 +86,24 @@ function launch(args) {
     proc.stdout.on('data', hear);
     proc.stderr.on('data', hear);
     proc.on('error', (e) => { if (!done) { done = true; reject(e); } });
-    proc.on('exit', (code) => { if (!done) { done = true; reject(Object.assign(new Error(lastLine(err) || `wf-recorder stopped (${code})`), { fullLog: err })); } });
+    proc.on('exit', (code) => { if (!done) { done = true; reject(Object.assign(new Error(lastLine(err) || `${findRecorder().kind} stopped (${code})`), { fullLog: err })); } });
     setTimeout(ok, 2500);   // it hasn't said so, but it hasn't failed either
   });
 }
+// ffmpeg's video options, with the even-size crop joined to a VA-API upload (one -vf only)
+const ffVideo = (enc, even) => {
+  const a = ffArgs(enc), vf = a.indexOf('-vf');
+  if (vf < 0) return [...even, ...a];
+  a[vf + 1] = `${even[1]},${a[vf + 1]}`;
+  return a;
+};
 const lastLine = (s) => s.split('\n').map((l) => l.trim()).filter((l) => l && !/^\s*(frame|size)=/.test(l)).pop() || '';
 
 async function start(o = {}) {
   if (rec) throw new Error('Already recording');
   if (mode !== 'session' || !process.env.WAYLAND_DISPLAY) throw new Error('Screen recording works in the LiquidDesktop session');
-  if (!findRecorder()) throw new Error('Screen recording needs wf-recorder (install the wf-recorder package)');
+  const how = findRecorder();
+  if (!how) throw new Error('Screen recording needs wf-recorder, or ffmpeg and Python 3 (install the wf-recorder or ffmpeg package)');
   const format = FORMATS[o.format] ? o.format : 'mp4';
   const fps = [24, 30, 60].includes(+o.fps) ? +o.fps : 60;
   // most encoders want even sizes
@@ -108,11 +125,21 @@ async function start(o = {}) {
   // plays mixed in by PipeWire's monitor of the speakers when only that is)
   const sources = await audioSources(o);
   const audio = sources.length ? [`--audio=${sources[0]}`, '-C', FORMATS[format]] : [];
+  // the ffmpeg way reads one monitor: the one the area's middle is on, in that monitor's own coordinates
+  const mon = mons.find((m) => r.x + r.w / 2 >= m.x && r.x + r.w / 2 < m.x + m.w && r.y + r.h / 2 >= m.y && r.y + r.h / 2 < m.y + m.h) || mons[0];
+  const lx = Math.max(0, r.x - mon.x), ly = Math.max(0, r.y - mon.y);
+  const local = { x: lx, y: ly, w: even(Math.min(r.w, mon.w - lx)), h: even(Math.min(r.h, mon.h - ly)) };
+  const ffAudio = sources.length ? ['-f', 'pulse', '-thread_queue_size', '1024', '-i', sources[0], '-c:a', FORMATS[format]] : [];
+  // (an odd size from a scaled monitor: the encoders want even ones)
+  const ffEven = ['-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2'];
 
   let lastErr = null;
   for (const enc of encoders(format, r)) {
     try {
-      const proc = await launch(['-y', '-g', `${r.x},${r.y} ${r.w}x${r.h}`, '-r', String(fps), ...enc.args, ...audio, '-f', file]);
+      const args = how.kind === 'wf-recorder'
+        ? ['-y', '-g', `${r.x},${r.y} ${r.w}x${r.h}`, '-r', String(fps), ...wfArgs(enc), ...audio, '-f', file]
+        : [HELPER, mon.name || '', local.x, local.y, local.w, local.h, fps, '--', ...ffAudio, ...ffVideo(enc, ffEven), file].map(String);
+      const proc = await launch(args);
       rec = { proc, file, started: Date.now(), encoder: enc.name, stopping: null };
       proc.on('exit', () => {
         if (rec?.proc !== proc || rec.stopping) return;   // stopped on purpose: stop() reports it
@@ -143,15 +170,15 @@ function stop() {
       broadcast('rec:changed', { recording: false, file, seconds: Math.round((Date.now() - r.started) / 1000) });
       resolve({ file });
     });
-    // (SIGINT: wf-recorder finishes the file properly)
+    // (SIGINT: wf-recorder, or the helper's ffmpeg, finishes the file properly)
     r.proc.kill('SIGINT');
   });
   return r.stopping;
 }
 
 const status = () => ({
-  // Record is offered whenever the session can record; without wf-recorder, starting says what to install
-  supported: mode === 'session' && !!process.env.WAYLAND_DISPLAY, ffmpeg: !!findRecorder(),
+  // Record is offered whenever the session can record; without wf-recorder or ffmpeg, starting says what to install
+  supported: mode === 'session' && !!process.env.WAYLAND_DISPLAY, ffmpeg: !!findRecorder(), via: findRecorder()?.kind || null,
   recording: !!rec, started: rec?.started || 0, file: rec?.file || null, encoder: rec?.encoder || null,
 });
 

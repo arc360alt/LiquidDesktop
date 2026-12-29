@@ -1,8 +1,11 @@
 // External drives for Files (USB sticks, SD cards, external disks, and other disks' partitions mounted
 // under /run/media, /media or /mnt): listed with lsblk, mounted / ejected with udisksctl (no password
-// needed for removable drives in your own session).
+// needed for removable drives in your own session). Without udisksctl (FreeTNU has UDisks2 only as a D-Bus
+// service) the same requests go to UDisks2 over D-Bus.
 const { ipcMain } = require('electron');
 const { execFile } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 
 const run = (cmd, args, timeout = 20000) => new Promise((res, rej) => execFile(cmd, args, { timeout }, (err, out, errOut) => {
   // the program itself is missing: say what to install, not "spawn … ENOENT"
@@ -12,6 +15,38 @@ const run = (cmd, args, timeout = 20000) => new Promise((res, rej) => execFile(c
   res({ ok: !err, out: String(out || ''), err: String(errOut || err?.message || '') });
 }));
 const USER_MOUNT = /^\/(run\/media|media|mnt)\//;
+const onPath = (b) => (process.env.PATH || '/usr/bin:/bin').split(':').some((d) => { try { fs.accessSync(path.join(d, b), fs.constants.X_OK); return true; } catch { return false; } });
+
+// udisksctl mount|unmount|power-off -b DEVICE, through UDisks2's D-Bus interface: answers like udisksctl's
+// (out: "Mounted /dev/sdb1 at /run/media/…", err: the error's name and text), so callers treat both the same
+const UDISKS = 'org.freedesktop.UDisks2';
+async function udisksBus(action, device) {
+  const bus = require('../core/sysbus');
+  if (!bus.available() || !(await bus.has(UDISKS))) {
+    throw new Error('Opening drives needs udisks2. Install it with your package manager, or update LiquidDesktop, then try again.');
+  }
+  const block = `/org/freedesktop/UDisks2/block_devices/${path.basename(fs.realpathSync(device)).replace(/[^A-Za-z0-9_]/g, (c) => '_' + c.charCodeAt(0).toString(16).padStart(2, '0'))}`;
+  const opts = bus.options({ 'auth.no_user_interaction': true });
+  try {
+    if (action === 'mount') {
+      const [where] = await bus.call(UDISKS, block, `${UDISKS}.Filesystem`, 'Mount', 'a{sv}', [opts]);
+      return { ok: true, out: `Mounted ${device} at ${where}`, err: '' };
+    }
+    if (action === 'unmount') { await bus.call(UDISKS, block, `${UDISKS}.Filesystem`, 'Unmount', 'a{sv}', [opts]); return { ok: true, out: '', err: '' }; }
+    if (action === 'power-off') {
+      const drive = (await bus.props(UDISKS, block, `${UDISKS}.Block`)).Drive;
+      if (drive && drive !== '/') await bus.call(UDISKS, drive, `${UDISKS}.Drive`, 'PowerOff', 'a{sv}', [opts]);
+      return { ok: true, out: '', err: '' };
+    }
+  } catch (e) {
+    return { ok: false, out: '', err: `Error ${action}ing ${device}: GDBus.Error:${e.type || 'Error'}: ${e.text || e.message}` };   // (udisksctl's wording)
+  }
+  throw new Error('Unknown drive action');
+}
+/** `udisksctl ACTION -b DEVICE --no-user-interaction`, or the same through D-Bus when udisksctl isn't installed. */
+function udisks(action, device, timeout) {
+  return onPath('udisksctl') ? run('udisksctl', [action, '-b', device, '--no-user-interaction'], timeout) : udisksBus(action, device);
+}
 
 async function list() {
   const r = await run('lsblk', ['-J', '-b', '-o', 'NAME,PATH,LABEL,PARTLABEL,SIZE,FSTYPE,MOUNTPOINTS,RM,HOTPLUG,TYPE,TRAN,MODEL,VENDOR']);
@@ -41,7 +76,7 @@ async function list() {
 }
 
 async function mount(device) {
-  const r = await run('udisksctl', ['mount', '-b', device, '--no-user-interaction']);
+  const r = await udisks('mount', device);
   if (!r.ok && !/AlreadyMounted/.test(r.err)) throw new Error(clean(r.err) || 'The drive couldn’t be opened.');
   const m = r.out.match(/ at (.+?)\.?\s*$/m);
   if (m) return m[1];
@@ -53,10 +88,10 @@ async function eject(device) {
   const me = drives.find((d) => d.device === device);
   if (!me) throw new Error('That drive isn’t connected any more.');
   for (const d of drives.filter((x) => x.disk === me.disk && x.mounted)) {
-    const r = await run('udisksctl', ['unmount', '-b', d.device, '--no-user-interaction']);
+    const r = await udisks('unmount', d.device);
     if (!r.ok && !/NotMounted/.test(r.err)) throw new Error(/busy/i.test(r.err) ? `“${d.name}” is in use. Close the files and apps using it, then try again.` : clean(r.err) || 'The drive couldn’t be ejected.');
   }
-  if (me.removable) await run('udisksctl', ['power-off', '-b', me.disk, '--no-user-interaction']);   // fine if it can't (SD readers)
+  if (me.removable) await udisks('power-off', me.disk).catch(() => {});   // fine if it can't (SD readers)
   return true;
 }
 const clean = (s) => s.replace(/^Error [^:]*:\s*/m, '').replace(/GDBus\.Error:[\w.]+:\s*/g, '').trim().split('\n')[0];
@@ -68,4 +103,4 @@ function register() {
   h('drives:eject', (d) => eject(String(d)));
 }
 
-module.exports = { register, list };
+module.exports = { register, list, udisks };

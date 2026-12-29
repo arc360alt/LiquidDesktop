@@ -52,7 +52,7 @@ async function enrolled(dev) {
 
 /** What the pane needs: installed, a sensor, its name and kind, your fingers, and the login screen setting. */
 async function status() {
-  const out = { installed: false, device: null, fingers: [], login: loginState(), pm: has('pacman') ? 'pacman' : has('apt-get') ? 'apt' : has('dnf') ? 'dnf' : null };
+  const out = { installed: false, device: null, fingers: [], login: loginState(), pm: has('pacman') ? 'pacman' : has('apt-get') ? 'apt' : has('dnf') ? 'dnf' : has('tpkg') ? 'tpkg' : null };
   if (!(await installed())) return out;
   out.installed = true;
   const dev = await device();
@@ -63,7 +63,8 @@ async function status() {
 }
 
 async function install() {
-  const pm = has('pacman') ? 'pacman -S --needed --noconfirm fprintd' : has('apt-get') ? 'DEBIAN_FRONTEND=noninteractive apt-get install -y fprintd libpam-fprintd' : has('dnf') ? 'dnf install -y fprintd fprintd-pam' : null;
+  const pm = has('pacman') ? 'pacman -S --needed --noconfirm fprintd' : has('apt-get') ? 'DEBIAN_FRONTEND=noninteractive apt-get install -y fprintd libpam-fprintd' : has('dnf') ? 'dnf install -y fprintd fprintd-pam'
+    : has('tpkg') ? 'tpkg install -y fprintd' : null;   // (FreeTNU: Alpine's fprintd)
   if (!pm) throw new Error('Install fprintd with your package manager.');
   const { sudoScript } = require('../apps/appstore');
   const r = await sudoScript(`set -e\n${pm}`);

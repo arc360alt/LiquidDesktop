@@ -1,4 +1,5 @@
-// App Store — browse, install, update and remove apps from Flathub (flatpak) and Arch Linux (pacman).
+// App Store — browse, install, update and remove apps from Flathub (flatpak), Arch Linux (pacman) and, on FreeTNU,
+// its universev2 repository (tpkg).
 // Back end: main/apps/appstore.js.
 import { h, $, $$, debounce, clamp, esc } from '../core/util.js';
 import { registerApp, wm } from '../wm/wm.js';
@@ -25,6 +26,10 @@ const NAV = [
 const NAV_CAT = { play: 'game', create: 'graphics', work: 'office', develop: 'development' };
 const FEATURED_ARCH = ['firefox', 'gimp', 'inkscape', 'krita', 'blender', 'vlc', 'obs-studio', 'libreoffice-fresh', 'thunderbird', 'audacity', 'kdenlive', 'steam', 'telegram-desktop', 'code', 'chromium', 'shotcut', 'handbrake', 'qbittorrent'];
 
+const TNU = 'FreeTNU (universev2)';
+const sourceName = (src) => (src === 'flatpak' ? 'Flathub' : src === 'tpkg' ? TNU : 'Arch Linux');
+const countUpdates = (u) => (u.pacman?.length || 0) + (u.flatpak?.length || 0) + (u.tpkg?.length || 0);
+
 /* ------------------------------------------------------------------ app model */
 const fromFlathub = (x) => ({ source: 'flatpak', id: x.app_id || x.id, name: x.name, summary: x.summary || '', icon: x.icon || `https://dl.flathub.org/media/icons/128x128/${x.app_id || x.id}.png`,
   developer: x.developer_name || '', verified: x.verification_verified === true || x.verification_verified === 'True', installs: x.installs_last_month, category: x.main_categories });
@@ -36,8 +41,8 @@ if (isNative && S) S.onProgress((m) => jobs.get(m.job)?.(m));
 
 registerApp({
   id: 'appstore', settings: 'appstore', name: 'App Store', size: [1140, 760], minSize: [760, 480], overlayContent: true, hideTitle: true,
-  keywords: ['software', 'install', 'flathub', 'flatpak', 'pacman', 'packages', 'store', 'apps'],
-  about: 'Apps from Flathub and Arch Linux.',
+  keywords: ['software', 'install', 'flathub', 'flatpak', 'pacman', 'tpkg', 'packages', 'store', 'apps'],
+  about: 'Apps from Flathub, Arch Linux and FreeTNU.',
   menus: (win) => [{ title: 'Store', items: [
     { label: 'Search', shortcut: '⌃F', action: () => win?.state?.search.focus() }, '-',
     { label: 'Check for Updates', action: () => win?.state?.go('updates') }, { label: 'Installed Apps', action: () => win?.state?.go('installed') }] }],
@@ -48,7 +53,7 @@ class Store {
   constructor(win, args) {
     this.win = win; win.state = this;
     this.history = [];
-    this.installed = { pacman: new Set(), flatpak: new Map() };
+    this.installed = { pacman: new Set(), flatpak: new Map(), tpkg: new Map() };
     this.build();
     this.boot().then(() => this.go(args.page || 'discover', args));
     win.on('reopen', (a) => a?.page && this.go(a.page, a));
@@ -86,19 +91,19 @@ class Store {
     if (!isNative) { this.caps = { flatpak: false, pacman: false, appstream: false }; return; }
     this.caps = await S.invoke('store:caps').catch(() => ({}));
     const src = this.side.querySelector('.as-sources');
-    src.textContent = [this.caps.flatpak ? 'Flathub' : null, this.caps.pacman ? 'Arch Linux' : null].filter(Boolean).join(' · ') || 'No package sources found';
+    src.textContent = [this.caps.flatpak ? 'Flathub' : null, this.caps.pacman ? 'Arch Linux' : null, this.caps.tpkg ? TNU : null].filter(Boolean).join(' · ') || 'No package sources found';
     await this.refreshInstalled();
     this.loadArch();
-    S.invoke('store:updates').then((u) => { this.updateCount = u.pacman.length + u.flatpak.length; this.updatesCache = u; this.drawNav(); }).catch(() => {});
+    S.invoke('store:updates').then((u) => { this.updateCount = countUpdates(u); this.updatesCache = u; this.drawNav(); }).catch(() => {});
   }
   async refreshInstalled() {
     try {
       const i = await S.invoke('store:installed');
-      this.installed = { pacman: new Set(i.pacman), flatpak: new Map(i.flatpak.map((f) => [f.id, f])) };
+      this.installed = { pacman: new Set(i.pacman), flatpak: new Map(i.flatpak.map((f) => [f.id, f])), tpkg: new Map((i.tpkg || []).map((p) => [p.pkg, p])) };
     } catch { /* keep the old state */ }
   }
   loadArch() { if (store.get('storeShowArch') === false) return Promise.resolve([]); if (!this.archP) this.archP = this.caps?.appstream ? S.invoke('store:archApps').then((l) => l.map(fromArch)).catch(() => []) : Promise.resolve([]); return this.archP; }
-  isInstalled(a) { return a.source === 'flatpak' ? this.installed.flatpak.has(a.id) : this.installed.pacman.has(a.pkg || a.id); }
+  isInstalled(a) { return a.source === 'flatpak' ? this.installed.flatpak.has(a.id) : a.source === 'tpkg' ? this.installed.tpkg.has(a.pkg || a.id) : this.installed.pacman.has(a.pkg || a.id); }
   key(a) { return `${a.source}:${a.id}`; }
 
   /* ---------------------------------------------- navigation */
@@ -139,7 +144,7 @@ class Store {
     else { box.classList.add('none'); box.textContent = (a.name || '?')[0].toUpperCase(); }
     return box;
   }
-  sourceBadge(a) { return h('span.as-src' + (a.source === 'flatpak' ? '.fh' : '.arch'), a.source === 'flatpak' ? 'Flathub' : 'Arch Linux'); }
+  sourceBadge(a) { return h('span.as-src' + ({ flatpak: '.fh', tpkg: '.tnu' }[a.source] || '.arch'), sourceName(a.source)); }
 
   getButton(a, big) {
     const b = h('button.as-get' + (big ? '.big' : ''));
@@ -241,32 +246,42 @@ class Store {
       this.loadArch().then((l) => l.filter((a) => a.name.toLowerCase().includes(ql) || a.pkg.includes(ql) || a.keywords.some((k) => k.includes(ql)) || a.summary.toLowerCase().includes(ql))
         .sort((x, y) => (y.name.toLowerCase().startsWith(ql) - x.name.toLowerCase().startsWith(ql)) || x.name.localeCompare(y.name)).slice(0, 24)),
       this.caps?.pacman && store.get('storeShowArch') !== false ? S.invoke('store:pacmanSearch', q).catch(() => []) : []]);
+    const tnu = this.caps?.tpkg ? await S.invoke('store:tpkgSearch', q).catch(() => []) : [];
     const appPkgs = new Set(arch.map((a) => a.pkg));
     const others = pkgs.filter((p) => !appPkgs.has(p.pkg)).slice(0, 30);
-    if (!fh.length && !arch.length && !others.length) return [this.header(`“${q}”`, 'SEARCH'), h('div.as-empty', h('h2', 'No Results'), h('p', 'Try a different name or keyword.'))];
+    // FreeTNU's own apps ("app" packages) first, then the Alpine packages ("legacy")
+    const tnuApps = tnu.filter((p) => p.kind === 'app'), tnuPkgs = tnu.filter((p) => p.kind !== 'app').slice(0, 30);
+    const pkgRows = (list) => h('div.group.as-pkgs', ...list.map((p) => {
+      const a = { source: p.source || 'pacman', id: p.pkg, pkg: p.pkg, name: p.pkg, summary: p.summary, version: p.version, repo: p.repo, kind: p.kind, icon: null };
+      const row = h('div.row.link', h('div.label', h('b', p.pkg), ' ', h('span.muted', `${p.version} · ${p.repo}`), h('small', p.summary)), this.getButton(a));
+      row.addEventListener('click', () => this.go('app', { app: a }));
+      return row;
+    }));
+    if (!fh.length && !arch.length && !others.length && !tnu.length) return [this.header(`“${q}”`, 'SEARCH'), h('div.as-empty', h('h2', 'No Results'), h('p', 'Try a different name or keyword.'))];
     return [this.header(`“${q}”`, 'SEARCH RESULTS'),
       fh.length ? h('h3.as-sub', 'Flathub') : null, fh.length ? this.grid(fh.slice(0, 24)) : null,
       arch.length ? h('h3.as-sub', 'Arch Linux Apps') : null, arch.length ? this.grid(arch) : null,
       others.length ? h('h3.as-sub', 'Arch Linux Packages') : null,
-      others.length ? h('div.group.as-pkgs', ...others.map((p) => {
-        const a = { source: 'pacman', id: p.pkg, pkg: p.pkg, name: p.pkg, summary: p.summary, version: p.version, repo: p.repo, icon: null };
-        const row = h('div.row.link', h('div.label', h('b', p.pkg), ' ', h('span.muted', `${p.version} · ${p.repo}`), h('small', p.summary)), this.getButton(a));
-        row.addEventListener('click', () => this.go('app', { app: a }));
-        return row;
-      })) : null];
+      others.length ? pkgRows(others) : null,
+      tnuApps.length ? h('h3.as-sub', `${TNU} Apps`) : null, tnuApps.length ? pkgRows(tnuApps) : null,
+      tnuPkgs.length ? h('h3.as-sub', `${TNU} Packages`) : null, tnuPkgs.length ? pkgRows(tnuPkgs) : null];
   }
 
   async pageUpdates() {
     const u = await S.invoke('store:updates');
-    this.updatesCache = u; this.updateCount = u.pacman.length + u.flatpak.length; this.drawNav();
-    const out = [this.header('Updates', u.pacman.length + u.flatpak.length ? `${u.pacman.length + u.flatpak.length} AVAILABLE` : 'UP TO DATE')];
+    this.updatesCache = u; this.updateCount = countUpdates(u); this.drawNav();
+    const out = [this.header('Updates', countUpdates(u) ? `${countUpdates(u)} AVAILABLE` : 'UP TO DATE')];
     const updateAll = (source) => this.runJob({ source, action: 'update', name: source === 'flatpak' ? 'Flatpak apps' : 'System' }, () => this.render());
+    const tnu = u.tpkg || [];
     if (u.flatpak.length) out.push(h('div.as-upd-head', h('h3.as-sub', 'Flathub'), h('button.btn.primary', { onclick: () => updateAll('flatpak') }, 'Update All')),
       h('div.group', ...u.flatpak.map((x) => h('div.row', this.icon({ name: x.name || x.id, icon: `https://dl.flathub.org/media/icons/128x128/${x.id}.png` }, 40), h('div.label', h('b', x.name || x.id), h('small', x.version ? `Version ${x.version}` : x.id)),
         h('button.as-get', { onclick: () => this.runJob({ source: 'flatpak', action: 'update', id: x.id, name: x.name }, () => this.render()) }, 'Update')))));
     if (u.pacman.length) out.push(h('div.as-upd-head', h('h3.as-sub', 'Arch Linux'), h('button.btn.primary', { onclick: () => updateAll('pacman') }, 'Update System')),
       h('p.muted', { style: { margin: '0 4px 8px', fontSize: '12px' } }, 'Arch packages update together (pacman -Syu), so the system never ends up half-updated.'),
       h('div.group', ...u.pacman.slice(0, 200).map((x) => h('div.row', h('div.label', h('b', x.pkg), h('small', `${x.from} → ${x.to}`))))));
+    if (tnu.length) out.push(h('div.as-upd-head', h('h3.as-sub', TNU), h('button.btn.primary', { onclick: () => updateAll('tpkg') }, 'Update All')),
+      h('div.group', ...tnu.slice(0, 200).map((x) => h('div.row', h('div.label', h('b', x.pkg), h('small', `${this.installed.tpkg.get(x.pkg)?.version || '—'} → ${x.to}`)),
+        h('button.as-get', { onclick: () => this.runJob({ source: 'tpkg', action: 'update', id: x.pkg, name: x.pkg }, () => this.render()) }, 'Update')))));
     if (!u.pacmanAvailable && this.caps?.pacman) out.push(h('p.muted', 'Install pacman-contrib to check for Arch Linux updates.'));
     if (out.length === 1) out.push(h('div.as-empty', h('div', { html: sym.check, style: { width: '48px', height: '48px', color: '#34c759' } }), h('h2', 'Everything is up to date')));
     return out;
@@ -277,14 +292,19 @@ class Store {
     const arch = await this.loadArch();
     const fh = [...this.installed.flatpak.values()].map((f) => ({ source: 'flatpak', id: f.id, name: f.name || f.id, summary: f.version ? `Version ${f.version}` : '', icon: `https://dl.flathub.org/media/icons/128x128/${f.id}.png`, installation: f.installation }));
     const ar = arch.filter((a) => this.installed.pacman.has(a.pkg)).sort((x, y) => x.name.localeCompare(y.name));
+    // FreeTNU: its apps ("app" packages), not every library the system is made of
+    const tn = [...this.installed.tpkg.values()].filter((p) => p.kind === 'app').sort((x, y) => x.pkg.localeCompare(y.pkg))
+      .map((p) => ({ source: 'tpkg', id: p.pkg, pkg: p.pkg, name: p.pkg, summary: `Version ${p.version}`, version: p.version, repo: p.repo, kind: p.kind, icon: null }));
     return [this.header('Installed'), fh.length ? h('h3.as-sub', `Flathub (${fh.length})`) : null, fh.length ? this.grid(fh) : null,
       ar.length ? h('h3.as-sub', `Arch Linux (${ar.length})`) : null, ar.length ? this.grid(ar) : null,
-      !fh.length && !ar.length ? h('div.as-empty', h('h2', 'No apps found')) : null];
+      tn.length ? h('h3.as-sub', `${TNU} (${tn.length})`) : null, tn.length ? this.grid(tn) : null,
+      !fh.length && !ar.length && !tn.length ? h('div.as-empty', h('h2', 'No apps found')) : null];
   }
 
   async pageApp(a) {
     let d = {}, info = {};
     if (a.source === 'flatpak') d = await S.invoke('store:flathub', `appstream/${a.id}`).catch(() => ({}));
+    else if (a.source === 'tpkg') info = await S.invoke('store:tpkgInfo', a.pkg || a.id).catch(() => ({}));
     else info = await S.invoke('store:pacmanInfo', a.pkg || a.id).catch(() => ({}));
     if (a.source === 'pacman' && !a.description) { const arch = await this.loadArch(); const full = arch.find((x) => x.pkg === (a.pkg || a.id)); if (full) a = { ...full, ...a, icon: a.icon || full.icon, description: full.description, screenshots: full.screenshots }; }
     const shots = a.source === 'flatpak'
@@ -296,6 +316,8 @@ class Store {
     const facts = a.source === 'flatpak'
       ? [['Installs', a.installs ? Intl.NumberFormat('en', { notation: 'compact' }).format(a.installs) + '/mo' : '—'], ['Version', release?.version || '—'], ['License', d.is_free_license ? 'Free' : (d.project_license || '—').split(/[ =]/)[0].slice(0, 16)],
         ['Developer', (d.developer_name || a.developer || '—').slice(0, 18)], ['Category', (d.categories || [])[0] || '—']]
+      : a.source === 'tpkg'
+      ? [['Repository', info.Repository || a.repo || '—'], ['Version', info.Version || a.version || '—'], ['Type', info.Type || a.kind || '—'], ['Size', info.Size || '—'], ['Architecture', info.Architecture || '—']]
       : [['Repository', a.repo || info.Repository || '—'], ['Version', info.Version || a.version || '—'], ['Download', info['Download Size'] || '—'], ['Installed Size', info['Installed Size'] || '—'], ['License', (info.Licenses || '—').slice(0, 16)]];
     const descEl = h('div.as-desc');
     if (a.source === 'flatpak') descEl.innerHTML = sanitize(desc); else descEl.textContent = desc;
@@ -310,6 +332,7 @@ class Store {
       shots.length ? h('div.as-shots', ...shots.map((src) => h('img', { src, loading: 'lazy', onclick: () => this.viewShot(src) }))) : null,
       desc ? h('section.as-section', h('h2', 'About'), descEl) : null,
       release?.description ? h('section.as-section', h('h2', 'What’s New'), h('small.muted', `Version ${release.version}${release.timestamp ? ' · ' + new Date(+release.timestamp * 1000).toLocaleDateString() : ''}`), (() => { const x = h('div.as-desc'); x.innerHTML = sanitize(release.description); return x; })()) : null,
+      a.source === 'tpkg' && info.Depends ? h('section.as-section', h('h2', 'Information'), h('dl.kv.as-kv', ...['Installed', 'Depends'].flatMap((k) => (info[k] ? [h('dt', k), h('dd', info[k])] : [])))) : null,
       a.source === 'pacman' && info['Depends On'] ? h('section.as-section', h('h2', 'Information'), h('dl.kv.as-kv', ...['Packager', 'Build Date', 'Depends On', 'URL'].flatMap((k) => (info[k] ? [h('dt', k), h('dd', info[k])] : [])))) : null,
     ];
   }
@@ -337,7 +360,7 @@ class Store {
       if (job.source === 'flatpak' && (job.action === 'install' || job.action === 'update') && !job.installation) {
         job.installation = await S.invoke('store:flatpakScope', store.get('storeFlatpakScope') || 'auto').catch(() => 'user');
       }
-      const needsPw = job.source === 'pacman' || job.installation === 'system' || (job.source === 'flatpak' && job.action === 'update' && !job.id);
+      const needsPw = job.source === 'pacman' || job.source === 'tpkg' || job.installation === 'system' || (job.source === 'flatpak' && job.action === 'update' && !job.id);
       if (needsPw && !(await this.ensureSudo())) return resolve(false);
       const k = job.id ? `${job.source}:${job.id}` : `${job.source}:*`;
       busy.set(k, { percent: 0 });
@@ -351,9 +374,9 @@ class Store {
         this.redrawButtons(k);
         catalog.load(true);   // new apps show up in Apps, Spotlight and the Dock right away
         const verb = { install: 'installed', remove: 'removed', update: 'updated' }[job.action];
-        if (m.ok) shell.notify({ app: 'appstore', title: `${job.name || job.id} ${verb}`, body: job.source === 'flatpak' ? 'From Flathub' : 'From Arch Linux' });
+        if (m.ok) shell.notify({ app: 'appstore', title: `${job.name || job.id} ${verb}`, body: `From ${sourceName(job.source)}` });
         else alertDialog({ title: `Couldn’t ${job.action} ${job.name || job.id}`, message: (m.error || 'Unknown error').slice(-500) }, this.win.el);
-        if (job.action === 'update') S.invoke('store:updates').then((u) => { this.updateCount = u.pacman.length + u.flatpak.length; this.drawNav(); }).catch(() => {});
+        if (job.action === 'update') S.invoke('store:updates').then((u) => { this.updateCount = countUpdates(u); this.drawNav(); }).catch(() => {});
         after?.(m.ok);
         resolve(m.ok);
       });
@@ -361,7 +384,7 @@ class Store {
   }
   install(a) { return this.runJob({ source: a.source, action: 'install', id: a.pkg || a.id, name: a.name }, () => this.page.name === 'app' && this.render()); }
   async remove(a) {
-    if (!(await confirmDialog(`Uninstall ${a.name}?`, a.source === 'flatpak' ? 'Its data in ~/.var/app stays unless you delete it.' : 'Removes the package and dependencies nothing else needs (pacman -Rns).', 'Uninstall', { danger: true }, this.win.el))) return;
+    if (!(await confirmDialog(`Uninstall ${a.name}?`, a.source === 'flatpak' ? 'Its data in ~/.var/app stays unless you delete it.' : a.source === 'tpkg' ? 'Removes the package (tpkg remove).' : 'Removes the package and dependencies nothing else needs (pacman -Rns).', 'Uninstall', { danger: true }, this.win.el))) return;
     const inst = a.source === 'flatpak' ? this.installed.flatpak.get(a.id)?.installation : null;
     this.runJob({ source: a.source, action: 'remove', id: a.pkg || a.id, name: a.name, installation: inst }, () => this.render());
   }

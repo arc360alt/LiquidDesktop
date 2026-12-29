@@ -15,7 +15,7 @@ repo. The one compiled part is the compositor (`compositor/`, meson; `tools/buil
 ## Running and testing
 
 ```sh
-npm install            # also fetches the cursor theme (tools/fetch-cursors.sh)
+npm install
 npm start              # the whole desktop in one window (layer "full")
 npm run dev            # same, with DevTools
 npm run nested         # a real session in a window (on Wayland or X11): the compositor, window manager and layers

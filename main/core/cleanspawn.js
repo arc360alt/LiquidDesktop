@@ -9,7 +9,8 @@
 // Every spawn (spawn, execFile, exec, fork — they all end in ChildProcess.prototype.spawn) is started through
 // bash, which closes everything but the descriptors the child is meant to have, then execs the program in its own
 // place (same pid, same argv[0]). A program that doesn't exist is left to fail as before (the 'error' event).
-// LIQUID_KEEP_FDS=1 turns this off.
+// LIQUID_KEEP_FDS=1 turns this off. direct(fn) starts what fn spawns as Node would, without bash: for a short-lived
+// helper whose result must not depend on the shell (the lock screen's password check).
 const fs = require('fs');
 const path = require('path');
 const { ChildProcess } = require('child_process');
@@ -27,14 +28,16 @@ function found(file, envPairs) {
   return dirs.some((d) => d && runnable(path.join(d, file)));
 }
 
-let installed = false;
+let installed = false, bypass = 0;
+/** Run fn (which spawns synchronously, as spawn/execFile do) with programs started directly, not through bash. */
+function direct(fn) { bypass++; try { return fn(); } finally { bypass--; } }
 function install() {
   if (installed || !BASH || process.platform !== 'linux' || process.env.LIQUID_KEEP_FDS === '1') return;
   installed = true;
   const orig = ChildProcess.prototype.spawn;
   ChildProcess.prototype.spawn = function (options) {
     try {
-      if (options && typeof options.file === 'string' && Array.isArray(options.args) && found(options.file, options.envPairs)) {
+      if (!bypass && options && typeof options.file === 'string' && Array.isArray(options.args) && found(options.file, options.envPairs)) {
         // keep the child's own stdio slots (0–2, plus any extra pipes or fork()'s IPC channel)
         const keep = Math.max(3, Array.isArray(options.stdio) ? options.stdio.length : 3);
         const argv0 = options.args[0] ?? options.file;
@@ -45,4 +48,4 @@ function install() {
   };
 }
 
-module.exports = { install };
+module.exports = { install, direct };

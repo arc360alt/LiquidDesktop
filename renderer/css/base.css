@@ -361,6 +361,15 @@ select.field { padding-right: 26px; -webkit-appearance: none; appearance: none;
   -webkit-backdrop-filter: blur(22px) saturate(1.7) !important; backdrop-filter: blur(22px) saturate(1.7) !important;
 }
 
+/* the Setup Assistant (renderer/js/shell/setup.js) draws its own wallpaper too, covering the compositor's blur: its
+   veil and card blur that in the page (not without a GPU: solid there) */
+:root:not([data-render='software']) #setup .su-veil {
+  -webkit-backdrop-filter: blur(30px) saturate(1.4) !important; backdrop-filter: blur(30px) saturate(1.4) !important;
+}
+:root:not([data-render='software']) #setup .glass {
+  -webkit-backdrop-filter: blur(22px) saturate(1.7) !important; backdrop-filter: blur(22px) saturate(1.7) !important;
+}
+
 /* the screenshot and recording overlay (renderer/js/shell/screenshot.js) shows a still picture of the screen, which
    covers the compositor's blur: its toolbars blur that picture in the page instead (not without a GPU: solid there) */
 :root:not([data-render='software']) #shot-layer .glass {

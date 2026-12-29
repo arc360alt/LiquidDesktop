@@ -100,9 +100,10 @@ function measure() {
   let fading = false;
   for (const el of all) {
     {
-      // (something closing — Control Center, the Apps panel… — lets go of its blur at once; the lock screen and the
-      // screenshot overlay draw a picture of their own under their glass, which blurs that in the page: base.css)
-      if (el.closest('#lock, #boot, #shot-layer, .closing')) { shownAt.delete(el); continue; }
+      // (something closing — Control Center, the Apps panel… — lets go of its blur at once; the lock screen, the
+      // Setup Assistant and the screenshot overlay draw a picture of their own under their glass, which blurs that in
+      // the page: base.css)
+      if (el.closest('#lock, #boot, #setup, #shot-layer, .closing')) { shownAt.delete(el); continue; }
       let busy = false;
       if (anim.size) for (let p = el; p && p !== document.body && !busy; p = p.parentElement) busy = anim.has(p);
       if (busy) { shownAt.delete(el); fading = true; continue; }

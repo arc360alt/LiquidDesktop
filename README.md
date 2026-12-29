@@ -42,6 +42,7 @@ curl -fsSL https://raw.githubusercontent.com/arc360alt/LiquidDesktop/main/instal
 | Debian, Ubuntu, Mint, Pop!_OS | installs dependencies with `apt`, then LiquidDesktop to `/opt/liquid-desktop` |
 | Fedora | `dnf`, then `/opt/liquid-desktop` |
 | openSUSE | `zypper`, then `/opt/liquid-desktop` |
+| Gentoo (glibc; OpenRC or systemd) | `emerge` (compiles, so it takes a while; packages needing a keyword or USE change are skipped with a warning), then `/opt/liquid-desktop` |
 
 LiquidDesktop is a **Wayland session** with its own compositor ([compositor/](compositor/), wlroots + SceneFX). The Arch package builds it; on other distros the installer builds it into `/usr/local/lib/liquid-desktop/liquid-compositor`, installing what that build needs, and fetches and builds wlroots 0.20 and SceneFX 0.5 into it when the distro doesn't have them. Updates (`liquid-desktop-update`, or Settings) rebuild it only when its source changed.
 

@@ -25,6 +25,8 @@ deps() {
     echo "sudo dnf install git meson ninja-build pkgconf gcc wayland-devel wayland-protocols-devel libxkbcommon-devel libinput-devel pixman-devel libdrm-devel mesa-libgbm-devel mesa-libEGL-devel mesa-libGLES-devel vulkan-loader-devel glslang libseat-devel systemd-devel libdisplay-info-devel hwdata libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xorg-x11-server-Xwayland"
   elif command -v zypper >/dev/null; then
     echo "sudo zypper install git meson ninja pkgconf gcc wayland-devel wayland-protocols-devel libxkbcommon-devel libinput-devel libpixman-1-0-devel libdrm-devel libgbm-devel Mesa-libEGL-devel Mesa-libGLESv2-devel vulkan-devel glslang-devel libseat-devel libudev-devel libdisplay-info-devel hwdata libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xwayland"
+  elif command -v emerge >/dev/null; then
+    echo "sudo emerge --noreplace dev-vcs/git dev-build/meson dev-build/ninja dev-util/pkgconf dev-libs/wayland dev-util/wayland-scanner dev-libs/wayland-protocols x11-libs/libxkbcommon dev-libs/libinput x11-libs/pixman x11-libs/libdrm media-libs/mesa media-libs/vulkan-loader dev-util/vulkan-headers dev-util/glslang sys-auth/seatd virtual/libudev media-libs/libdisplay-info dev-libs/libliftoff sys-apps/hwdata x11-libs/libxcb x11-libs/xcb-util-wm x11-libs/xcb-util-renderutil x11-base/xwayland"
   else
     echo "(install meson, ninja, a C compiler and the development files of wayland, wayland-protocols, xkbcommon, libinput, pixman, libdrm, gbm/EGL/GLES, libseat, udev, libdisplay-info, xcb and xcb-icccm)"
   fi

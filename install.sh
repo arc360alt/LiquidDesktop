@@ -10,6 +10,7 @@
 #   • Debian, Ubuntu, Mint, Pop!_OS…               → apt  + install to /opt/liquid-desktop
 #   • Fedora, Nobara…                               → dnf  + install to /opt/liquid-desktop
 #   • openSUSE                                      → zypper + install to /opt/liquid-desktop
+#   • Gentoo (OpenRC or systemd, glibc)              → emerge + install to /opt/liquid-desktop
 # LiquidDesktop is a Wayland session with its own compositor (compositor/, liquid-compositor). The Arch package
 # builds it; elsewhere it's built into /usr/local/lib/liquid-desktop/liquid-compositor (with wlroots and SceneFX
 # fetched and built in when the distro doesn't have them). Updating rebuilds it only when its source changed.
@@ -20,7 +21,7 @@
 #   --minimal     skip the optional Control Center helpers (Wi-Fi, volume, brightness, Bluetooth, media)
 #   --no-glass    (no longer used: the session needs its compositor; kept so old commands still work)
 #   --dry-run     only print what would be done
-# Environment: LIQUID_REPO (git URL), LIQUID_BRANCH (default: main), LIQUID_DISTRO (force arch|debian|fedora|suse)
+# Environment: LIQUID_REPO (git URL), LIQUID_BRANCH (default: main), LIQUID_DISTRO (force arch|debian|fedora|suse|gentoo)
 # Everything runs inside main(), so when this script is piped from curl the shell reads all of it
 # before running anything (no half-run installs, no "failure writing output" from curl).
 main() {
@@ -62,14 +63,20 @@ for id in $ID $ID_LIKE; do
     debian|ubuntu|linuxmint|pop|elementary|zorin|kali|raspbian) FAMILY=debian; break ;;
     fedora|rhel|centos|nobara|ultramarine) FAMILY=fedora; break ;;
     opensuse*|suse|sles) FAMILY=suse; break ;;
+    gentoo|funtoo|calculate|pentoo|redcore) FAMILY=gentoo; break ;;
   esac
 done
-[ -n "$LIQUID_DISTRO" ] && FAMILY="$LIQUID_DISTRO"   # override, e.g. for testing: arch | debian | fedora | suse
+[ -n "$LIQUID_DISTRO" ] && FAMILY="$LIQUID_DISTRO"   # override, e.g. for testing: arch | debian | fedora | suse | gentoo
 [ -n "$FAMILY" ] || die "Sorry, ${PRETTY_NAME:-this distro} isn't supported by the installer yet. See the README to install by hand."
+# Electron (from npm) is built for glibc: a musl system (Gentoo's or Void's musl profiles, Alpine) can't run it
+if [ "$ACTION" != uninstall ] && ldd --version 2>&1 | grep -qi musl; then
+  die "This system uses musl, and Electron, which LiquidDesktop runs on, needs glibc. Use a glibc system (or profile)."
+fi
 say "Detected ${PRETTY_NAME:-$ID} ($FAMILY)${DRY:+ — dry run, nothing will be changed}"
 [ "$ACTION" = update ] && say "Updating LiquidDesktop to the latest version…"
 
 AUR_HELPER=""
+EMERGE_OPTS="--ask=n --noreplace --quiet-build=y"   # (--ask=n: even when EMERGE_DEFAULT_OPTS has --ask)
 for h in yay paru; do have "$h" && { AUR_HELPER="$h"; break; }; done
 
 # ---------------------------------------------------------------- uninstall
@@ -146,6 +153,17 @@ install_generic() {
       run sudo zypper --non-interactive install git nodejs npm python3 xdg-utils xwayland xdg-desktop-portal xdg-desktop-portal-wlr mozilla-nss gtk3-tools libgtk-3-0 libgbm1 alsa
       [ -z "$MINIMAL" ] && { run sudo zypper --non-interactive install NetworkManager wireplumber brightnessctl bluez playerctl upower Mesa-demo-x flatpak udisks2 || true; }
       ;;
+    gentoo)
+      # (everything is built from source, so this can take a while; the tree isn't synced here, `emerge --sync` is
+      # yours to run. A package that needs a keyword or USE change is skipped with a warning: pkg_install)
+      say "Installing dependencies with emerge (packages are compiled: this can take a while)…"
+      pkg_install dev-vcs/git net-libs/nodejs dev-lang/python x11-misc/xdg-utils x11-base/xwayland x11-misc/xsettingsd \
+        sys-apps/xdg-desktop-portal gui-libs/xdg-desktop-portal-wlr dev-libs/nss x11-libs/gtk+:3 media-libs/mesa media-libs/alsa-lib \
+        x11-libs/libXScrnSaver x11-libs/libXtst x11-libs/libdrm app-accessibility/at-spi2-core
+      [ -z "$DRY" ] && { have npm || die "npm is missing: Node.js needs its “npm” USE flag (echo 'net-libs/nodejs npm' | sudo tee /etc/portage/package.use/liquid-desktop, then run this again)."; }
+      [ -z "$MINIMAL" ] && { pkg_install net-misc/networkmanager media-video/wireplumber app-misc/brightnessctl net-wireless/bluez \
+        media-sound/playerctl sys-power/upower x11-apps/mesa-progs sys-apps/flatpak sys-fs/udisks || true; }
+      ;;
   esac
   # screen recording (Super+Shift+R, Control Center › Record) needs it, so it isn't optional; on its own, so a
   # release without the package only loses recording, not the rest of the install
@@ -154,6 +172,7 @@ install_generic() {
     debian) run sudo apt-get install -y wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
     fedora) run sudo dnf install -y wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
     suse)   run sudo zypper --non-interactive install wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
+    gentoo) run sudo emerge $EMERGE_OPTS gui-apps/wf-recorder || warn "wf-recorder couldn't be installed (it may need a keyword: ~amd64): screen recording won't work until it's installed." ;;
   esac
   fetch
   say "Installing JavaScript dependencies and Electron (this takes a minute)…"
@@ -207,6 +226,9 @@ pkg_install() {
     debian) PM="sudo apt-get install -y" ;;
     fedora) PM="sudo dnf install -y" ;;
     suse)   PM="sudo zypper --non-interactive install" ;;
+    # (--noreplace: what's installed already isn't rebuilt; kept in @world, so depclean doesn't take the
+    # compositor's libraries away)
+    gentoo) PM="sudo emerge $EMERGE_OPTS" ;;
   esac
   [ -n "$DRY" ] && { printf '    $ %s %s\n' "$PM" "$*"; return 0; }
   $PM "$@" && return 0
@@ -241,6 +263,10 @@ install_compositor() {
     suse)   pkg_install git gcc meson ninja pkgconf cmake wayland-devel wayland-protocols-devel libxkbcommon-devel libinput-devel \
               libpixman-1-0-devel libdrm-devel libgbm-devel Mesa-libEGL-devel Mesa-libGLESv2-devel vulkan-devel glslang-devel \
               libseat-devel libudev-devel libdisplay-info-devel hwdata libxcb-devel xcb-util-wm-devel xcb-util-renderutil-devel xwayland ;;
+    gentoo) pkg_install dev-vcs/git dev-build/meson dev-build/ninja dev-util/pkgconf dev-build/cmake dev-libs/wayland dev-util/wayland-scanner \
+              dev-libs/wayland-protocols x11-libs/libxkbcommon dev-libs/libinput x11-libs/pixman x11-libs/libdrm media-libs/mesa \
+              media-libs/vulkan-loader dev-util/vulkan-headers dev-util/glslang sys-auth/seatd virtual/libudev media-libs/libdisplay-info \
+              dev-libs/libliftoff sys-apps/hwdata x11-libs/libxcb x11-libs/xcb-util-wm x11-libs/xcb-util-renderutil x11-base/xwayland ;;
   esac
 
   say "Building the compositor (a few minutes the first time: it may build wlroots and SceneFX too)…"
@@ -274,6 +300,12 @@ DM=""
 for d in sddm gdm gdm3 lightdm ly lxdm greetd; do
   systemctl is-enabled "$d.service" >/dev/null 2>&1 && { DM="$d"; break; }
 done
+# OpenRC (Gentoo, Artix…): one display-manager service, which one it starts is in /etc/conf.d/display-manager
+if [ -z "$DM" ] && have rc-update && rc-update show default 2>/dev/null | grep -qE '^ *(display-manager|greetd) '; then
+  DM="$(sed -n 's/^DISPLAYMANAGER="\{0,1\}\([^"]*\)"\{0,1\}/\1/p' /etc/conf.d/display-manager 2>/dev/null)"
+  rc-update show default 2>/dev/null | grep -q '^ *greetd ' && DM=greetd
+  DM="${DM:-display-manager}"
+fi
 echo
 if [ "$ACTION" = update ]; then
   say "LiquidDesktop is up to date."
@@ -290,6 +322,12 @@ else
     debian) echo "      • sudo apt install sddm && sudo systemctl enable sddm — then reboot and pick LiquidDesktop" ;;
     fedora) echo "      • sudo dnf install sddm && sudo systemctl enable sddm — then reboot and pick LiquidDesktop" ;;
     suse)   echo "      • sudo zypper install sddm && sudo systemctl enable sddm — then reboot and pick LiquidDesktop" ;;
+    gentoo) if have systemctl && [ -d /run/systemd/system ]; then
+              echo "      • sudo emerge x11-misc/sddm && sudo systemctl enable sddm — then reboot and pick LiquidDesktop"
+            else
+              echo "      • sudo emerge x11-misc/sddm gui-libs/display-manager-init, set DISPLAYMANAGER=\"sddm\" in /etc/conf.d/display-manager,"
+              echo "        then sudo rc-update add display-manager default — reboot and pick LiquidDesktop"
+            fi ;;
   esac
   echo "      • or start it from a TTY: log in on the console and run  $BIN/liquid-desktop-session"
 fi

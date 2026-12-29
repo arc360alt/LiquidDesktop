@@ -157,7 +157,7 @@ tools/                    shot.js (screenshot harness), serve.mjs (browser previ
 ext-server/               the Addons store's server (Python standard library + SQLite, Docker)
 docs/                     ADDONS.md (writing addons) and an example addon
 web/                      landing page of the browser demo (published by .github/workflows to gh-pages)
-install.sh                the installer/updater users run (curl | sh): per distro (arch, debian, fedora, suse),
+install.sh                the installer/updater users run (curl | sh): per distro (arch, debian, fedora, suse, gentoo),
                           also builds the compositor. local-install.sh installs from this checkout.
 ```
 

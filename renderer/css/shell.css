@@ -560,6 +560,9 @@
 
 /* widgets packed in Notification Center: soft, small shadows so they don't pile up into a haze */
 #nc .glass { --glass-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); }
+/* ...and inside its 12px of padding: #nc scrolls, so it clips whatever pokes out, and the desktop widgets' 26px
+   shadow was cut off in a hard vertical line just left of the widgets */
+#nc .widget.glass { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1), inset 0 0.5px 0 var(--glass-hi); }
 .nc-edit { align-self: center; margin-top: 4px; height: 30px; padding: 0 16px; border-radius: 999px; border: 0; color: var(--on-glass); font-weight: 600; font-size: 12px; }
 #widget-gallery .wg-hint { font-size: 12px; opacity: 0.75; }
 #widget-gallery { overflow: visible; }

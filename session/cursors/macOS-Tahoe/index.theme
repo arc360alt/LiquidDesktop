@@ -1,0 +1,4 @@
+[Icon Theme]
+Name=macOS-Tahoe
+Comment=macOS Tahoe cursors (MIT; from github.com/dazham/MacOS-Cursors-on-Windows, drawn by Jimmyxd2)
+Inherits=LiquidCursor

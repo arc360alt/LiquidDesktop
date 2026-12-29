@@ -259,7 +259,7 @@ export function initTheme() {
     if (['iconStyle', 'accent', 'uniformIcons'].includes(k)) bus.emit('icons-changed');
   });
   setInterval(applyTheme, 60_000);
-  switchToTahoeCursors();
+  switchToBundledCursors();
   biggerDefaultCursor();
   let t;
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { currentWall = ''; applyWallpaper(); }, 300); });
@@ -280,7 +280,7 @@ function hueSat(hex) {
 let cursorKey = '';
 const CURSOR_KEYWORDS = ['default', 'pointer', 'text', 'move', 'copy', 'crosshair', 'not-allowed', 'progress', 'wait', 'ew-resize', 'ns-resize', 'nesw-resize', 'nwse-resize'];
 export function applyCursors() {
-  const theme = store.get('cursorTheme') || 'MacOS-Tahoe-Cursor', size = store.get('cursorSize') || 48;
+  const theme = store.get('cursorTheme') || 'macOS-Tahoe', size = store.get('cursorSize') || 48;
   const key = theme + ':' + size;
   if (key === cursorKey || !window.sys?.sys?.cursorCss) return;
   cursorKey = key;
@@ -297,25 +297,23 @@ export function applyCursors() {
   }).catch(() => { /* keep the built-in cursors */ });
 }
 
-// One-time switch: the macOS Tahoe cursors (by MOYASH) replaced the generated LiquidCursor as the default.
-// Anyone still on LiquidCursor moves over once the theme is installed; picking LiquidCursor again later sticks.
-function switchToTahoeCursors() {
-  if (store.get('cursorTahoeSwitched') || !(layer === 'full' || layer === 'shell') || !window.sys?.sys?.cursorThemes) return;
-  window.sys.sys.cursorThemes().then((list) => {
-    if (!list.some((t) => t.id === 'MacOS-Tahoe-Cursor')) return;   // not downloaded (yet): try again next start
-    store.set('cursorTahoeSwitched', true);
-    if (store.get('cursorTheme') !== 'LiquidCursor') return;
-    store.set('cursorTheme', 'MacOS-Tahoe-Cursor');
-    window.sys.sys.cursorApply?.('MacOS-Tahoe-Cursor', store.get('cursorSize') || 48).catch(() => {});
-  }).catch(() => {});
+// One-time switch: the macOS Tahoe cursors that ship with LiquidDesktop (session/cursors/macOS-Tahoe, MIT) are the
+// default, in place of the earlier defaults: MOYASH's theme, which was downloaded at install time and no longer is,
+// and the generated LiquidCursor. Anyone on either moves over once; picking one again later sticks.
+function switchToBundledCursors() {
+  if (store.get('cursorBundledTahoe') || !(layer === 'full' || layer === 'shell') || !window.sys?.sys?.cursorApply) return;
+  store.set('cursorBundledTahoe', true);
+  if (!['MacOS-Tahoe-Cursor', 'LiquidCursor'].includes(store.get('cursorTheme'))) return;
+  store.set('cursorTheme', 'macOS-Tahoe');
+  window.sys.sys.cursorApply('macOS-Tahoe', store.get('cursorSize') || 48).catch(() => {});
 }
 
-// One-time: the default cursor size went from 24 to 48. The macOS Tahoe theme only has 32/48/64/96px
-// images, so 24 and 32 both showed its smallest (too small) size. Anyone still at 32 or below moves up.
+// One-time: the default cursor size went from 24 to 48. The macOS Tahoe cursors start at 32px, so 24 and 32 both
+// showed their smallest (too small) size. Anyone still at 32 or below moves up.
 function biggerDefaultCursor() {
   if (store.get('cursorSize48') || !(layer === 'full' || layer === 'shell') || !window.sys?.sys?.cursorApply) return;
   store.set('cursorSize48', true);
   if ((store.get('cursorSize') || 48) <= 32) store.set('cursorSize', 48);
   // also rewrites the size saved for the login session (it may still say 24)
-  window.sys.sys.cursorApply(store.get('cursorTheme') || 'MacOS-Tahoe-Cursor', store.get('cursorSize') || 48).catch(() => {});
+  window.sys.sys.cursorApply(store.get('cursorTheme') || 'macOS-Tahoe', store.get('cursorSize') || 48).catch(() => {});
 }

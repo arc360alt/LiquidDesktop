@@ -75,7 +75,8 @@ export const defaults = {
   browserOfferPasswords: true,
   browserAutofill: true,
   windowTiling: true,
-  cursorTheme: 'MacOS-Tahoe-Cursor',
+  cursorTheme: 'macOS-Tahoe',
+  cursorBundledTahoe: false,   // (one-time move to the bundled macOS Tahoe cursors: core/theme.js)
   cursorSize: 32,
   minimizeEffect: 'genie',
   tileMargins: true,        // a small gap around tiled windows  // minimizing into the Dock: genie | scale

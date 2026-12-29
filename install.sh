@@ -203,7 +203,11 @@ install_generic() {
     debian) run sudo apt-get install -y wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
     fedora) run sudo dnf install -y wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
     suse)   run sudo zypper --non-interactive install wf-recorder || warn "wf-recorder isn't available here: screen recording won't work until it's installed." ;;
-    gentoo) run sudo emerge $EMERGE_OPTS gui-apps/wf-recorder || warn "wf-recorder couldn't be installed (it may need a keyword: ~amd64): screen recording won't work until it's installed." ;;
+    # (only in ~arch on Gentoo for now: skipped, with how to allow it, rather than changing /etc/portage here)
+    gentoo) pkg_install gui-apps/wf-recorder
+            [ -n "$DRY" ] || have wf-recorder || warn "wf-recorder isn't installed, so screen recording won't work. To allow its testing version and install it:
+      echo 'gui-apps/wf-recorder ~$(portageq envvar ARCH 2>/dev/null || echo amd64)' | sudo tee /etc/portage/package.accept_keywords/wf-recorder
+      sudo emerge --noreplace gui-apps/wf-recorder" ;;
   esac
   fetch
   say "Installing JavaScript dependencies and Electron (this takes a minute)…"

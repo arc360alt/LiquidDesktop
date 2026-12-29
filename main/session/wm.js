@@ -10,6 +10,8 @@
 //
 // Coordinates are the compositor's layout coordinates (logical pixels: a 4K monitor at 200 % is 1920 wide), the
 // same units Electron's windows use on Wayland.
+const fs = require('fs');
+const path = require('path');
 const { EventEmitter } = require('events');
 const { Compositor, set: setShared, hex } = require('./compositor');
 
@@ -26,6 +28,53 @@ const TB = 36;          // title bar height of native frames
 const EDGE = 0;         // no visible border around native frames (the compositor has invisible resize handles outside each window)
 const RADIUS = 22;      // corner radius of windows (Tahoe's large radius)
 const DEBUG = !!process.env.LIQUID_WM_DEBUG;
+
+// Other apps that ask for the compositor's blur, in their desktop entry. A translucent app that draws its own rounded
+// window (Lumen's installer and Software Update: frameless, transparent Electron windows) can't blur what's behind it
+// by itself, and without this it's a flat sheet with square corners and no shadow. With X-LiquidDesktop-Blur=true it
+// gets the blur LiquidDesktop's own windows have, and a shadow; X-LiquidDesktop-CornerRadius=N (default RADIUS) is
+// how round the corners it draws are, for the blur and the shadow to follow them.
+// An entry matches a window by its file name (without .desktop) or its StartupWMClass, against the window's Wayland
+// app_id or X11 WM_CLASS, case ignored. Folders in the launcher's order (yours first): the first file of a name wins,
+// so your own copy of an entry, without the key, turns it off.
+class BlurApps {
+  constructor() { this.map = new Map(); this.sig = null; }
+  dirs() { return require('../core/system').APP_DIRS; }
+  /** Re-reads the entries when a folder changed (an app installed or removed: cheap to tell); true if any changed. */
+  refresh() {
+    const sig = this.dirs().map((d) => { try { return fs.statSync(d).mtimeMs; } catch { return '-'; } }).join('|');
+    if (sig === this.sig) return false;
+    this.sig = sig;
+    const { parseDesktopFile } = require('../core/system');
+    const map = new Map(), seen = new Set();
+    for (const dir of this.dirs()) {
+      let files = [];
+      try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.desktop')); } catch { continue; }
+      for (const f of files) {
+        if (seen.has(f)) continue;
+        seen.add(f);
+        let e;
+        try { e = parseDesktopFile(path.join(dir, f)); } catch { continue; }
+        if (String(e['X-LiquidDesktop-Blur'] || '').toLowerCase() !== 'true') continue;
+        const r = parseInt(e['X-LiquidDesktop-CornerRadius'], 10);
+        const radius = Number.isFinite(r) && r >= 0 ? Math.min(r, 200) : RADIUS;
+        for (const k of [f.slice(0, -'.desktop'.length), e.StartupWMClass]) if (k && !map.has(k.toLowerCase())) map.set(k.toLowerCase(), radius);
+      }
+    }
+    const changed = JSON.stringify([...map]) !== JSON.stringify([...this.map]);
+    this.map = map;
+    return changed;
+  }
+  /** The corners of a window of this class (app_id / WM_CLASS) that asked for blur; null if it didn't. */
+  radius(cls) {
+    for (const c of cls || []) {
+      if (!c) continue;
+      const r = this.map.get(String(c).toLowerCase());
+      if (r != null) return r;
+    }
+    return null;
+  }
+}
 
 // keysyms used for global shortcuts
 const KS = { space: 0x20, period: 0x2e, equal: 0x3d, minus: 0x2d, 8: 0x38, s: 0x73, v: 0x76, r: 0x72, Tab: 0xff09, F3: 0xffc0, F4: 0xffc1, F11: 0xffc8, q: 0x71, w: 0x77, m: 0x6d, f: 0x66, 3: 0x33, Print: 0xff61,
@@ -99,6 +148,7 @@ class WindowManager extends EventEmitter {
     this.desktops = new Map();     // desktop (wallpaper) window key → { rect }
     this.keySeq = 0;
     this.wlMenus = new Map();   // view id → where a Wayland app's menu bar is (onAppMenu)
+    this.blurApps = new BlurApps();   // apps whose desktop entry asks for blur (X-LiquidDesktop-Blur)
   }
 
   /* ================================================================ connection */
@@ -122,6 +172,9 @@ class WindowManager extends EventEmitter {
     on('selection', (m) => this.emit('selection', m));
     on('appmenu', this.onAppMenu);
     on('keymap', (m) => this.emit('keymap', m));   // the keyboard layout changed (main/hardware/keyboard.js)
+    // an app installed or removed may ask for blur, or stop asking: its open windows follow
+    this.blurApps.refresh();
+    setInterval(() => { try { if (this.blurApps.refresh()) for (const w of this.windows.values()) this.setFx(w); } catch (e) { console.error('[wm] blur entries', e); } }, 5000).unref();
     const ready = new Promise((res) => C.once('outputs', res));
     const hello = new Promise((res) => C.once('hello', res));
     C.send('hello');
@@ -229,7 +282,7 @@ class WindowManager extends EventEmitter {
     let diff = false;
     if (m.title && m.title !== w.title) { w.title = m.title; diff = true; }
     const cls = [v?.instance || m.appId || '', m.appId || ''];
-    if (cls.join('\0') !== (w.wmClass || []).join('\0')) { w.wmClass = cls; diff = true; }
+    if (cls.join('\0') !== (w.wmClass || []).join('\0')) { w.wmClass = cls; diff = true; this.setFx(w); }
     if (diff) this.changed(w);
   }
   // A window first seen under its own title, managed as an app's, turned out to be one of ours.
@@ -464,6 +517,7 @@ class WindowManager extends EventEmitter {
     if (w.kind === 'native') { w.w = cw + EDGE * 2; w.h = ch + TB + EDGE; } else { w.w = cw; w.h = ch; }
     if (!v.hasPos || w.dialog) { w.x = null; w.y = null; } else { w.x = v.x; w.y = Math.max(this.workarea.top, v.y - (w.kind === 'native' ? TB : 0)); }
     this.placeIfNeeded(w);
+    try { this.blurApps.refresh(); } catch { /* keep what was read before */ }
     this.setFx(w);
     // a framed app appears together with its title bar (an Electron window the web UI draws, ready in a moment)
     if (w.kind === 'native') this.attachFrame(w);
@@ -645,13 +699,18 @@ class WindowManager extends EventEmitter {
   /**
    * The compositor's effects for a window: rounded corners and a soft shadow (none in full screen), and for
    * LiquidDesktop's own windows, which are see-through, the blur of what's behind them. Apps drawing their own
-   * title bar under Wayland (GTK) also draw their own shadow and corners, so they get neither.
+   * title bar under Wayland (GTK) also draw their own shadow and corners, so they get neither — unless their desktop
+   * entry asks for blur (BlurApps): those draw no shadow, and get the blur and a shadow that follow their corners.
+   * (No blur in software rendering: the compositor runs with --no-blur and ignores it.)
    */
   setFx(w) {
     const ownCsd = w.kind === 'csd' && w.type === 'xdg' && !w.android;
-    const blur = w.kind === 'app' ? 1 : 0;
-    const radius = w.fullscreen || ownCsd ? 0 : RADIUS;
-    const shadow = w.fullscreen || ownCsd ? 0 : 1;
+    const asked = w.kind === 'app' ? null : this.blurApps.radius(w.wmClass);
+    const blur = w.kind === 'app' || asked != null ? 1 : 0;
+    // (a framed app that asked keeps our title bar's corners: only the corners it draws itself are its own)
+    const corners = asked != null && w.kind === 'csd' ? asked : ownCsd ? 0 : RADIUS;
+    const radius = w.fullscreen ? 0 : corners;
+    const shadow = w.fullscreen || (ownCsd && asked == null) ? 0 : 1;
     const key = `${blur} ${radius} ${shadow}`;
     if (key === w.fx) return;
     w.fx = key;

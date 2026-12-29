@@ -365,6 +365,10 @@ int main(int argc, char **argv) {
 		}
 	}
 	if (getenv("LIQUID_SOFTWARE_RENDERING") && strcmp(getenv("LIQUID_SOFTWARE_RENDERING"), "1") == 0) server.no_blur = true;
+	// tells everything the session starts whether windows get blurred behind (apps pick their translucency from it:
+	// see-through only when there's a blur to see through to). Set here, where it's decided, before anything starts.
+	if (server.no_blur) unsetenv("LIQUID_WINDOW_BLUR");
+	else setenv("LIQUID_WINDOW_BLUR", "1", true);
 	wlr_log_init(debug || getenv("LIQUID_WM_DEBUG") ? WLR_DEBUG : WLR_ERROR, NULL);
 	struct server *s = &server;
 	wl_list_init(&s->outputs); wl_list_init(&s->views); wl_list_init(&s->keyboards); wl_list_init(&s->unmanaged); wl_list_init(&layers); wl_list_init(&s->tools);

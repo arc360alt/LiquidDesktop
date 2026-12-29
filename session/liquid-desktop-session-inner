@@ -6,10 +6,13 @@ HERE="$1"
 # the session's bus (and systemd, for services it starts: the desktop portals Flatpak apps and screen sharing use)
 # needs our displays: the portals' windows and screen capture go through the compositor
 VARS="WAYLAND_DISPLAY DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE XCURSOR_PATH GDK_BACKEND QT_QPA_PLATFORM"
+# LIQUID_WINDOW_BLUR (the compositor sets it when it blurs): given as a value, so that after a software-rendering login
+# an app the bus starts doesn't keep the 1 an earlier session left there
+BLUR="LIQUID_WINDOW_BLUR=${LIQUID_WINDOW_BLUR:-}"
 if command -v dbus-update-activation-environment >/dev/null; then
   # shellcheck disable=SC2086
-  if [ -z "$LIQUID_NESTED_SESSION" ]; then dbus-update-activation-environment --systemd $VARS >/dev/null 2>&1
-  else dbus-update-activation-environment $VARS >/dev/null 2>&1; fi
+  if [ -z "$LIQUID_NESTED_SESSION" ]; then dbus-update-activation-environment --systemd $VARS "$BLUR" >/dev/null 2>&1
+  else dbus-update-activation-environment $VARS "$BLUR" >/dev/null 2>&1; fi
 fi
 ELECTRON=""
 for E in "$LIQUID_ELECTRON" "$HERE/node_modules/electron/dist/electron" "$(command -v electron43)" "$(command -v electron)"; do

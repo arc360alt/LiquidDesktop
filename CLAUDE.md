@@ -93,7 +93,9 @@ A new shell popover needs these things:
 - adding to the `INTERACTIVE` (takes clicks) and usually `MODAL` lists in `shellshape.js`, or it isn't clickable.
 
 Reusing `.cc` (Control Center's container) gets all of this for free. App windows get the compositor's blur behind
-the whole window, and their visible transparency comes from CSS tint variables.
+the whole window, and their visible transparency comes from CSS tint variables. Other apps can ask for the same blur
+in their desktop entry (`X-LiquidDesktop-Blur=true`, `X-LiquidDesktop-CornerRadius=N`: `BlurApps` in
+`main/session/wm.js`); the compositor exports `LIQUID_WINDOW_BLUR=1` to the session when it blurs.
 
 Chromium gotcha: `backdrop-filter` must list `blur()` **before** any `url(#svg)` filter, or the blur silently disappears.
 

@@ -1193,4 +1193,4 @@ function register({ getWindow, mode }) {
   app.on('before-quit', () => { for (const c of ptys.values()) c.kill(); });
 }
 
-module.exports = { register, resolveIcon, listApps, launchEnv, launchExec, parseDesktopFile };
+module.exports = { register, resolveIcon, listApps, launchEnv, launchExec, parseDesktopFile, APP_DIRS };

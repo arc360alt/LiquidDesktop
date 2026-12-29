@@ -113,6 +113,27 @@ It's a JSON object of setting names and values, for example:
 
 Changes apply to windows opened afterwards; log out and back in to see them everywhere.
 
+## Blur for other apps
+
+In a LiquidDesktop session, an app that draws its own translucent, rounded window (a frameless, transparent Electron
+window, say) can ask for the blur LiquidDesktop's own windows have, in its desktop entry:
+
+```ini
+StartupWMClass=my-app
+X-LiquidDesktop-Blur=true
+X-LiquidDesktop-CornerRadius=22
+```
+
+- **Which windows:** an entry matches a window when its file name (without `.desktop`) or its `StartupWMClass` is the
+  window's Wayland app_id or X11 WM_CLASS (case ignored). Entries are read from the usual applications folders, yours
+  first, when a window opens and when an app is installed or removed.
+- **What it gets:** the desktop behind the window blurred, and a shadow, both following its corners:
+  `X-LiquidDesktop-CornerRadius` is the radius of the corners the app draws (default 22). In full screen: no corners
+  and no shadow. Apps that ask should draw no shadow of their own.
+- **Knowing whether there's blur:** everything the session starts has `LIQUID_WINDOW_BLUR=1` when the compositor
+  blurs. It isn't set (or is empty, for apps D-Bus starts) in software rendering, where nothing is blurred: use it to
+  pick how see-through to be.
+
 ## What's in it
 
 **Shell**

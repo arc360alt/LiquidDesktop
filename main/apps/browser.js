@@ -12,6 +12,7 @@ const CONFIG = () => app.getPath('userData');
 const EXT_DIR = () => path.join(CONFIG(), 'extensions');
 const EXT_LIST = () => path.join(CONFIG(), 'extensions.json');
 const PW_FILE = () => path.join(CONFIG(), 'passwords.json');
+const CF_FILE = () => path.join(CONFIG(), 'browser-cloudflare-sites.json');   // (sites that use Cloudflare's checks: register())
 
 const ses = () => session.fromPartition(PARTITION);
 const extApi = () => ses().extensions || ses();   // Electron ≥35 moved these to session.extensions
@@ -122,6 +123,7 @@ function uniquePath(dir, name) {
 function register() {
   const s = ses();
   // look like Chrome to websites (Electron's user agent makes some sites refuse to work)
+  const ELECTRON_UA = s.getUserAgent().replace(/\s(liquid-desktop|LiquidDesktop)\/\S+/gi, '');
   s.setUserAgent(s.getUserAgent().replace(/\s(Electron|liquid-desktop|LiquidDesktop)\/\S+/gi, ''));
   // Google's sign-in refuses Chromium-based browsers it doesn't recognise ("This browser may not be secure"),
   // but allows Firefox: on its sign-in pages only, the browser introduces itself as Firefox — in the request
@@ -134,12 +136,30 @@ function register() {
     for (const k of Object.keys(headers)) if (/^sec-ch-ua/i.test(k)) delete headers[k];
     cb({ requestHeaders: headers });
   });
+  // Cloudflare's checks (the “Verify you are human” box, and the “Just a moment…” page in front of a site) can tell
+  // from the page that it runs in Electron, and fail a browser that says it's Chrome without being it: the box
+  // spins and comes back. They pass one that says it's Electron. So on the sites where Cloudflare's check shows
+  // up, the browser says so; it remembers them, because Cloudflare's “passed” cookie only holds for the same
+  // user agent
+  const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  const cfSites = new Set(readJson(CF_FILE(), []));
+  const uaFor = (u) => (signIn(u) ? FIREFOX_UA : cfSites.has(host(u)) ? ELECTRON_UA : CHROME_UA);
   app.on('web-contents-created', (_e, wc) => {
     if (wc.session !== s) return;
     wc.on('did-start-navigation', (d) => {
-      if (!d.isMainFrame) return;
-      const ua = signIn(d.url) ? FIREFOX_UA : CHROME_UA;
-      if (wc.getUserAgent() !== ua) wc.setUserAgent(ua);
+      if (d.isMainFrame) {
+        const ua = uaFor(d.url);
+        if (wc.getUserAgent() !== ua) wc.setUserAgent(ua);
+        return;
+      }
+      // (the check's frame is about to load: from now on, in this tab and on this site, before it reads the user agent)
+      if (host(d.url) !== 'challenges.cloudflare.com') return;
+      const site = host(wc.getURL());
+      if (site && !signIn(wc.getURL()) && !cfSites.has(site)) {
+        cfSites.add(site);
+        try { writeJson(CF_FILE(), [...cfSites].slice(-500)); } catch { /* remembered until the next start */ }
+      }
+      if (wc.getUserAgent() !== ELECTRON_UA) wc.setUserAgent(ELECTRON_UA);
     });
   });
   s.setPermissionRequestHandler((_wc, perm, cb) => cb(['fullscreen', 'clipboard-sanitized-write', 'notifications', 'pointerLock', 'clipboard-read'].includes(perm)));

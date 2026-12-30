@@ -191,7 +191,12 @@ const PORTAL_CONF = path.join(CONF, 'xdg-desktop-portal', 'liquiddesktop-portals
 const MIMEAPPS = path.join(CONF, 'liquiddesktop-mimeapps.list');
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 const run = (cmd, args) => new Promise((res) => require('child_process').execFile(cmd, args, { timeout: 8000 }, (err, out, e) => res({ ok: !err, out: String(out || '').trim(), err: String(e || '').trim() })));
-const call = (dest, p, iface, member, signature = '', body = []) => BUS.call(new dbus.Message({ destination: dest, path: p, interface: iface, member, signature, body })).then((r) => r.body);
+// (3 s at most: with a session bus that never came up, a call would otherwise wait for good — and Settings › General
+// with it)
+const call = (dest, p, iface, member, signature = '', body = []) => Promise.race([
+  BUS.call(new dbus.Message({ destination: dest, path: p, interface: iface, member, signature, body })).then((r) => r.body),
+  new Promise((_, no) => setTimeout(() => no(new Error('D-Bus didn’t answer')), 3000)),
+]);
 async function ownerOf(name) {
   try {
     const [pid] = await call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID', 's', [name]);

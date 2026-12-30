@@ -121,15 +121,17 @@ const render = {
   focus: () => import('./qol.js').then((m) => m.focusPane(paneCtx())),
   gamemode: () => import('./qol.js').then((m) => m.gameModePane(paneCtx())),
   async general() {
-    const i = await api.sys.info().catch(() => ({}));
+    // (each part it waits for has a few seconds at most: a system service that never answers — a session D-Bus that
+    // isn't there, say — leaves its section out rather than the whole pane undrawn)
+    const i = await soon(api.sys.info().catch(() => ({})), 5000, {});
     return [
       h('div.about-box', h('div.logo', { html: logoBadge() }), h('h2', 'LiquidDesktop'), h('div.ver', `Version ${i.version || '—'}`)),
       h('div.group', ...[['Name', i.host], ['User', `${i.fullName} (${i.user})`], ['Chip', i.cpu], ['Memory', i.memory ? fmtSize(i.memory) : '—'], ['Graphics', i.gpu || '—'], ['System', i.os], ['Kernel', i.kernel]]
         .map(([k, v]) => row(k, h('span.muted.ellipsis', { style: { maxWidth: '60%' } }, v || '—')))),
       h('div.group-title', 'Software Update'),
       softwareUpdateGroup(),
-      ...(await loginItemsGroup()),
-      ...(await dialogsGroup()),
+      ...(await soon(loginItemsGroup().catch(() => []), 4000, [])),
+      ...(await soon(dialogsGroup().catch(() => []), 4000, [])),
       h('div.group-title', 'Screenshots'),
       h('div.group',
         row('Take a screenshot', h('span.muted', 'Super+Shift+S (area, window or screen) · Print Screen (whole screen)')),
@@ -1130,6 +1132,9 @@ export function runUpdate(command) {
   // runs in a Terminal window, so you can see progress and type your password if it's needed
   wm.open('terminal', { command: `LIQUID_UPDATE_PAUSE=1 ${command}` });
 }
+/** p's answer, or dflt after ms if it hasn't come. */
+const soon = (p, ms, dflt) => Promise.race([p, new Promise((r) => setTimeout(() => r(dflt), ms))]);
+
 function softwareUpdateGroup() {
   // on Lumen, Lumen's updater lists everything the computer gets (settings/lumenupdate.js)
   if (api.lumen) {
@@ -1657,7 +1662,15 @@ registerApp({
       const pods = id === 'airpods' ? mainPods() || podsList()[0] : null;
       const label = pods ? pods.name : paneLabel(id, PANES.find((p) => p[0] === id)?.[1]);
       title.textContent = label; win.setTitle(label);
-      const kids = await render[id]();
+      // a pane that takes a moment says so, rather than leaving the last one up under the new title; one that fails
+      // says why
+      const wait = setTimeout(() => { if (current === id) pane.replaceChildren(h('div.inner', h('div.group', h('div.row', h('div.label', h('small.muted', 'Loading…')))))); }, 400);
+      let kids;
+      try { kids = await render[id](); } catch (e) {
+        console.error(`[settings] the ${id} pane couldn’t be drawn:`, e);
+        kids = [h('div.group', h('div.row', h('div.label', `${label} couldn’t be shown`, h('small.muted', e?.message || String(e)))))];
+      }
+      clearTimeout(wait);
       if (current !== id) return;
       pane.innerHTML = '';
       pane.append(h('div.inner', ...kids.filter(Boolean)));

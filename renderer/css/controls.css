@@ -1,0 +1,261 @@
+/* ==========================================================================
+   Controls, macOS 26 (Tahoe) style: Liquid Glass
+
+   Loaded after base.css, shell.css and window.css, so it restyles the controls every app is built from
+   (.tb-group / .tb-btn toolbars, .btn, .segmented, .field, sidebars, groups, menus) and the apps' own copies of
+   them, in one place. What changes from the Big Sur look:
+   - controls are pieces of glass: see-through, blurred, with a bright rim that catches the light top-left and
+     bottom-right, and a soft shadow that lifts them off the window
+   - everything is a capsule or a circle; corners elsewhere are rounder
+   - pressing glass makes it swell a little and light up, instead of sinking and darkening
+   ========================================================================== */
+
+:root {
+  /* the rim: a 1px gradient border, strongest at two opposite corners */
+  --ctl-rim: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.35) 25%, rgba(255, 255, 255, 0.08) 50%, rgba(255, 255, 255, 0.35) 78%, rgba(255, 255, 255, 0.8) 100%);
+  --ctl-glass: rgba(255, 255, 255, 0.5);
+  --ctl-glass-hover: rgba(255, 255, 255, 0.68);
+  --ctl-edge: 0 0 0 0.5px rgba(0, 0, 0, 0.07);
+  --ctl-lift: 0 3px 12px rgba(0, 0, 0, 0.09), 0 1px 2px rgba(0, 0, 0, 0.06);
+  --ctl-thumb: rgba(255, 255, 255, 0.92);
+  --ctl-track: rgba(120, 120, 128, 0.14);
+  --ctl-hover: rgba(0, 0, 0, 0.06);
+  --ctl-press-glow: rgba(255, 255, 255, 0.35);
+}
+:root[data-theme='dark'] {
+  --ctl-rim: linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.14) 25%, rgba(255, 255, 255, 0.03) 50%, rgba(255, 255, 255, 0.12) 78%, rgba(255, 255, 255, 0.38) 100%);
+  --ctl-glass: rgba(255, 255, 255, 0.1);
+  --ctl-glass-hover: rgba(255, 255, 255, 0.16);
+  --ctl-edge: 0 0 0 0.5px rgba(255, 255, 255, 0.06);
+  --ctl-lift: 0 3px 14px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --ctl-thumb: rgba(255, 255, 255, 0.24);
+  --ctl-track: rgba(118, 118, 128, 0.24);
+  --ctl-hover: rgba(255, 255, 255, 0.08);
+  --ctl-press-glow: rgba(255, 255, 255, 0.14);
+}
+/* Reduce Transparency / Increase Contrast: solid controls */
+:root[data-reduce-transparency='true'], :root[data-increase-contrast='true'] { --ctl-glass: var(--control); --ctl-glass-hover: var(--control); }
+:root[data-reduce-transparency='true'][data-theme='dark'], :root[data-increase-contrast='true'][data-theme='dark'] { --ctl-glass: #3a3a3e; --ctl-glass-hover: #46464b; }
+
+/* ---------------------------------------------------------------- toolbar glass: capsules of buttons */
+.tb-group {
+  height: 36px; padding: 0 3px; gap: 0; isolation: isolate;
+  background: var(--ctl-glass); box-shadow: var(--ctl-lift), var(--ctl-edge);
+  -webkit-backdrop-filter: blur(16px) saturate(1.9); backdrop-filter: blur(16px) saturate(1.9);
+}
+:root[data-theme='dark'] .tb-group { background: var(--ctl-glass); box-shadow: var(--ctl-lift), var(--ctl-edge); }
+.tb-group::before, .btn:not(.plain):not(.link)::before, .segmented::before, .ctl-glass::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: 2;
+  background: var(--ctl-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.tb-btn { width: 36px; height: 30px; opacity: 1; color: var(--text); position: relative; }
+.tb-btn svg { width: 18px; height: 18px; }
+.tb-btn:hover { background: var(--ctl-hover); }
+.tb-btn:active { background: var(--ctl-press-glow); }
+.tb-btn.on { color: var(--accent); }
+.tb-btn:disabled { opacity: 0.32; }
+/* one button on its own (Back in Settings, a close button…) is a glass circle */
+.tb-group:has(> .tb-btn:only-child) { width: 36px; padding: 0; justify-content: center; }
+.tb-group > .tb-btn:only-child { width: 36px; height: 36px; border-radius: 50%; }
+/* a bare toolbar button (not in a capsule) is still a glass circle when hovered */
+.win-toolbar > .tb-btn { width: 34px; height: 34px; border-radius: 50%; }
+.win-toolbar > .tb-btn:hover { background: var(--ctl-glass); box-shadow: var(--ctl-lift), var(--ctl-edge); }
+
+/* ---------------------------------------------------------------- push buttons */
+.btn {
+  height: 30px; padding: 0 15px; position: relative; isolation: isolate;
+  background: var(--ctl-glass); color: var(--text);
+  box-shadow: var(--ctl-lift), var(--ctl-edge);
+  -webkit-backdrop-filter: blur(12px) saturate(1.8); backdrop-filter: blur(12px) saturate(1.8);
+  transition: transform 0.4s var(--bounce), background-color 0.18s, box-shadow 0.18s, filter 0.18s;
+}
+.btn:hover { background: var(--ctl-glass-hover); }
+.btn.small { height: 26px; padding: 0 12px; }
+.btn.lg { height: 36px; padding: 0 22px; }
+/* accent and destructive buttons: tinted glass — the colour, with a glossy top and the same rim */
+.btn.primary, .btn.danger {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%);
+  box-shadow: 0 3px 12px rgba(var(--accent-rgb), 0.3), 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+.btn.primary { background-color: var(--accent); color: var(--accent-text); }
+.btn.danger { background-color: #ff3b30; color: #fff; box-shadow: 0 3px 12px rgba(255, 59, 48, 0.28), 0 1px 2px rgba(0, 0, 0, 0.12); }
+.btn.primary:hover, .btn.danger:hover { filter: brightness(1.06); }
+.btn.plain { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.btn.plain:hover { background: var(--ctl-hover); }
+.btn.danger.plain { background: transparent; color: #ff3b30; box-shadow: none; background-image: none; }
+.btn.icon-btn { width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+/* pressed glass swells and lights up (Liquid Glass), rather than sinking */
+.btn:active, .tb-group:has(> .tb-btn:only-child:active) { transform: scale(1.06); filter: brightness(1.08); transition-duration: 0.12s; }
+.btn.plain:active { transform: scale(0.97); filter: none; }
+.tb-btn:active { scale: 1.08; }
+
+/* ---------------------------------------------------------------- segmented controls: a track with a glass thumb
+   (base .segmented, and the apps' own: Monitor's tabs, Screenshot, Widget Creator, ASCII wallpaper, Add-ons, Games) */
+.segmented, .mon-tabs, .sv-seg, .sv-mini-seg, .wc-seg, .asc-tabs, .ad-seg {
+  padding: 2px; gap: 2px; border-radius: 999px; background: var(--ctl-track); position: relative; isolation: isolate;
+  box-shadow: inset 0 0.5px 1.5px rgba(0, 0, 0, 0.08);
+}
+.segmented::before { opacity: 0.6; }
+.segmented button, .mon-tabs button, .sv-seg button, .sv-mini-seg button, .wc-seg button, .asc-tabs button, .ad-seg button {
+  height: 26px; border-radius: 999px; padding: 0 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  color: var(--text-2); font-weight: 500; transition: background-color 0.22s, color 0.22s, box-shadow 0.22s, scale 0.42s var(--bounce);
+}
+.sv-mini-seg button { height: 22px; padding: 0 10px; }
+.segmented button:hover:not(.on), .mon-tabs button:hover:not(.on), .sv-seg button:hover:not(.on), .sv-mini-seg button:hover:not(.on),
+.wc-seg button:hover:not(.on), .asc-tabs button:hover:not(.on), .ad-seg button:hover:not(.on) { color: var(--text); }
+.segmented button.on, .mon-tabs button.on, .sv-seg button.on, .sv-mini-seg button.on, .wc-seg button.on, .asc-tabs button.on, .ad-seg button.on {
+  background: var(--ctl-thumb); color: var(--text);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04), inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+}
+:root[data-theme='dark'] :is(.segmented, .mon-tabs, .sv-seg, .sv-mini-seg, .wc-seg, .asc-tabs, .ad-seg) button.on {
+  background: var(--ctl-thumb); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+}
+:is(.segmented, .mon-tabs, .sv-seg, .sv-mini-seg, .wc-seg, .asc-tabs, .ad-seg) button:active { scale: 1.06; }
+/* the chips row in Games is a row of glass capsules */
+.gm-chips button { border-radius: 999px; padding: 6px 14px; box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
+
+/* ---------------------------------------------------------------- fields, search fields and pop-up menus: glass capsules */
+.field {
+  height: 32px; padding: 0 14px; background: var(--ctl-glass);
+  box-shadow: var(--ctl-edge), inset 0 0.5px 0 rgba(255, 255, 255, 0.5), 0 1px 4px rgba(0, 0, 0, 0.05);
+  -webkit-backdrop-filter: blur(12px) saturate(1.8); backdrop-filter: blur(12px) saturate(1.8);
+}
+:root[data-theme='dark'] .field { box-shadow: var(--ctl-edge), inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 1px 4px rgba(0, 0, 0, 0.2); }
+.field:focus { box-shadow: 0 0 0 3.5px rgba(var(--accent-rgb), 0.32), inset 0 0 0 0.5px rgba(var(--accent-rgb), 0.6); }
+textarea.field, .field.square { border-radius: 12px; }
+.search-field svg { left: 12px; opacity: 0.55; }
+.search-field input { padding-left: 32px; }
+select.field { padding-right: 28px; background-position: right 11px center; }
+
+/* ---------------------------------------------------------------- tool buttons: round glass, not rounded squares
+   (Screenshot's tools, Journal's drawing tools and zoom, phone call controls, Widget Creator's icon picker) */
+.sv-controls button, .jr-tools button, .jr-zoom button { border-radius: 50%; transition: background-color 0.18s, color 0.18s, scale 0.42s var(--bounce); }
+.sv-controls, .jr-zoom { border-radius: 22px !important; }
+.jr-tools { border-radius: 999px; }
+.sv-controls button:hover, .jr-tools button:hover, .jr-zoom button:hover { background: var(--ctl-hover); }
+.sv-controls button.on, .jr-tools button.on {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0) 60%);
+  box-shadow: 0 2px 10px rgba(var(--accent-rgb), 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.4);
+}
+:is(.sv-controls, .jr-tools, .jr-zoom, .ph-ctrls) button:active { scale: 1.1; }
+.ph-ctrls button { border-radius: 50%; }
+.ph-ctrls button:hover { background: var(--ctl-glass); box-shadow: var(--ctl-lift), var(--ctl-edge); }
+.wc-icons button { border-radius: 12px; }
+.wc-add button { border-radius: 999px; padding: 6px 12px; }
+.ck-days button { box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.5), var(--ctl-edge); }
+
+/* ---------------------------------------------------------------- sidebars, list rows and grouped boxes: rounder */
+.sidebar { border-radius: 22px; }
+.win .sidebar { box-shadow: var(--ctl-lift), var(--ctl-edge), inset 0 0.5px 0 rgba(255, 255, 255, 0.55), inset 0.5px 0 0 rgba(255, 255, 255, 0.25); }
+:root[data-theme='dark'] .win .sidebar { box-shadow: var(--ctl-lift), var(--ctl-edge), inset 0 0.5px 0 rgba(255, 255, 255, 0.14); }
+.sb-item { height: 32px; border-radius: 11px; padding: 0 10px; transition: background-color 0.15s; }
+.sb-item:hover { background: var(--ctl-hover); }
+.sb-item.sel { background: rgba(120, 120, 128, 0.2); }
+:root[data-theme='dark'] .sb-item.sel { background: rgba(255, 255, 255, 0.12); }
+.sb-item .ic.sq { border-radius: 8px; }
+.ad-side button { border-radius: 11px; padding: 8px 12px; }
+.group { border-radius: 18px; }
+
+/* ---------------------------------------------------------------- menus (context menus, pop-ups): rounder, with round highlights */
+.menu { border-radius: 18px; padding: 6px; }
+.menu-item { height: 26px; border-radius: 10px; padding: 0 11px; }
+
+/* ---------------------------------------------------------------- checkboxes and radio buttons take the accent */
+input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
+
+/* ==========================================================================
+   Apps with their own controls: Calculator, Music, Browser tabs
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- Calculator: keys are drops of glass */
+.calc { background: rgba(18, 18, 20, 0.42); padding: 48px 16px 16px; }
+.calc .disp .val { font-weight: 250; font-size: 58px; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25); }
+.calc .keys { gap: 12px; }
+.calc .keys button {
+  position: relative; height: 58px; isolation: isolate; color: #fff;
+  background: rgba(255, 255, 255, 0.13);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24), inset 0 0.5px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.28s var(--spring), filter 0.15s, background 0.15s;
+}
+/* the rim, and a soft highlight across the top of each key */
+.calc .keys button::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0.16) 28%, rgba(255, 255, 255, 0.03) 52%, rgba(255, 255, 255, 0.14) 78%, rgba(255, 255, 255, 0.45) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.calc .keys button::after {
+  content: ''; position: absolute; left: 12px; right: 12px; top: 2px; height: 40%; border-radius: 999px; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0));
+}
+.calc .keys button:hover { background: rgba(255, 255, 255, 0.19); }
+.calc .keys button:active { transform: scale(1.07); filter: brightness(1.3); }
+.calc .keys .fn { background: rgba(255, 255, 255, 0.3); color: #fff; }
+.calc .keys .fn:hover { background: rgba(255, 255, 255, 0.36); }
+.calc .keys .op { background: linear-gradient(180deg, rgba(255, 176, 64, 0.95), rgba(255, 149, 0, 0.92)); box-shadow: 0 5px 16px rgba(255, 149, 0, 0.32), inset 0 0.5px 0 rgba(255, 255, 255, 0.6); }
+.calc .keys .op:hover { background: linear-gradient(180deg, #ffbb55, #ff9f0a); }
+.calc .keys .op.on { background: rgba(255, 255, 255, 0.92); color: #ff9500; }
+.calc .keys .zero { padding-left: 25px; }
+:root[data-reduce-transparency='true'] .calc { background: #1c1c1e; }
+:root[data-reduce-transparency='true'] .calc .keys button:not(.op):not(.fn) { background: #333336; }
+
+/* ---------------------------------------------------------------- Music */
+/* the player controls: a glass capsule (it's a .tb-group); its buttons round */
+.mu-ctls { padding: 0 6px; }
+.mu-ctl { width: 32px; height: 32px; border-radius: 50%; transition: transform 0.25s var(--spring), background 0.15s; }
+.mu-ctl.big { width: 36px; height: 36px; padding: 6px; }
+.mu-ctl:hover { background: var(--ctl-hover); }
+.mu-ctl:active { transform: scale(1.1); background: var(--ctl-press-glow); }
+/* what's playing: a capsule of glass in the toolbar, with a rim */
+.mu-lcd, :root[data-theme='dark'] .mu-lcd {
+  position: relative; isolation: isolate; height: 42px; border-radius: 999px; padding: 0 18px 0 5px;
+  background: var(--ctl-glass); box-shadow: var(--ctl-lift), var(--ctl-edge);
+  -webkit-backdrop-filter: blur(16px) saturate(1.9); backdrop-filter: blur(16px) saturate(1.9);
+}
+.mu-lcd::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: var(--ctl-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.mu-lcd-art { width: 32px; height: 32px; border-radius: 50%; }
+.mu-lcd-bar { height: 4px; border-radius: 2px; }
+.mu-lcd-bar i { background: var(--text); opacity: 0.7; border-radius: 2px; }
+/* the round play button on an album cover */
+.mu-art-play { width: 36px; height: 36px; padding: 10px; background: rgba(0, 0, 0, 0.28); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25), inset 0 0 0 0.5px rgba(255, 255, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.8); backdrop-filter: blur(12px) saturate(1.8); transition: opacity 0.15s, transform 0.25s var(--spring); }
+.mu-art-play:active { transform: scale(1.1); }
+.mu-art { border-radius: 14px; }
+.mu-art.tiny { border-radius: 7px; }
+.mu-plart { border-radius: 16px; }
+.mu-row { border-radius: 10px; }
+.mu-artist { border-radius: 11px; }
+.mu-back .btn { border-radius: 999px; }
+
+/* ---------------------------------------------------------------- Browser: tabs in a glass track, the address bar a capsule */
+.browser.has-tabs .br-tabs { margin: 0 10px 8px; padding: 3px; gap: 2px; border-radius: 999px; background: var(--ctl-track); align-items: center; }
+.br-tab { height: 30px; background: transparent; padding: 0 5px 0 12px; transition: background 0.15s, box-shadow 0.2s; }
+.br-tab:hover:not(.on) { background: var(--ctl-hover); }
+.br-tab.on, :root[data-theme='dark'] .br-tab.on {
+  background: var(--ctl-thumb); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1), inset 0 0.5px 0 rgba(255, 255, 255, 0.7), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+}
+:root[data-theme='dark'] .br-tab.on { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 0.5px 0 rgba(255, 255, 255, 0.25); }
+.br-tab .br-tab-x, .br-tab button { width: 20px; height: 20px; }
+.br-add { width: 28px; height: 28px; color: var(--text); }
+.br-add:hover { background: var(--ctl-hover); }
+.br-add:active { transform: scale(1.1); }
+.br-urlbar { position: relative; isolation: isolate; height: 36px; background: var(--ctl-glass); box-shadow: var(--ctl-lift), var(--ctl-edge);
+  -webkit-backdrop-filter: blur(16px) saturate(1.9); backdrop-filter: blur(16px) saturate(1.9); }
+.br-urlbar::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; z-index: -1;
+  background: var(--ctl-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.br-urlbar:focus-within { box-shadow: var(--ctl-lift), 0 0 0 3.5px rgba(var(--accent-rgb), 0.35), inset 0 0 0 0.5px rgba(var(--accent-rgb), 0.6); }
+.br-icon-btn { width: 28px; height: 28px; }
+.br-icon-btn:hover { background: var(--ctl-hover); }
+.br-ext-btn { border-radius: 50%; }
+.br-install { height: 26px; padding: 0 12px; background: linear-gradient(180deg, #4cd964, #30c04f); box-shadow: 0 2px 8px rgba(52, 199, 89, 0.35), inset 0 0.5px 0 rgba(255, 255, 255, 0.5); }
+.br-views { border-radius: 22px; }
+.br-fav .ic { border-radius: 16px; }
+.br-recent-row { border-radius: 10px; }

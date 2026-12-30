@@ -734,7 +734,7 @@ const render = {
       st.web
         ? h('div.row', icon('ok'), h('div.label', 'You’re using LiquidDesktop’s own login screen', h('small', 'The same look as the lock screen, with real blur. It runs under greetd.')),
           h('button.btn', { onclick: () => apply({ theme: st.ours, switchDm: true, install: true }, 'Switching to SDDM…') }, 'Use an SDDM Theme Instead'))
-        : st.webAvailable ? h('div.row', h('div.label', 'LiquidDesktop’s own login screen', h('small', 'Built like the rest of the desktop: the lock screen’s look with real blur, your picture, sessions and power buttons. Installs greetd and cage; takes effect when you restart.')),
+        : st.webAvailable ? h('div.row', h('div.label', 'LiquidDesktop’s own login screen', h('small', 'Built like the rest of the desktop: the lock screen’s look with real blur, your picture, sessions and power buttons. Installs greetd if needed; takes effect when you restart.')),
           h('button.btn.primary', { onclick: async () => { if (await confirmDialog('Use LiquidDesktop’s own login screen?', `Your login manager (${st.dm.name}) will be replaced by greetd running LiquidDesktop’s login screen, from the next restart. You can switch back here at any time.`, 'Use It')) apply({ web: true }, 'Setting up the login screen…'); } }, 'Use It')) : null);
     out.push(h('div.group-title', 'Login Screen'), kind);
     if (st.web) {

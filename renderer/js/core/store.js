@@ -42,6 +42,7 @@ export const defaults = {
   // Shortcuts (renderer/js/data/shortcuts.js): your shortcuts, and a run asked for by another window
   shortcuts: [], shortcutRun: null,
   lumenRecoveredBoot: null,   // the start-up whose Lumen recovery notice was shown (shell/lumenbanner.js)
+  softBrightness: null,   // (percent: the shell dims itself when there's no backlight to set: controlcenter.js)
   // Spotlight's currency conversions: the day's exchange rates, kept for half a day
   spotlightRates: null,
   // live window previews over a running app's Dock icon (session)

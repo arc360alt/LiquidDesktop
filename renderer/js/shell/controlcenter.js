@@ -640,4 +640,11 @@ function close() {
 export function initControlCenter() {
   const v = store.get('softBrightness');
   if (v != null && v < 100) softwareBrightness(v);
+  // a real backlight turned up after all (brightnessctl or logind became usable): the software dimming goes, or the
+  // desktop would stay dimmed with nothing left to undo it
+  const off = bus.on('status', (st) => {
+    if (st?.brightness == null) return;
+    off?.();
+    if (store.get('softBrightness') != null) { store.set('softBrightness', null); softwareBrightness(100); }
+  });
 }

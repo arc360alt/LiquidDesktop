@@ -375,14 +375,8 @@ async function volume() {
   return null;
 }
 
-async function brightness() {
-  if (!which('brightnessctl')) return null;
-  // only real backlights count (brightnessctl also lists LEDs such as keyboard or network lights)
-  const r = await run('brightnessctl', ['-l', '-m', '-c', 'backlight']);
-  const line = r.out.split('\n').find((l) => l.split(',')[1] === 'backlight');
-  const pct = line && line.split(',')[3];
-  return pct ? Number(pct.replace('%', '')) : null;
-}
+// the screen's backlight, with or without brightnessctl (main/hardware/backlight.js)
+async function brightness() { return require('../hardware/backlight').get(); }
 
 // A cable plugged in and up, read from the kernel: works without NetworkManager too (dhcpcd, systemd-networkd, connman…).
 // Physical interfaces only (they have a device link: not lo, docker0, bridges, VPN tunnels), and not Wi-Fi cards.
@@ -808,7 +802,7 @@ function register({ getWindow, mode }) {
   });
   h('sys:setMute', (m) => which('wpctl') ? run('wpctl', ['set-mute', '@DEFAULT_AUDIO_SINK@', m ? '1' : '0'])
     : which('pactl') && run('pactl', ['set-sink-mute', '@DEFAULT_SINK@', m ? '1' : '0']));
-  h('sys:setBrightness', (v) => which('brightnessctl') && run('brightnessctl', ['-c', 'backlight', 'set', `${Math.max(1, Math.min(100, Math.round(v)))}%`]));
+  h('sys:setBrightness', (v) => require('../hardware/backlight').set(v));
   h('sys:wifiPower', (on) => which('nmcli') && run('nmcli', ['radio', 'wifi', on ? 'on' : 'off']));
   h('sys:wifiList', wifiList);
   h('sys:wifiConnect', (ssid, password) => which('nmcli') &&
